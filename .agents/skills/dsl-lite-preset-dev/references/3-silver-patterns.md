@@ -20,12 +20,27 @@ Use `try_variant_get` for safe extraction from the `data` VARIANT column.
 **Never use `data:field::TYPE` for numeric/boolean/timestamp** — it throws on type mismatch.
 `data:field::STRING` is safe (everything can be cast to string) but `try_variant_get` is preferred for consistency.
 
-**Naming rule: `name:` must exactly match the JSON key — preserve case, do not rename or snake_case.** Gold handles all renaming to OCSF field paths. Using the original key name keeps silver a faithful representation of the source and makes gold mappings self-evident.
+**Naming rules:**
+- **Top-level keys**: `name:` must exactly match the JSON key — preserve case, do not rename or snake_case.
+- **Nested paths**: join each path segment with `_`, preserving each segment's original casing. E.g., `$.client.ipAddress` → `client_ipAddress`, `$.client.userAgent.rawUserAgent` → `client_userAgent_rawUserAgent`.
+- **Derived fields** (computed from array filters with no direct key): combine the container context and the accessed field, e.g., `target_user_alternateId`, `target_group_displayName`.
+
+Gold handles all renaming to OCSF field paths. Using source-faithful names in silver keeps the extraction self-documenting and gold mappings self-evident.
 
 ```yaml
-# String — name matches JSON key exactly
+# Top-level key — name matches JSON key exactly
 - name: QueryName
   expr: try_variant_get(data, '$.QueryName', 'STRING')
+
+# Nested path — join segments with _, preserve casing
+- name: client_ipAddress
+  expr: try_variant_get(data, '$.client.ipAddress', 'STRING')
+
+- name: client_userAgent_rawUserAgent
+  expr: try_variant_get(data, '$.client.userAgent.rawUserAgent', 'STRING')
+
+- name: authenticationContext_externalSessionId
+  expr: try_variant_get(data, '$.authenticationContext.externalSessionId', 'STRING')
 
 # Integer — MUST use try_variant_get or TRY_CAST
 - name: SrcPort
