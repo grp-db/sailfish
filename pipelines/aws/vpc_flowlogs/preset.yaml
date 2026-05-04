@@ -11,7 +11,7 @@ autoloader:
   inputs:
     - /Volumes/logs/logs/logs/dsl_grp/aws/vpc_flowlogs/
   format: csv
-  cloudFiles:
+  options:
     sep: " "
     header: "true"
 
