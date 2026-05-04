@@ -384,10 +384,7 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
             df = df.selectExpr(_rewrite_expr(pt))
 
     # Auto-inject standard bronze columns — mirrors dsl.py read_bronze_stream.
-    payload_expr = "data" if load_as_single_variant else "value"
     auto_exprs = []
-    if "record_id" not in df.columns:
-        auto_exprs.append(f"md5(concat_ws('_', {payload_expr}, _metadata.file_path)) as record_id")
     if "date" not in df.columns:
         auto_exprs.append("CAST(time AS DATE) as date")
     if "processed_time" not in df.columns:
@@ -395,11 +392,18 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     if auto_exprs:
         df = df.selectExpr("*", *auto_exprs)
 
-    # dsl_id
-    df = df.selectExpr(
-        "*",
-        "lower(concat(hex(unix_millis(current_timestamp())), substring(replace(uuid(), '-', ''), 1, 13))) as dsl_id"
-    )
+    # dsl_id — hex(unix_micros(event_time)) + suffix.
+    # Supports optional bronze.eventId for a deterministic, rerun-stable suffix.
+    if "dsl_id" not in df.columns:
+        event_id_expr = bronze_conf.get("eventId")
+        if event_id_expr:
+            suffix = _rewrite_expr(f"coalesce(substring(cast(xxhash64({event_id_expr}) as string), -11, 11), lower(randstr(11)))")
+        else:
+            suffix = "lower(randstr(11))"
+        df = df.selectExpr(
+            "*",
+            f"lower(concat(hex(unix_micros(time)), {suffix})) as dsl_id"
+        )
 
     # Lookups
     if bronze_conf.get("lookups"):

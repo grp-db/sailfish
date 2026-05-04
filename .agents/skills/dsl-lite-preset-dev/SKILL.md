@@ -65,8 +65,7 @@ bronze:
       - CAST('<source_type>' AS STRING) AS sourcetype
       - <timestamp_expr> as time
       - "value"                         # or "data" for JSON/CSV-with-header (loadAsSingleVariant: true)
-      # Engine auto-injects: _metadata, record_id, date, processed_time, dsl_id
-      # dsl_id is auto-injected by the engine (10th column)
+      # Engine auto-injects: _metadata, date, processed_time, dsl_id
   lookups: []                           # optional enrichment joins
   postTransform: []                     # optional — runs after lookups
   drop: []                              # optional — remove columns by name
@@ -100,9 +99,9 @@ See [references/1-preset-structure.md](references/1-preset-structure.md) for the
 
 The bronze layer does **minimal transformation** — primarily extracting a timestamp and tagging the source. Original data is preserved in `data` (VARIANT, for JSON) or `value` (STRING, for text/syslog).
 
-**`preTransform` requires exactly 4 columns** — source, sourcetype, time, and the payload column. The DSL engine auto-injects `_metadata`, `record_id`, `date`, `processed_time`, and `dsl_id`. See [references/2-bronze-patterns.md](references/2-bronze-patterns.md) for the full schema table.
+**`preTransform` requires exactly 4 columns** — source, sourcetype, time, and the payload column. The DSL engine auto-injects `_metadata`, `date`, `processed_time`, and `dsl_id`. See [references/2-bronze-patterns.md](references/2-bronze-patterns.md) for the full schema table and `dsl_id` formula options.
 
-**Do NOT declare `record_id`, `date`, `_metadata`, `processed_time`, or `dsl_id` in preTransform** — the engine injects them automatically. Duplicates cause pipeline failures.
+**Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in preTransform** — the engine injects them automatically. Duplicates cause pipeline failures.
 
 **JSON source** — use `loadAsSingleVariant: true`:
 ```yaml
@@ -157,7 +156,7 @@ Silver extracts structured fields from `data` (JSON VARIANT) or `value` (text/sy
 
 Always use `utils.unreferencedColumns.preserve: true` to pass unmapped columns to gold for `unmapped`/`raw_data`.
 
-**Do NOT re-declare bronze columns in silver `fields:`** — `preserve: true` carries all bronze columns forward automatically. Listing `time`, `date`, `source`, `sourcetype`, `processed_time`, `_metadata`, `record_id`, `dsl_id`, `data`, or `value` in silver produces duplicate columns. Silver `fields:` should contain only columns that are *extracted or derived* from the bronze payload (e.g. parsed fields from `data`/`value`).
+**Do NOT re-declare bronze columns in silver `fields:`** — `preserve: true` carries all bronze columns forward automatically. Listing `time`, `date`, `source`, `sourcetype`, `processed_time`, `_metadata`, `dsl_id`, `data`, or `value` in silver produces duplicate columns. Silver `fields:` should contain only columns that are *extracted or derived* from the bronze payload (e.g. parsed fields from `data`/`value`).
 
 See [references/3-silver-patterns.md](references/3-silver-patterns.md) for extraction patterns, type casting rules, REGEXP_EXTRACT gotchas, and multiple-transform routing.
 

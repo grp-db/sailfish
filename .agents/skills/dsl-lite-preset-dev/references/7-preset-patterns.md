@@ -40,7 +40,7 @@ bronze:
       - CAST('logtype' AS STRING) AS sourcetype
       - try_variant_get(data, '$.time', 'TIMESTAMP') as time
       - "data"
-      # Engine auto-injects: _metadata, record_id, date, processed_time, dsl_id
+      # Engine auto-injects: _metadata, date, processed_time, dsl_id
 ```
 
 Requires `cloudFiles.schemaHints: "records ARRAY<VARIANT>"` in autoloader so the top-level
