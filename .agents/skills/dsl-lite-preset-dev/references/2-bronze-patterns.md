@@ -10,14 +10,14 @@ Every bronze `preTransform` must declare **exactly 4 columns**. The DSL engine a
 
 | # | Column | Type | Declared by |
 |---|--------|------|-------------|
-| 1 | `source` | STRING | **Preset** — `CAST('<vendor>' AS STRING) as source` |
-| 2 | `sourcetype` | STRING | **Preset** — `CAST('<product>' AS STRING) as sourcetype` |
-| 3 | `time` | TIMESTAMP | **Preset** — extracted from payload (see patterns below) |
-| 4 | `date` | DATE | **Engine** — `CAST(time AS DATE)` |
-| 5 | `data` / `value` | VARIANT / STRING | **Preset** — `"data"` (JSON) or `"value"` (text) |
-| 6 | `_metadata` | STRUCT | **Engine** — contains `file_name`, `file_path`, `file_size`, `file_modification_time` |
-| 7 | `processed_time` | TIMESTAMP | **Engine** — `CURRENT_TIMESTAMP()` |
-| 8 | `dsl_id` | STRING | **Engine** — `hex(unix_micros(time))` + 11-char suffix; lexicographically sortable by event time (see below) |
+| 1 | `dsl_id` | STRING | **Engine** — `hex(unix_micros(time))` + 11-char suffix; lexicographically sortable by event time (see below) |
+| 2 | `time` | TIMESTAMP | **Preset** — extracted from payload (see patterns below) |
+| 3 | `date` | DATE | **Engine** — `CAST(time AS DATE)` |
+| 4 | `source` | STRING | **Preset** — `CAST('<vendor>' AS STRING) as source` |
+| 5 | `sourcetype` | STRING | **Preset** — `CAST('<product>' AS STRING) as sourcetype` |
+| 6 | `data` / `value` | VARIANT / STRING | **Preset** — `"data"` (JSON) or `"value"` (text) |
+| 7 | `_metadata` | STRUCT | **Engine** — contains `file_name`, `file_path`, `file_size`, `file_modification_time` |
+| 8 | `processed_time` | TIMESTAMP | **Engine** — `CURRENT_TIMESTAMP()` |
 
 **Do NOT manually declare `date`, `_metadata`, `processed_time`, or `dsl_id`** in `preTransform` — the engine injects them automatically. Doing so creates duplicate columns and will cause a pipeline failure.
 
