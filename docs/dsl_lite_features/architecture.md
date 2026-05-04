@@ -111,24 +111,24 @@ Bronze (data VARIANT) → Silver (flatten data.field.nested) → Gold (map to OC
 ```
 Bronze (value STRING) → Silver (REGEXP_EXTRACT from value) → Gold (map to OCSF)
 ```
-- **Bronze**: `value` field stores full log line + 4 preset columns + 5 engine-injected columns (9 columns total)
-- **Silver**: Extract fields using regex: `REGEXP_EXTRACT(value, 'src=(\\S+)', 1) as source_ip` — all 10 bronze columns carried forward automatically
+- **Bronze**: `value` field stores full log line + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Extract fields using regex: `REGEXP_EXTRACT(value, 'src=(\\S+)', 1) as source_ip` — all 8 bronze columns carried forward automatically
 - **Gold**: Map extracted fields to OCSF schema + populate OCSF `metadata` STRUCT
 
 ### CSV with Header
 ```
 Bronze (data STRUCT w/ named fields) → Silver (cast & clean) → Gold (map to OCSF)
 ```
-- **Bronze**: Auto Loader CSV format with `inferSchema=true`, stores as `data.column1`, `data.column2`, etc. + 4 preset columns + 5 engine-injected columns (9 columns total)
-- **Silver**: Cast and rename: `CAST(data.timestamp AS TIMESTAMP) as event_time`, clean/filter if needed — all 10 bronze columns carried forward automatically
+- **Bronze**: Auto Loader CSV format with `inferSchema=true`, stores as `data.column1`, `data.column2`, etc. + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Cast and rename: `CAST(data.timestamp AS TIMESTAMP) as event_time`, clean/filter if needed — all 8 bronze columns carried forward automatically
 - **Gold**: Map renamed fields to OCSF schema + populate OCSF `metadata` STRUCT
 
 ### CSV without Header
 ```
 Bronze (value STRING) → Silver (from_csv to parse) → Gold (map to OCSF)
 ```
-- **Bronze**: Load as text, `value` field stores full CSV line + 4 preset columns + 5 engine-injected columns (9 columns total)
-- **Silver**: Parse with `from_csv(value, schema)` to extract typed columns — all 10 bronze columns carried forward automatically
+- **Bronze**: Load as text, `value` field stores full CSV line + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Parse with `from_csv(value, schema)` to extract typed columns — all 8 bronze columns carried forward automatically
 - **Gold**: Map extracted fields to OCSF schema + populate OCSF `metadata` STRUCT
 
 ---
