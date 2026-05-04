@@ -344,11 +344,11 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
         # PySparkValueError("data type ... is not supported") on schema access.
         # All try_variant_get() calls are rewritten to get_json_object() below,
         # which works identically on STRING for display/validation purposes.
-        df = spark.read.text(sample_path)
+        df = spark.read.option("recursiveFileLookup", "true").text(sample_path)
         df = df.withColumn("data", spark_col("value"))
     else:
         # Build read options
-        read_opts = {}
+        read_opts = {"recursiveFileLookup": "true"}
         if fmt in ("json", "jsonl"):
             read_opts["multiLine"] = str(al_conf.get("multiline", "false"))
         elif fmt == "csv":
