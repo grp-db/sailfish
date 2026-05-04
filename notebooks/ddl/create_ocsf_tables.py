@@ -80,8 +80,8 @@ spark.sql(f"CREATE DATABASE if not EXISTS `{catalog_name}`.`{silver_database}`")
 # Commonly used for: Active Directory logs, IAM account management, user provisioning/deprovisioning
 # Reference: https://schema.ocsf.io/1.7.0/classes/account_change
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.account_change (
-  time TIMESTAMP COMMENT 'The account change event time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The account change event time (required field)',
   action STRING COMMENT 'The action taken on the account change (e.g., Allowed, Denied)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
   activity STRING COMMENT 'The account activity name (e.g., Create, Modify, Delete, Lock). Normalized value based on activity_id.',
@@ -98,7 +98,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.account
   disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 99=Other',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from risk scoring or threat intelligence',
   message STRING COMMENT 'Human-readable description of the account change event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: account names, admin usernames, source IPs - critical for insider threat detection',
   policies ARRAY<STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING>> COMMENT 'IAM policies attached or detached from the account',
   raw_data VARIANT COMMENT 'The original raw account change log in its native format',
@@ -134,8 +134,8 @@ TBLPROPERTIES (
 # Commonly used for: GitHub Audit Logs, AWS CloudTrail API events, Databricks REST API audit logs, cloud control plane logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/api_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.api_activity (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity_id INT,
@@ -154,7 +154,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.api_act
   http_request STRUCT<args: STRING, body_length: INT, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, http_method: STRING, length: INT, referrer: STRING, url: STRING, user_agent: STRING, version: STRING>,
   http_response STRUCT<body_length: INT, code: INT, content_type: STRING, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, latency: INT, length: INT, message: STRING, status: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   resources ARRAY<STRUCT<hostname: STRING, ip: STRING, name: STRING, uid: STRING>>,
@@ -188,8 +188,8 @@ TBLPROPERTIES (
 # Tracks user authentication events (logon, logoff, authentication failures)
 # Reference: https://schema.ocsf.io/1.7.0/classes/authentication
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authentication (
-  time TIMESTAMP COMMENT 'The event occurrence time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The event occurrence time (required field)',
   action STRING COMMENT 'The action taken by the system (e.g., Allowed, Denied). See action_id for numeric representation.',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
   activity STRING COMMENT 'The authentication activity name (e.g., Logon, Logoff). Normalized value based on activity_id.',
@@ -213,7 +213,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authent
   logon_type STRING COMMENT 'The logon type name (e.g., Interactive, Network, Service)',
   logon_type_id INT COMMENT 'The Windows logon type ID: 0=Unknown, 2=Interactive, 3=Network, 4=Batch, 5=Service, 7=Unlock, 8=NetworkCleartext, 9=NewCredentials, 10=RemoteInteractive, 11=CachedInteractive, 99=Other',
   message STRING COMMENT 'Human-readable description of the event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the event (e.g., IP addresses, usernames, domains) for threat hunting',
   raw_data VARIANT COMMENT 'The original raw event data in its native format (JSON, XML, text, etc.)',
   service STRUCT<name: STRING, uid: STRING> COMMENT 'The service or application being authenticated to',
@@ -249,8 +249,8 @@ TBLPROPERTIES (
 # Commonly used for: IAM policy evaluations, access denied events, privilege escalations, Cisco IOS authorization failures
 # Reference: https://schema.ocsf.io/1.7.0/classes/authorize_session
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authorize_session (
-  time TIMESTAMP COMMENT 'The authorization event time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The authorization event time (required field)',
   action STRING COMMENT 'The action taken on the authorization request (e.g., Allowed, Denied)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
   activity_id INT COMMENT 'The authorization activity ID: 0=Unknown, 1=Assign Privileges, 2=Revoke Privileges, 99=Other',
@@ -266,7 +266,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authori
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel or risk scoring',
   http_request STRUCT<http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, http_method: STRING, referrer: STRING, url: STRUCT<hostname: STRING, path: STRING, port: INT, query_string: STRING, scheme: STRING, subdomain: STRING, text: STRING, url_string: STRING>, user_agent: STRING, version: STRING, x_forwarded_for: ARRAY<STRING>> COMMENT 'HTTP request details for web/API authorization requests',
   message STRING COMMENT 'Human-readable description of the authorization event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: usernames, resource names, IP addresses - critical for access pattern analysis',
   policy STRUCT<desc: STRING, group: STRUCT<desc: STRING, name: STRING, privileges: ARRAY<STRING>, type: STRING, uid: STRING>, name: STRING, uid: STRING, version: STRING> COMMENT 'The IAM policy that was evaluated for this authorization decision',
   privileges ARRAY<STRING> COMMENT 'The specific privileges/permissions requested (e.g., read, write, execute, admin)',
@@ -308,8 +308,8 @@ TBLPROPERTIES (
 # Commonly used for: DLP platform alerts, data classification scan results, insider threat detection, cloud storage exposure findings
 # Reference: https://schema.ocsf.io/1.7.0/classes/data_security_finding
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.data_security_finding (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity_id INT,
@@ -339,7 +339,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.data_se
   impact_score INT,
   is_alert BOOLEAN,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   risk_details STRING,
@@ -375,8 +375,8 @@ TBLPROPERTIES (
 # Captures security detections from EDR, SIEM, IDS/IPS, and alert platforms
 # Reference: https://schema.ocsf.io/1.7.0/classes/detection_finding
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.detection_finding (
-  time TIMESTAMP COMMENT 'The detection event time (required)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The detection event time (required)',
   action STRING COMMENT 'The action taken in response to the detection (e.g., Allowed, Blocked, Quarantined)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
   activity_id INT COMMENT 'The detection finding activity ID: 0=Unknown, 1=Create, 2=Update, 3=Close, 99=Other',
@@ -403,7 +403,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.detecti
   impact_score INT COMMENT 'Numerical impact score from the detection source',
   is_alert BOOLEAN COMMENT 'Indicates whether this detection was promoted to an alert',
   message STRING COMMENT 'Human-readable description of the detection',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the detection (IPs, domains, hashes) for threat hunting',
   raw_data VARIANT COMMENT 'The original raw detection event in its native format',
   remediations ARRAY<STRUCT<desc: STRING, kb_articles: ARRAY<STRING>>> COMMENT 'Recommended remediation steps and knowledge base references',
@@ -443,8 +443,8 @@ TBLPROPERTIES (
 # Commonly used for: Snowflake/Databricks query logs, S3/ADLS access logs, database audit logs, NoSQL operation logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/datastore_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.datastore_activity (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity_id INT,
@@ -466,7 +466,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.datasto
   http_request STRUCT<args: STRING, body_length: INT, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, http_method: STRING, length: INT, referrer: STRING, url: STRING, user_agent: STRING, version: STRING>,
   http_response STRUCT<body_length: INT, code: INT, content_type: STRING, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, latency: INT, length: INT, message: STRING, status: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   severity STRING,
@@ -502,8 +502,8 @@ TBLPROPERTIES (
 # Commonly used for: Windows DHCP server logs, Cisco DHCP logs, network infrastructure syslog, IP address management (IPAM) systems
 # Reference: https://schema.ocsf.io/1.7.0/classes/dhcp_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dhcp_activity (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity STRING,
@@ -523,7 +523,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dhcp_ac
   is_renewal BOOLEAN,
   lease_dur INT,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   severity STRING,
@@ -558,8 +558,8 @@ TBLPROPERTIES (
 # Commonly used for: DNS server logs, DNS firewall logs, Zeek/Suricata DNS logs, Cloudflare Gateway, Pi-hole
 # Reference: https://schema.ocsf.io/1.7.0/classes/dns_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dns_activity (
-  time TIMESTAMP COMMENT 'The DNS query time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The DNS query time (required field)',
   action STRING COMMENT 'The action taken (e.g., Allowed, Blocked for DNS filtering)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied/Blocked, 99=Other',
   activity STRING COMMENT 'The DNS activity name (e.g., Query, Response). Normalized value based on activity_id.',
@@ -577,7 +577,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dns_act
   dst_endpoint STRUCT<domain: STRING, hostname: STRING, instance_uid: STRING, interface_name: STRING, interface_uid: STRING, ip: STRING, name: STRING, port: INT, svc_name: STRING, type: STRING, type_id: INT, uid: STRING, location: STRUCT<city: STRING, continent: STRING, country: STRING, lat: FLOAT, long: FLOAT, postal_code: STRING, region: STRING>, mac: STRING, vpc_uid: STRING, zone: STRING> COMMENT 'The DNS server (resolver) that handled the query. Includes IP, port (typically 53), hostname.',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel (e.g., malicious domain indicators), GeoIP, or DNS reputation services',
   message STRING COMMENT 'Human-readable description of the DNS event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the event: queried domains, resolved IPs, DNS servers - critical for threat hunting and IOC matching',
   policy STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING> COMMENT 'DNS security policy or filtering rule that was applied (e.g., Cloudflare Gateway policy, Pi-hole blocklist)',
   query STRUCT<class: STRING, packet_uid: INT, type: STRING, hostname: STRING, opcode: STRING, opcode_id: INT> COMMENT 'DNS query details: hostname (FQDN queried), type (A/AAAA/CNAME/MX/TXT/etc), class (usually IN), opcode (QUERY/IQUERY/STATUS)',
@@ -616,8 +616,8 @@ TBLPROPERTIES (
 # Commonly used for: Microsoft 365 mail logs, Google Workspace Gmail logs, Proofpoint/Mimecast email gateway logs, mail server MTA logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/email_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.email_activity (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity STRING,
@@ -636,7 +636,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.email_a
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   message STRING,
   message_trace_uid STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   protocol_name STRING,
   raw_data VARIANT,
@@ -670,8 +670,8 @@ TBLPROPERTIES (
 # Commonly used for: GitHub repo/org management, cloud resource lifecycle events, service account management, configuration change tracking
 # Reference: https://schema.ocsf.io/1.7.0/classes/entity_management
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.entity_management (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   access_list ARRAY<STRING>,
   access_mask INT,
   action STRING,
@@ -693,7 +693,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.entity_
   entity STRUCT<name: STRING, uid: STRING, data: VARIANT, email: STRUCT<to: STRING>, group: STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>, location: STRUCT<city: STRING, continent: STRING, country: STRING, lat: FLOAT, long: FLOAT, postal_code: STRING, region: STRING>, policies: ARRAY<STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING>>, type: STRING, type_id: INT, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>, version: STRING>,
   entity_result STRUCT<name: STRING, uid: STRING, data: VARIANT, email: STRUCT<to: STRING>, group: STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>, location: STRUCT<city: STRING, continent: STRING, country: STRING, lat: FLOAT, long: FLOAT, postal_code: STRING, region: STRING>, policies: ARRAY<STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING>>, type: STRING, type_id: INT, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>, version: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   severity STRING,
@@ -726,8 +726,8 @@ TBLPROPERTIES (
 # Commonly used for: File integrity monitoring (FIM), DLP logs, EDR file events, audit logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/file_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.file_activity (
-  time TIMESTAMP COMMENT 'The file operation time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The file operation time (required field)',
   access_mask INT COMMENT 'The Windows access mask indicating requested file permissions (e.g., READ_DATA, WRITE_DATA, DELETE)',
   action STRING COMMENT 'The action taken on the file operation (e.g., Allowed, Blocked, Quarantined)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
@@ -747,7 +747,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.file_ac
   file STRUCT<name: STRING, path: STRING> COMMENT 'The file details: filename, full path, extension, size, hashes (MD5/SHA1/SHA256)',
   file_diff STRING COMMENT 'The file content changes (diff) for file integrity monitoring',
   message STRING COMMENT 'Human-readable description of the file event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: file paths, hashes, process names - critical for threat hunting and IOC matching',
   raw_data VARIANT COMMENT 'The original raw file activity log in its native format',
   severity STRING COMMENT 'The event severity name (e.g., Informational, Low, Medium, High, Critical)',
@@ -780,8 +780,8 @@ TBLPROPERTIES (
 # Commonly used for: Active Directory group changes, Okta group management, GitHub team membership, AWS IAM role management
 # Reference: https://schema.ocsf.io/1.7.0/classes/group_management
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.group_management (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity STRING,
@@ -799,7 +799,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.group_m
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   group STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   privileges ARRAY<STRING>,
   raw_data VARIANT,
@@ -835,8 +835,8 @@ TBLPROPERTIES (
 # Commonly used for: Web proxy logs, API gateway logs, WAF logs, load balancer logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/http_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.http_activity (
-  time TIMESTAMP COMMENT 'The HTTP request time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The HTTP request time (required field)',
   action STRING COMMENT 'The action taken on the HTTP request (e.g., Allowed, Blocked, Redirected)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
   activity STRING COMMENT 'The HTTP activity name (e.g., Request, Response, Upload, Download). Normalized value based on activity_id.',
@@ -858,7 +858,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.http_ac
   http_request STRUCT<args: STRING, body_length: INT, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, http_method: STRING, length: INT, referrer: STRING, url: STRING, user_agent: STRING, version: STRING> COMMENT 'HTTP request details: method (GET/POST/PUT/DELETE), URL, headers, user-agent, referrer, query args',
   http_response STRUCT<body_length: INT, code: INT, content_type: STRING, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, latency: INT, length: INT, message: STRING, status: STRING> COMMENT 'HTTP response details: status code (200/404/500), content-type, response size, latency in ms',
   message STRING COMMENT 'Human-readable description of the HTTP event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: URLs, domains, IPs, user-agents - critical for threat hunting and IOC matching',
   policy STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING> COMMENT 'Web security policy or WAF rule that was applied',
   raw_data VARIANT COMMENT 'The original raw HTTP log in its native format',
@@ -894,12 +894,12 @@ TBLPROPERTIES (
 # Commonly used for: macOS kernel extension logs, Linux kernel module events (kmod), Windows kernel driver loads, EDR telemetry
 # Reference: https://schema.ocsf.io/1.7.0/classes/kernel_extension_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.kernel_extension_activity (
-  time TIMESTAMP,
   dsl_id STRING,
+  time TIMESTAMP,
   class_name STRING,
   type_uid BIGINT,
   category_name STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   severity STRING,
   severity_id INT,
   class_uid INT,
@@ -928,8 +928,8 @@ TBLPROPERTIES (
 # Commonly used for: Zeek conn logs, firewall logs, VPC flow logs, network device logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/network_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.network_activity (
-  time TIMESTAMP COMMENT 'The event occurrence time (typically connection start or log time)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The event occurrence time (typically connection start or log time)',
   action STRING COMMENT 'The action taken by the network device (e.g., Allowed, Denied, Dropped)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
   activity STRING COMMENT 'The network activity name (e.g., Open, Close, Traffic, Fail). Normalized value based on activity_id.',
@@ -947,7 +947,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.network
   end_time TIMESTAMP COMMENT 'The connection end/close time',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel, GeoIP, or other sources',
   message STRING COMMENT 'Human-readable description of the network event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the event (IPs, domains, ports, protocols) for threat hunting',
   policy STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING> COMMENT 'Network policy or firewall rule that was applied to this connection',
   raw_data VARIANT COMMENT 'The original raw event data in its native format',
@@ -986,8 +986,8 @@ TBLPROPERTIES (
 # Commonly used for: EDR logs, Windows Security logs, Sysmon, auditd, system monitoring
 # Reference: https://schema.ocsf.io/1.7.0/classes/process_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.process_activity (
-  time TIMESTAMP COMMENT 'The process event time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The process event time (required field)',
   action STRING COMMENT 'The action taken on the process (e.g., Allowed, Blocked, Terminated)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
   activity STRING COMMENT 'The process activity name (e.g., Launch, Terminate, Inject). Normalized value based on activity_id.',
@@ -1006,7 +1006,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.process
   injection_type STRING COMMENT 'The type of code injection technique used (e.g., DLL Injection, Process Hollowing, Thread Execution Hijacking)',
   injection_type_id INT COMMENT 'The injection type ID: 0=Unknown, 1=CreateRemoteThread, 2=QueueUserAPC, 3=SetWindowsHookEx, 4=Process Hollowing, 5=AppInit DLLs, 99=Other',
   message STRING COMMENT 'Human-readable description of the process event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   module STRUCT<base_address: STRING, file: STRUCT<name: STRING, path: STRING>, function_name: STRING, load_type: STRING, load_type_id: INT, start_address: STRING, type: STRING> COMMENT 'Module/DLL loaded by the process. Includes file path, load address, load type.',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: process names, file hashes, command lines, parent processes - critical for threat hunting',
   process STRUCT<cmd_line: STRING, cpid: STRING, name: STRING, pid: INT, session: STRUCT<created_time: TIMESTAMP, credential_uid: STRING, expiration_reason: STRING, expiration_time: TIMESTAMP, is_mfa: BOOLEAN, is_remote: BOOLEAN, is_vpn: BOOLEAN, issuer: STRING, terminal: STRING, uid: STRING, uid_alt: STRING, uuid: STRING>, uid: STRING, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>> COMMENT 'The process details: name, PID, command line, parent PID, user, session info',
@@ -1041,8 +1041,8 @@ TBLPROPERTIES (
 # Commonly used for: Windows Task Scheduler logs, Linux cron job logs, CI/CD pipeline execution, cloud function scheduler events
 # Reference: https://schema.ocsf.io/1.7.0/classes/scheduled_job_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.scheduled_job_activity (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity STRING,
@@ -1059,7 +1059,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.schedul
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   job STRUCT<cmd_line: STRING, created_time: TIMESTAMP, desc: STRING, file: STRUCT<name: STRING, path: STRING>, last_run_time: TIMESTAMP, name: STRING, next_run_time: TIMESTAMP, run_state: STRING, run_state_id: INT, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   risk_details STRING,
@@ -1096,8 +1096,8 @@ TBLPROPERTIES (
 # Commonly used for: PowerShell/bash script execution logs, EDR script telemetry, Windows ScriptBlock logging, AMSI events
 # Reference: https://schema.ocsf.io/1.7.0/classes/script_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.script_activity (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity STRING,
@@ -1113,7 +1113,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.script_
   disposition_id INT,
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   script STRUCT<file: STRUCT<name: STRING, path: STRING>, hashes: ARRAY<STRUCT<algorithm: STRING, algorithm_id: INT, value: STRING>>, name: STRING, parent_uid: STRING, script_content: STRUCT<is_truncated: BOOLEAN, untruncated_size: INT, value: STRING>, type: STRING, type_id: INT, uid: STRING>,
@@ -1146,8 +1146,8 @@ TBLPROPERTIES (
 # Commonly used for: OpenSSH server logs, Linux auth logs, bastion host access logs, Cisco/Palo Alto SSH session logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/ssh_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.ssh_activity (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity_id INT,
@@ -1166,7 +1166,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.ssh_act
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   file STRUCT<name: STRING, path: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   protocol_ver STRING,
   raw_data VARIANT,
@@ -1200,8 +1200,8 @@ TBLPROPERTIES (
 # Commonly used for: GitHub repo access grants, AWS IAM policy attachments, Azure RBAC role assignments, OAuth token issuance
 # Reference: https://schema.ocsf.io/1.7.0/classes/user_access
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.user_access (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity STRING,
@@ -1218,7 +1218,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.user_ac
   disposition_id INT,
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   privileges ARRAY<STRING>,
   raw_data VARIANT,
@@ -1254,8 +1254,8 @@ TBLPROPERTIES (
 # Commonly used for: Qualys/Tenable/Rapid7 scan results, GitHub Dependabot alerts, container image vulnerability scans, SBOM analysis
 # Reference: https://schema.ocsf.io/1.7.0/classes/vulnerability_finding
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.vulnerability_finding (
-  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP,
   action STRING,
   action_id INT,
   activity STRING,
@@ -1272,7 +1272,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.vulnera
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   finding_info STRUCT<analytic: STRUCT<name: STRING, uid: STRING, category: STRING, desc: STRING, related_analytics: ARRAY<VARIANT>, type: STRING, type_id: INT, version: STRING>, attacks: ARRAY<STRUCT<sub_technique: STRUCT<name: STRING, uid: STRING, src_url: STRING>, tactic: STRUCT<name: STRING, uid: STRING, src_url: STRING>, tactics: ARRAY<STRUCT<name: STRING, uid: STRING, src_url: STRING>>, technique: STRUCT<name: STRING, uid: STRING, src_url: STRING>, version: STRING>>, created_time: TIMESTAMP, data_sources: STRING, desc: STRING, first_seen_time: TIMESTAMP, last_seen_time: TIMESTAMP, modified_time: TIMESTAMP, src_url: STRING, title: STRING, uid: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: VARIANT, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING>>, source: STRING, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   resources ARRAY<STRUCT<hostname: STRING, ip: STRING, name: STRING, uid: STRING>>,
