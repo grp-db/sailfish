@@ -4,7 +4,7 @@
 
 | confidentiality_id | confidentiality |
 |---|---|
-| 1 | Not Confidential |
+| 1 | Unclassified *(use `confidentiality: "Unclassified"` — OCSF label is "Not Confidential" but gov standard is "Unclassified")* |
 | 2 | Confidential |
 | 3 | Secret |
 | 4 | Top Secret |
@@ -13,7 +13,7 @@
 | 99 | Other |
 
 > Government use: CUI, FOUO → `confidentiality_id: 99, confidentiality: "Other"`
-> Unclassified → `confidentiality_id: 1, confidentiality: "Not Confidential"`
+> Unclassified → `confidentiality_id: 1, confidentiality: "Unclassified"`
 
 ## category / category_id
 
