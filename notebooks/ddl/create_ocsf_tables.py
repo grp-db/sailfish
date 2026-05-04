@@ -80,6 +80,7 @@ spark.sql(f"CREATE DATABASE if not EXISTS `{catalog_name}`.`{silver_database}`")
 # Commonly used for: Active Directory logs, IAM account management, user provisioning/deprovisioning
 # Reference: https://schema.ocsf.io/1.7.0/classes/account_change
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.account_change (
+  time TIMESTAMP COMMENT 'The account change event time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING COMMENT 'The action taken on the account change (e.g., Allowed, Denied)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
@@ -108,7 +109,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.account
   status_code STRING COMMENT 'The vendor-specific status or error code',
   status_detail STRING COMMENT 'Additional details about the account change status or error',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
-  time TIMESTAMP COMMENT 'The account change event time (required field)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   type_name STRING COMMENT 'The event type name, formatted as "Account Change: <activity_name>"',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
@@ -134,6 +134,7 @@ TBLPROPERTIES (
 # Commonly used for: GitHub Audit Logs, AWS CloudTrail API events, Databricks REST API audit logs, cloud control plane logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/api_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.api_activity (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -165,7 +166,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.api_act
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   type_uid BIGINT,
@@ -188,6 +188,7 @@ TBLPROPERTIES (
 # Tracks user authentication events (logon, logoff, authentication failures)
 # Reference: https://schema.ocsf.io/1.7.0/classes/authentication
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authentication (
+  time TIMESTAMP COMMENT 'The event occurrence time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING COMMENT 'The action taken by the system (e.g., Allowed, Denied). See action_id for numeric representation.',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
@@ -224,7 +225,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authent
   status_code STRING COMMENT 'The vendor-specific status or error code',
   status_detail STRING COMMENT 'Additional details about the status or error',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
-  time TIMESTAMP COMMENT 'The event occurrence time (required field)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   type_name STRING COMMENT 'The event type name, formatted as "Authentication: <activity_name>"',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
@@ -249,6 +249,7 @@ TBLPROPERTIES (
 # Commonly used for: IAM policy evaluations, access denied events, privilege escalations, Cisco IOS authorization failures
 # Reference: https://schema.ocsf.io/1.7.0/classes/authorize_session
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authorize_session (
+  time TIMESTAMP COMMENT 'The authorization event time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING COMMENT 'The action taken on the authorization request (e.g., Allowed, Denied)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
@@ -280,7 +281,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authori
   status_code STRING COMMENT 'The vendor-specific authorization status or error code',
   status_detail STRING COMMENT 'Additional details about why authorization was granted or denied',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
-  time TIMESTAMP COMMENT 'The authorization event time (required field)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   type_name STRING COMMENT 'The event type name, formatted as "Authorize Session: <activity_name>"',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
@@ -308,6 +308,7 @@ TBLPROPERTIES (
 # Commonly used for: DLP platform alerts, data classification scan results, insider threat detection, cloud storage exposure findings
 # Reference: https://schema.ocsf.io/1.7.0/classes/data_security_finding
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.data_security_finding (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -353,7 +354,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.data_se
   status_detail STRING,
   status_id INT,
   table STRUCT<name: STRING, uid: STRING, created_time: TIMESTAMP, desc: STRING, groups: ARRAY<STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>>, modified_time: TIMESTAMP, size: BIGINT>,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   unmapped VARIANT)
@@ -375,6 +375,7 @@ TBLPROPERTIES (
 # Captures security detections from EDR, SIEM, IDS/IPS, and alert platforms
 # Reference: https://schema.ocsf.io/1.7.0/classes/detection_finding
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.detection_finding (
+  time TIMESTAMP COMMENT 'The detection event time (required)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING COMMENT 'The action taken in response to the detection (e.g., Allowed, Blocked, Quarantined)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
@@ -419,7 +420,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.detecti
   status_code STRING COMMENT 'Vendor-specific status code',
   status_detail STRING COMMENT 'Additional details about the detection status',
   status_id INT COMMENT 'The detection status ID: 0=Unknown, 1=New, 2=In Progress, 3=Suppressed, 4=Resolved, 99=Other',
-  time TIMESTAMP COMMENT 'The detection event time (required)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   type_name STRING COMMENT 'The event type name, formatted as "Detection Finding: <activity_name>"',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
@@ -443,6 +443,7 @@ TBLPROPERTIES (
 # Commonly used for: Snowflake/Databricks query logs, S3/ADLS access logs, database audit logs, NoSQL operation logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/datastore_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.datastore_activity (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -476,7 +477,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.datasto
   status_detail STRING,
   status_id INT,
   table STRUCT<name: STRING, uid: STRING, created_time: TIMESTAMP, desc: STRING, groups: ARRAY<STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>>, modified_time: TIMESTAMP, size: BIGINT>,
-  time TIMESTAMP,
   timezone_offset INT,
   type STRING,
   type_id INT,
@@ -502,6 +502,7 @@ TBLPROPERTIES (
 # Commonly used for: Windows DHCP server logs, Cisco DHCP logs, network infrastructure syslog, IP address management (IPAM) systems
 # Reference: https://schema.ocsf.io/1.7.0/classes/dhcp_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dhcp_activity (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -532,7 +533,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dhcp_ac
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   traffic STRUCT<bytes: BIGINT, bytes_in: BIGINT, bytes_missed: BIGINT, bytes_out: BIGINT, chunks: BIGINT, chunks_in: BIGINT, chunks_out: BIGINT, packets: BIGINT, packets_in: BIGINT, packets_out: BIGINT>,
   transaction_uid STRING,
@@ -558,6 +558,7 @@ TBLPROPERTIES (
 # Commonly used for: DNS server logs, DNS firewall logs, Zeek/Suricata DNS logs, Cloudflare Gateway, Pi-hole
 # Reference: https://schema.ocsf.io/1.7.0/classes/dns_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dns_activity (
+  time TIMESTAMP COMMENT 'The DNS query time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING COMMENT 'The action taken (e.g., Allowed, Blocked for DNS filtering)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied/Blocked, 99=Other',
@@ -590,7 +591,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dns_act
   status_code STRING COMMENT 'The vendor-specific status code',
   status_detail STRING COMMENT 'Additional details about the DNS query/response status',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
-  time TIMESTAMP COMMENT 'The DNS query time (required field)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   traffic STRUCT<bytes: BIGINT, bytes_in: BIGINT, bytes_missed: BIGINT, bytes_out: BIGINT, chunks: BIGINT, chunks_in: BIGINT, chunks_out: BIGINT, packets: BIGINT, packets_in: BIGINT, packets_out: BIGINT> COMMENT 'DNS traffic statistics (bytes/packets for query and response)',
   type_name STRING COMMENT 'The event type name, formatted as "DNS Activity: <activity_name>"',
@@ -616,6 +616,7 @@ TBLPROPERTIES (
 # Commonly used for: Microsoft 365 mail logs, Google Workspace Gmail logs, Proofpoint/Mimecast email gateway logs, mail server MTA logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/email_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.email_activity (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -646,7 +647,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.email_a
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   type_uid BIGINT,
@@ -670,6 +670,7 @@ TBLPROPERTIES (
 # Commonly used for: GitHub repo/org management, cloud resource lifecycle events, service account management, configuration change tracking
 # Reference: https://schema.ocsf.io/1.7.0/classes/entity_management
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.entity_management (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   access_list ARRAY<STRING>,
   access_mask INT,
@@ -702,7 +703,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.entity_
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   type_uid BIGINT,
@@ -726,6 +726,7 @@ TBLPROPERTIES (
 # Commonly used for: File integrity monitoring (FIM), DLP logs, EDR file events, audit logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/file_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.file_activity (
+  time TIMESTAMP COMMENT 'The file operation time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   access_mask INT COMMENT 'The Windows access mask indicating requested file permissions (e.g., READ_DATA, WRITE_DATA, DELETE)',
   action STRING COMMENT 'The action taken on the file operation (e.g., Allowed, Blocked, Quarantined)',
@@ -755,7 +756,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.file_ac
   status_code STRING COMMENT 'The vendor-specific status or error code',
   status_detail STRING COMMENT 'Additional details about the file operation status',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
-  time TIMESTAMP COMMENT 'The file operation time (required field)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   type_name STRING COMMENT 'The event type name, formatted as "File Activity: <activity_name>"',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
@@ -780,6 +780,7 @@ TBLPROPERTIES (
 # Commonly used for: Active Directory group changes, Okta group management, GitHub team membership, AWS IAM role management
 # Reference: https://schema.ocsf.io/1.7.0/classes/group_management
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.group_management (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -810,7 +811,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.group_m
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   type_uid BIGINT,
@@ -835,6 +835,7 @@ TBLPROPERTIES (
 # Commonly used for: Web proxy logs, API gateway logs, WAF logs, load balancer logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/http_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.http_activity (
+  time TIMESTAMP COMMENT 'The HTTP request time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING COMMENT 'The action taken on the HTTP request (e.g., Allowed, Blocked, Redirected)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
@@ -868,7 +869,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.http_ac
   status_code STRING COMMENT 'The vendor-specific status code',
   status_detail STRING COMMENT 'Additional details about the HTTP status',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
-  time TIMESTAMP COMMENT 'The HTTP request time (required field)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   traffic STRUCT<bytes: BIGINT, bytes_in: BIGINT, bytes_missed: BIGINT, bytes_out: BIGINT, chunks: BIGINT, chunks_in: BIGINT, chunks_out: BIGINT, packets: BIGINT, packets_in: BIGINT, packets_out: BIGINT> COMMENT 'HTTP traffic statistics: request size (bytes_out), response size (bytes_in), total bytes',
   type_name STRING COMMENT 'The event type name, formatted as "HTTP Activity: <activity_name>"',
@@ -894,8 +894,8 @@ TBLPROPERTIES (
 # Commonly used for: macOS kernel extension logs, Linux kernel module events (kmod), Windows kernel driver loads, EDR telemetry
 # Reference: https://schema.ocsf.io/1.7.0/classes/kernel_extension_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.kernel_extension_activity (
-  dsl_id STRING,
   time TIMESTAMP,
+  dsl_id STRING,
   class_name STRING,
   type_uid BIGINT,
   category_name STRING,
@@ -928,6 +928,7 @@ TBLPROPERTIES (
 # Commonly used for: Zeek conn logs, firewall logs, VPC flow logs, network device logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/network_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.network_activity (
+  time TIMESTAMP COMMENT 'The event occurrence time (typically connection start or log time)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING COMMENT 'The action taken by the network device (e.g., Allowed, Denied, Dropped)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
@@ -958,7 +959,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.network
   status_code STRING COMMENT 'The vendor-specific status or connection state code (e.g., Zeek conn_state)',
   status_detail STRING COMMENT 'Additional details about the connection status or state',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
-  time TIMESTAMP COMMENT 'The event occurrence time (typically connection start or log time)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   tls STRUCT<alert: INT, certificate: STRUCT<created_time: TIMESTAMP, expiration_time: TIMESTAMP, fingerprints: ARRAY<STRUCT<algorithm: STRING, algorithm_id: INT, value: STRING>>, issuer: STRING, serial_number: STRING, subject: STRING, version: STRING>, certificate_chain: ARRAY<STRING>, cipher: STRING, client_ciphers: ARRAY<STRING>, handshake_dur: INT, ja3_hash: STRUCT<algorithm: STRING, algorithm_id: INT, value: STRING>, ja3s_hash: STRUCT<algorithm: STRING, algorithm_id: INT, value: STRING>, key_length: INT, server_ciphers: ARRAY<STRING>, sni: STRING, tls_extension_list: ARRAY<STRUCT<type: STRING, type_id: INT, data: STRING>>, version: STRING> COMMENT 'TLS protocol information including cipher suite, certificate details, JA3/JA3S fingerprints, and Server Name Indication (SNI)',
   traffic STRUCT<bytes: BIGINT, bytes_in: BIGINT, bytes_missed: BIGINT, bytes_out: BIGINT, chunks: BIGINT, chunks_in: BIGINT, chunks_out: BIGINT, packets: BIGINT, packets_in: BIGINT, packets_out: BIGINT> COMMENT 'Traffic statistics: bytes and packets transmitted in both directions',
@@ -986,6 +986,7 @@ TBLPROPERTIES (
 # Commonly used for: EDR logs, Windows Security logs, Sysmon, auditd, system monitoring
 # Reference: https://schema.ocsf.io/1.7.0/classes/process_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.process_activity (
+  time TIMESTAMP COMMENT 'The process event time (required field)',
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING COMMENT 'The action taken on the process (e.g., Allowed, Blocked, Terminated)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
@@ -1017,7 +1018,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.process
   status_code STRING COMMENT 'The vendor-specific status or error code',
   status_detail STRING COMMENT 'Additional details about the process status',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
-  time TIMESTAMP COMMENT 'The process event time (required field)',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   type_name STRING COMMENT 'The event type name, formatted as "Process Activity: <activity_name>"',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
@@ -1041,6 +1041,7 @@ TBLPROPERTIES (
 # Commonly used for: Windows Task Scheduler logs, Linux cron job logs, CI/CD pipeline execution, cloud function scheduler events
 # Reference: https://schema.ocsf.io/1.7.0/classes/scheduled_job_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.scheduled_job_activity (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -1072,7 +1073,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.schedul
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   type_uid BIGINT,
@@ -1096,6 +1096,7 @@ TBLPROPERTIES (
 # Commonly used for: PowerShell/bash script execution logs, EDR script telemetry, Windows ScriptBlock logging, AMSI events
 # Reference: https://schema.ocsf.io/1.7.0/classes/script_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.script_activity (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -1122,7 +1123,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.script_
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   type_uid BIGINT,
@@ -1146,6 +1146,7 @@ TBLPROPERTIES (
 # Commonly used for: OpenSSH server logs, Linux auth logs, bastion host access logs, Cisco/Palo Alto SSH session logs
 # Reference: https://schema.ocsf.io/1.7.0/classes/ssh_activity
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.ssh_activity (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -1176,7 +1177,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.ssh_act
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   type_uid BIGINT,
@@ -1200,6 +1200,7 @@ TBLPROPERTIES (
 # Commonly used for: GitHub repo access grants, AWS IAM policy attachments, Azure RBAC role assignments, OAuth token issuance
 # Reference: https://schema.ocsf.io/1.7.0/classes/user_access
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.user_access (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -1229,7 +1230,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.user_ac
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   type_uid BIGINT,
@@ -1254,6 +1254,7 @@ TBLPROPERTIES (
 # Commonly used for: Qualys/Tenable/Rapid7 scan results, GitHub Dependabot alerts, container image vulnerability scans, SBOM analysis
 # Reference: https://schema.ocsf.io/1.7.0/classes/vulnerability_finding
 spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.vulnerability_finding (
+  time TIMESTAMP,
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   action STRING,
   action_id INT,
@@ -1282,7 +1283,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.vulnera
   status_code STRING,
   status_detail STRING,
   status_id INT,
-  time TIMESTAMP,
   timezone_offset INT,
   type_name STRING,
   unmapped VARIANT,
