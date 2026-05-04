@@ -216,6 +216,7 @@ See [references/5-lookup-joins.md](references/5-lookup-joins.md) for the full co
 | [references/5-lookup-joins.md](references/5-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/6-gold-tables.md](references/6-gold-tables.md) | Per-table field listings and struct schemas for all 22 OCSF tables |
 | [references/7-preset-patterns.md](references/7-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answers, security gateway, unmapped, SQL functions |
+| [references/8-data-policy.md](references/8-data-policy.md) | `data_policy` bronze postTransform template and gold OCSF mapping for enterprise deployments |
 
 ---
 
@@ -243,7 +244,7 @@ See [references/5-lookup-joins.md](references/5-lookup-joins.md) for the full co
 - **`try_variant_get` over `data:field::TYPE`** — shorthand `::TYPE` fails on type mismatch; `try_variant_get` returns NULL
 - **`to_variant_object()` for `unmapped`** — preferred over `CAST(to_json(...) AS VARIANT)`: produces native VARIANT without JSON round-trip
 - **`clusterBy: [time]` on every bronze and silver** — always set explicitly, e.g. `bronze.clusterBy: [time]` and `silver.transform[N].clusterBy: [time]`. Both default to `["time"]` internally but always make it explicit for clarity.
-- **`time` must be the first field in every gold table** — Delta liquid clustering requires clustered columns to be within the first 32 columns. Putting `time` first guarantees `ALTER TABLE ... CLUSTER BY (time)` always succeeds without needing `ALTER TABLE ... ALTER COLUMN` to reposition it first.
+- **`dsl_id` is column 1, `time` is column 2 in every gold table** — `dsl_id` anchors lineage and dedup; `time` must be within the first 32 columns for Delta liquid clustering (`ALTER TABLE ... CLUSTER BY (time)`) to succeed without column reordering.
 - **`clusterBy` is SSS mode only** — in SDP mode, run `ALTER TABLE ... CLUSTER BY (time, field)` after pipeline creation
 - **`metadata.log_provider` must always be a `literal`** — never use `from: source`. Hardcode the vendor name (e.g. `literal: okta`, `literal: github`). The `source` column is the same value but using a literal makes the intent clear and avoids column dependency.
 - **`metadata.log_name` must always be a `literal`** — never use `from: sourcetype`. Hardcode the source type (e.g. `literal: system_log`, `literal: gateway_dns`).
