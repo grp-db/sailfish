@@ -64,9 +64,6 @@ gold tables — copy-paste once per table.
 
 ```yaml
     # ── data_policy → OCSF metadata ─────────────────────────────────────────
-    - name: metadata.source
-      from: data_policy.service
-
     - name: metadata.reporter
       expr: "named_struct(
         'name', data_policy.service,
@@ -93,7 +90,7 @@ gold tables — copy-paste once per table.
 
 | `data_policy` field | OCSF path | Type | Notes |
 |---|---|---|---|
-| `service` | `metadata.source` + `metadata.reporter.name` | STRING | e.g. `"okta_system_log"` |
+| `service` | `metadata.reporter.name` | STRING | e.g. `"okta_system_log"` |
 | `org_name` | `metadata.reporter.org.name` | STRING | Full organization name |
 | `org_id` | `metadata.reporter.org.uid` | STRING | Organization identifier |
 | `org_type` | `metadata.reporter.org.type` | STRING | Extended field — bundled with org |
@@ -112,6 +109,6 @@ gold tables — copy-paste once per table.
 - **Gold mapping block is identical across all gold tables** — copy-paste into every table's `fields:` block
 - **All `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
 - **`metadata.reporter.org.type` is a non-OCSF extension** — `org_type` is bundled with org for logical grouping
-- **`contains_pii` is a non-OCSF extension** — extended into `metadata.data_classifications` alongside the native classification fields for logical grouping
+- **`contains_pii` is a non-OCSF extension** — extended into `metadata.data_classifications` for logical grouping
 - **`metadata.data_classifications` is a typed STRUCT in the DDL** — write the struct directly, do not wrap in `array()`
-- **`confidentiality: "Unclassified"` uses `confidentiality_id: 1`** — `confidentiality_id: 1` (Not Confidential) is the closest OCSF enum value
+- **`confidentiality: "Unclassified"` uses `confidentiality_id: 1`** — `confidentiality_id: 1` is the closest OCSF enum value
