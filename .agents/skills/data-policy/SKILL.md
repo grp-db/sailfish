@@ -45,7 +45,7 @@ bronze:
         'org_name',           '<Organization Full Name>',
         'org_id',             '<ORG-ID>',
         'org_type',           '<internal|external|partner|vendor>',
-        'confidentiality',    '<Not Confidential|Confidential|Secret|Top Secret|Private|Restricted|Other>',
+        'confidentiality',    '<Unclassified|Confidential|Secret|Top Secret|Private|Restricted|Other>',
         'confidentiality_id', <1|2|3|4|5|6|99>,
         'category',           '<Personal|Governmental|Financial|Business|Military and Law Enforcement|Security|Other>',
         'category_id',        <1|2|3|4|5|6|99>,
@@ -82,12 +82,8 @@ gold tables — copy-paste once per table.
         'confidentiality',    data_policy.confidentiality,
         'confidentiality_id', data_policy.confidentiality_id,
         'category',           data_policy.category,
-        'category_id',        data_policy.category_id
-      )"
-
-    - name: metadata.tags
-      expr: "named_struct(
-        'contains_pii',  data_policy.contains_pii
+        'category_id',        data_policy.category_id,
+        'contains_pii',       data_policy.contains_pii
       )"
 ```
 
@@ -105,7 +101,7 @@ gold tables — copy-paste once per table.
 | `confidentiality_id` | `metadata.data_classifications.confidentiality_id` | INT | OCSF enum 1–6, 99 |
 | `category` | `metadata.data_classifications.category` | STRING | Human-readable label |
 | `category_id` | `metadata.data_classifications.category_id` | INT | OCSF enum 1–6, 99 |
-| `contains_pii` | `metadata.tags.contains_pii` | BOOLEAN | No native OCSF field |
+| `contains_pii` | `metadata.data_classifications.contains_pii` | BOOLEAN | Extended field — no native OCSF equivalent |
 
 ---
 
@@ -115,6 +111,7 @@ gold tables — copy-paste once per table.
 - **Do NOT re-declare `data_policy` in silver `fields:`** — `preserve: true` carries it automatically
 - **Gold mapping block is identical across all gold tables** — copy-paste into every table's `fields:` block
 - **All `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
-- **`metadata.reporter.org.type` is a non-OCSF extension** — `org_type` is bundled here for logical grouping rather than scattered in `metadata.tags`
-- **`metadata.tags` is VARIANT in the DDL** — holds `contains_pii` as a named struct; queryable via `metadata.tags.contains_pii`
+- **`metadata.reporter.org.type` is a non-OCSF extension** — `org_type` is bundled with org for logical grouping
+- **`contains_pii` is a non-OCSF extension** — extended into `metadata.data_classifications` alongside the native classification fields for logical grouping
 - **`metadata.data_classifications` is a typed STRUCT in the DDL** — write the struct directly, do not wrap in `array()`
+- **`confidentiality: "Unclassified"` uses `confidentiality_id: 1`** — `confidentiality_id: 1` (Not Confidential) is the closest OCSF enum value
