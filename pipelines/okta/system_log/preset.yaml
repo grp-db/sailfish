@@ -15,6 +15,7 @@ bronze:
   name: okta_system_log_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
+  eventId: "try_variant_get(data, '$.uuid', 'STRING')"
   preTransform:
     -
       - CAST('okta' AS STRING) as source

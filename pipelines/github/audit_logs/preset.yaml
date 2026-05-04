@@ -16,6 +16,7 @@ bronze:
   name: github_audit_logs_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
+  eventId: "try_variant_get(data, '$.id', 'STRING')"
   preTransform:
     -
       - CAST('github' AS STRING) as source
