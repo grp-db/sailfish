@@ -1,23 +1,8 @@
----
-name: data-policy
-description: >
-  Add a data_policy block to DSL Lite presets for government and enterprise deployments
-  that require organization context, data classification, and PII/PCII tracking.
-  Use when the user mentions data policy, org name/id/type, confidentiality levels,
-  contains_pii, contains_pcii, government agency tagging, or OCSF data classification.
-  Generates the bronze postTransform block and gold OCSF mapping fields.
----
+# DSL Lite — Data Policy
 
-# DSL Lite Data Policy
+`data_policy` is an optional bronze-layer STRUCT declared in `postTransform` that carries organization context and data classification through Silver to Gold, where it fans out to native OCSF metadata fields.
 
-## What Is data_policy
-
-`data_policy` is a bronze-layer STRUCT declared in `postTransform` that carries
-organization context and data classification through Silver to Gold, where it fans
-out to native OCSF metadata fields.
-
-It is designed for government and enterprise deployments where every record must be
-tagged with the owning organization, classification level, and PII/PCII flags.
+Designed for government and enterprise deployments where every record must be tagged with the owning organization, classification level, and PII/PCII flags.
 
 ---
 
@@ -25,8 +10,7 @@ tagged with the owning organization, classification level, and PII/PCII flags.
 
 When building or modifying a preset, ask the user:
 
-> "Does this preset require a `data_policy` block for organization context and data
-> classification (org name/ID/type, confidentiality level, PII/PCII flags)?"
+> "Does this preset require a `data_policy` block for organization context and data classification (org name/ID/type, confidentiality level, PII/PCII flags)?"
 
 Only add `data_policy` if the user confirms. It is **off by default**.
 
@@ -34,8 +18,7 @@ Only add `data_policy` if the user confirms. It is **off by default**.
 
 ## Bronze postTransform Block
 
-Add to `bronze:` in `preset.yaml`. Fill in all `<placeholders>` — do not leave
-angle brackets in a committed preset.
+Add to `bronze:` in `preset.yaml`. Fill in all `<placeholders>` — do not leave angle brackets in a committed preset.
 
 ```yaml
 bronze:
@@ -54,14 +37,11 @@ bronze:
       ) as data_policy"
 ```
 
-See [references/enums.md](references/enums.md) for full enum tables.
-
 ---
 
 ## Gold OCSF Mapping Block
 
-Add this block to **every gold table** in the preset. It is identical across all
-gold tables — copy-paste once per table.
+Add this block to **every gold table** in the preset. It is identical across all gold tables — copy-paste once per table.
 
 ```yaml
     # ── data_policy → OCSF metadata ─────────────────────────────────────────
@@ -100,8 +80,47 @@ gold tables — copy-paste once per table.
 | `confidentiality_id` | `metadata.data_classifications.confidentiality_id` | INT | OCSF enum 1–6, 99 |
 | `category` | `metadata.data_classifications.category` | STRING | Human-readable label |
 | `category_id` | `metadata.data_classifications.category_id` | INT | OCSF enum 1–6, 99 |
-| `contains_pii` | `metadata.data_classifications.contains_pii` | BOOLEAN | Extended field — no native OCSF equivalent |
-| `contains_pcii` | `metadata.data_classifications.contains_pcii` | BOOLEAN | Extended field — no native OCSF equivalent |
+| `contains_pii` | `metadata.data_classifications.contains_pii` | BOOLEAN | Extended — no native OCSF equivalent |
+| `contains_pcii` | `metadata.data_classifications.contains_pcii` | BOOLEAN | Extended — no native OCSF equivalent |
+
+---
+
+## Enum Reference
+
+### confidentiality / confidentiality_id
+
+| confidentiality_id | confidentiality |
+|---|---|
+| 1 | Unclassified *(OCSF label is "Not Confidential" — use `"Unclassified"` for gov standard)* |
+| 2 | Confidential |
+| 3 | Secret |
+| 4 | Top Secret |
+| 5 | Private |
+| 6 | Restricted |
+| 99 | Other *(use for CUI, FOUO, etc.)* |
+
+### category / category_id
+
+| category_id | category |
+|---|---|
+| 1 | Personal |
+| 2 | Governmental |
+| 3 | Financial |
+| 4 | Business |
+| 5 | Military and Law Enforcement |
+| 6 | Security |
+| 99 | Other |
+
+### org_type (free-form string)
+
+| Value | Description |
+|---|---|
+| `federal` | Federal government agency |
+| `state` | State government agency |
+| `local` | Local/municipal government |
+| `military` | Military branch or command |
+| `intelligence` | Intelligence community |
+| `law_enforcement` | Law enforcement agency |
 
 ---
 
@@ -111,7 +130,7 @@ gold tables — copy-paste once per table.
 - **Do NOT re-declare `data_policy` in silver `fields:`** — `preserve: true` carries it automatically
 - **Gold mapping block is identical across all gold tables** — copy-paste into every table's `fields:` block
 - **All `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
-- **`metadata.reporter.org.type` is a non-OCSF extension** — `org_type` is bundled with org for logical grouping
+- **`metadata.reporter.org.type` is a non-OCSF extension** — bundled with org for logical grouping
 - **`contains_pii` and `contains_pcii` are non-OCSF extensions** — extended into `metadata.data_classifications` for logical grouping
 - **`metadata.data_classifications` is a typed STRUCT in the DDL** — write the struct directly, do not wrap in `array()`
 - **`confidentiality: "Unclassified"` uses `confidentiality_id: 1`** — "Unclassified" is the correct gov label; `confidentiality_id: 1` is the closest OCSF enum value
