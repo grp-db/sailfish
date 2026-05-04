@@ -81,18 +81,19 @@ bronze:
 
 | # | Column | Type | Declared by |
 |---|--------|------|-------------|
-| 1 | `source` | STRING | **Preset** — vendor name literal |
-| 2 | `sourcetype` | STRING | **Preset** — log type literal |
-| 3 | `time` | TIMESTAMP | **Preset** — extracted from payload |
-| 4 | `date` | DATE | **Engine** — `CAST(time AS DATE)` |
-| 5 | `data` / `value` | VARIANT / STRING | **Preset** — `"data"` (JSON) or `"value"` (text) |
-| 6 | `_metadata` | STRUCT | **Engine** — contains `file_name`, `file_path`, `file_size`, `file_modification_time` |
-| 7 | `processed_time` | TIMESTAMP | **Engine** — `CURRENT_TIMESTAMP()` |
-| 8 | `dsl_id` | STRING | **Engine** — `hex(unix_micros(time))` + 11-char suffix; lexicographically sortable by event time. Set `bronze.eventId` to a source event UID expression for a deterministic, rerun-stable suffix. |
+| 1 | `dsl_id` | STRING | **Engine** — `hex(unix_micros(time))` + 11-char suffix; lexicographically sortable by event time. Set `bronze.eventId` to a source event UID expression for a deterministic, rerun-stable suffix. |
+| 2 | `time` | TIMESTAMP | **Preset** — extracted from payload |
+| 3 | `date` | DATE | **Engine** — `CAST(time AS DATE)` |
+| 4 | `source` | STRING | **Preset** — vendor name literal |
+| 5 | `sourcetype` | STRING | **Preset** — log type literal |
+| 6 | `data` / `value` | VARIANT / STRING | **Preset** — `"data"` (JSON) or `"value"` (text) |
+| 7 | `_metadata` | STRUCT | **Engine** — contains `file_name`, `file_path`, `file_size`, `file_modification_time` |
+| 8 | `processed_time` | TIMESTAMP | **Engine** — `CURRENT_TIMESTAMP()` |
+| 9 | `data_policy` | STRUCT | **Preset** — optional; declared in `bronze.postTransform` for enterprise deployments requiring org context, data classification, and PII tracking. See [data-policy skill](../../.agents/skills/data-policy/SKILL.md). |
 
 **Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in `preTransform`** — the engine injects them automatically. Duplicates cause pipeline failures.
 
-> **Silver note:** `utils.unreferencedColumns.preserve: true` carries all 8 bronze columns forward automatically. Do not re-declare them in silver `fields:` — doing so creates duplicate columns.
+> **Silver note:** `utils.unreferencedColumns.preserve: true` carries all 8 standard bronze columns (plus optional `data_policy`) forward automatically. Do not re-declare them in silver `fields:` — doing so creates duplicate columns.
 
 ---
 
