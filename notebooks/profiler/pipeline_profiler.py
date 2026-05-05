@@ -55,7 +55,7 @@
 # MAGIC ### Validation (optional)
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py`. When set, each gold table in the E2E run is validated against its DDL column list. |
+# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py` — **must include the `.py` extension**. When set, each gold table in the E2E run is validated against its DDL column list. |
 # MAGIC
 # MAGIC ### Report
 # MAGIC | Widget | Default | Purpose |
