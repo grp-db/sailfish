@@ -14,13 +14,21 @@ description: >
 ## What Is a Preset
 
 A preset is a declarative YAML ETL recipe that defines how raw security logs are ingested and
-normalized through three medallion layers into OCSF-compliant tables. Presets live at:
+normalized through three medallion layers into OCSF-compliant tables. Presets live under one of
+two collections:
 
 ```
-pipelines/<source>/<source_type>/preset.yaml
+pipelines/examples/<source>/<source_type>/preset.yaml      ← reference presets shipped with the repo (public)
+pipelines/customers/<customer-name>/<source>/<source_type>/preset.yaml  ← customer-private (gitignored)
 ```
 
-For example: `pipelines/cloudflare/gateway_dns/preset.yaml`
+For example:
+- `pipelines/examples/cloudflare/gateway_dns/preset.yaml` (public reference)
+- `pipelines/customers/acme-corp/okta/system_log/preset.yaml` (customer, gitignored)
+
+The matching bundle lives at `bundles/<collection>/.../<source>/<source_type>/`,
+and its `collection` variable in `databricks.yml` controls which `pipelines/`
+subfolder is wired up at deploy time.
 
 The DSL engine reads this YAML and drives Spark Structured Streaming (SSS) or Spark Declarative
 Pipelines (SDP) — no Python changes required.

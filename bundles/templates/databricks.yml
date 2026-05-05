@@ -1,10 +1,13 @@
 # DSL Lite — <SOURCE> <SOURCE_TYPE> Bundle
 #
 # Replace all occurrences of <source>, <source_type>, <SOURCE>, and <SOURCE_TYPE>
-# with your actual values before deploying.
+# with your actual values before deploying. Place new bundles under one of
+# bundles/customers/<source>/<source_type>/ (private/customer work) or
+# bundles/examples/<source>/<source_type>/ (reference presets shipped with the
+# repo). Set the `collection` variable below to match.
 #
 # Quick start:
-#   cd bundles/<source>/<source_type>
+#   cd bundles/customers/<source>/<source_type>     # or bundles/examples/...
 #   databricks bundle validate -t dev
 #   databricks bundle deploy -t dev
 #   databricks bundle run <source>_<source_type>_sdp -t dev
@@ -23,19 +26,23 @@ include:
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── File sync ──────────────────────────────────────────────────────────────────
-# Syncs src/ and pipelines/ from the repo root alongside this bundle directory.
-# DABs uses the nearest common ancestor (repo root) as the sync root, so all
-# three folders land directly under ${workspace.file_path}/ on deploy.
+# Syncs src/ and pipelines/ from the repo root. The bundle lives under
+# bundles/<collection>/<source>/<source_type>/ — four levels deep — so paths
+# walk four `..` segments up to the repo root.
 sync:
   paths:
     - .
-    - ../../src
-    - ../../pipelines
+    - ../../../../src
+    - ../../../../pipelines
 # ─────────────────────────────────────────────────────────────────────────────
 
 variables:
 
   # --- Metadata ---
+  collection:
+    description: "Pipeline collection (subfolder under pipelines/). 'examples' for the reference presets shipped with the repo; 'customers' for customer-private presets."
+    default: "customers"
+
   source:
     description: "Log source identifier (e.g. aws, cloudflare, cisco)."
     default: "<source>"

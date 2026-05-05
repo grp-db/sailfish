@@ -55,6 +55,15 @@ ipython_config.py
 .databricks/
 databricks.yml.local
 
+# Customer-private presets and bundles — keep out of the public repo.
+# The top-level customers/README.md inside each is tracked so the convention
+# stays discoverable; everything else under these directories is ignored.
+# In a private fork that needs to track customer content, delete these lines.
+pipelines/customers/**
+!pipelines/customers/README.md
+bundles/customers/**
+!bundles/customers/README.md
+
 # OS
 .DS_Store
 Thumbs.db
