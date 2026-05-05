@@ -29,7 +29,7 @@ Exit code 0 if all presets pass, 1 if any errors are found (suitable for CI).
 ---
 
 ### `check_template_fields.py`
-Compares OCSF table schemas defined in `notebooks/create_ocsf_tables.py` with the corresponding YAML templates in `ocsf_templates/`. 
+Compares OCSF table schemas defined in `notebooks/ddl/create_ocsf_tables.py` with the corresponding YAML templates in `ocsf_templates/`. 
 
 **Usage:**
 ```bash
@@ -50,7 +50,7 @@ python3 vault/add_missing_fields.py
 ```
 
 **What it does:**
-- Reads table schemas from `notebooks/create_ocsf_tables.py`
+- Reads table schemas from `notebooks/ddl/create_ocsf_tables.py`
 - Compares with existing YAML templates
 - Adds missing fields with appropriate TODO comments
 - Preserves existing YAML structure and formatting
