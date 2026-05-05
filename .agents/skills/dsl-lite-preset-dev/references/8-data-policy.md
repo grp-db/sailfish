@@ -45,6 +45,74 @@ all other bronze columns.
 
 ---
 
+## Multi-input ingestion
+
+When `autoloader.inputs` lists multiple paths and they belong to **different**
+organizations or have different classifications (e.g. multi-agency, multi-tenant),
+a single hardcoded `data_policy` doesn't fit — it would tag every row with the
+same policy regardless of source.
+
+**Pattern A: Path-aware `data_policy` via CASE on `_metadata.file_path`**
+
+Branch on the source path inside the postTransform expression so each input
+path emits a different `data_policy` struct:
+
+```yaml
+autoloader:
+  inputs:
+    - /Volumes/security/raw/okta/system_log/agency-a/
+    - /Volumes/security/raw/okta/system_log/agency-b/
+
+bronze:
+  postTransform:
+    - "*"
+    - |
+      CASE
+        WHEN _metadata.file_path RLIKE '/agency-a/' THEN named_struct(
+          'service',            'okta_system_log',
+          'org_name',           'Agency A',
+          'org_id',             'AGENCY-A-001',
+          'org_type',           'federal',
+          'confidentiality',    'Confidential',
+          'confidentiality_id', 2,
+          'category',           'Governmental',
+          'category_id',        2,
+          'contains_pii',       true,
+          'contains_pcii',      false
+        )
+        WHEN _metadata.file_path RLIKE '/agency-b/' THEN named_struct(
+          'service',            'okta_system_log',
+          'org_name',           'Agency B',
+          'org_id',             'AGENCY-B-007',
+          'org_type',           'state',
+          'confidentiality',    'Unclassified',
+          'confidentiality_id', 1,
+          'category',           'Governmental',
+          'category_id',        2,
+          'contains_pii',       false,
+          'contains_pcii',      false
+        )
+      END as data_policy
+```
+
+**All branches must emit the same struct shape** — every `named_struct` in the
+CASE must have identical field names and types so Spark can resolve a single
+output schema. Mixing struct shapes across branches will fail at analysis time.
+
+**Pattern B: One preset per policy**
+
+When the policies differ enough that a CASE is unwieldy (different consent
+flags, different regulated categories, different reporters), split into separate
+presets — `okta/system_log_agency_a/`, `okta/system_log_agency_b/` — each with
+a single input path and its own hardcoded `data_policy`. Both presets can write
+to the same OCSF gold table (gold is shaped by the OCSF class, not the source).
+
+Choose A when the only thing varying is org context. Choose B when policies
+diverge meaningfully (different ingestion schedules, different retention,
+different audit boundaries).
+
+---
+
 ## Gold OCSF Mapping Block
 
 Add this block to **every gold table** in the preset. It is identical across all gold tables — copy-paste once per table.

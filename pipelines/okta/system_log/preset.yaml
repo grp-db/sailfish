@@ -307,7 +307,7 @@ gold:
             CASE WHEN target_app_displayName IS NOT NULL THEN named_struct('name', 'target_app', 'value', target_app_displayName, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)) ELSE NULL END
           ), x -> x IS NOT NULL)
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -485,7 +485,7 @@ gold:
             CASE WHEN securityContext_isp IS NOT NULL THEN named_struct('name', 'isp', 'value', securityContext_isp, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)) ELSE NULL END
           ), x -> x IS NOT NULL)
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -655,7 +655,7 @@ gold:
             CASE WHEN securityContext_isp IS NOT NULL THEN named_struct('name', 'isp', 'value', securityContext_isp, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)) ELSE NULL END
           ), x -> x IS NOT NULL)
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(

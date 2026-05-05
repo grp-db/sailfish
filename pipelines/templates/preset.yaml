@@ -27,6 +27,27 @@ autoloader:
   # cloudFiles:
   #   header: true
 
+  # ── Dev-mode sampling (uncomment in dev to limit volume, leave off in prd) ──
+  # Keep commented in the committed preset — flip on locally or override via
+  # the bundle's dev target so prod still ingests the full feed.
+  #
+  # IMPORTANT — what actually caps total ingestion vs just batch size:
+  #   Caps total volume:   pathGlobFilter, modifiedAfter, narrowing `inputs`,
+  #                        includeExistingFiles: "false"
+  #   Caps batch size only: maxFilesPerTrigger, maxBytesPerTrigger
+  #     (Auto Loader keeps triggering until all visible files are consumed.)
+  # Recommended: narrow `inputs:` to a subfolder for the simplest dev cap.
+  #
+  # Auto Loader-native options (engine adds the cloudFiles. prefix):
+  # cloudFiles:
+  #   maxFilesPerTrigger: "10"          # micro-batch size only — NOT a total cap
+  #   includeExistingFiles: "false"     # skip backfill, only pick up new arrivals
+  #
+  # Generic Spark file-source options go under options: (passed through as-is):
+  # options:
+  #   pathGlobFilter: "*2026-05-*"           # actually limits the file set
+  #   modifiedAfter: "2026-05-05T00:00:00"   # actually limits the file set
+
 
 # ── Bronze ─────────────────────────────────────────────────────────────────────
 # Minimal promotion from raw files to a typed Delta table.
@@ -149,6 +170,6 @@ gold:
       - name: metadata.logged_time
         from: time
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: CAST(to_json(named_struct('field_one', field_one, 'field_two', field_two)) AS VARIANT)

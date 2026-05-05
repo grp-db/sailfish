@@ -17,6 +17,11 @@ author: "<handle>"                     # attribution, e.g. "grp"
 autoloader:
   inputs:
     - /Volumes/<catalog>/<schema>/raw/<source>/<source_type>/   # CHANGE ME
+    # `inputs` is a list — add additional paths to ingest from multiple feeds
+    # into the same bronze table (e.g. multi-region or multi-tenant folders).
+    # Each path runs its own Auto Loader stream with independent checkpoints.
+    # See references/2-bronze-patterns.md → "Multiple input paths".
+    # - /Volumes/<catalog>/<schema>/raw/<source>/<source_type>-region2/
 
   # Text / syslog ───────────────────────────────────────────────────────────────
   format: text
@@ -243,12 +248,14 @@ gold:
         from: time
 
       # ── Data preservation (recommended) ────────────────────────────────────
+      # `_metadata` (file_name, file_path, file_size, file_modification_time) is
+      # included so gold events can be traced back to their source file.
       # For text/syslog:
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       # For JSON sources (use data instead of value):
       # - name: raw_data
-      #   expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+      #   expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
       - name: unmapped
         expr: |
