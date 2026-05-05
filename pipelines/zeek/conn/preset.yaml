@@ -15,12 +15,27 @@ bronze:
   name: zeek_conn_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
+  eventId: "try_variant_get(data, '$.uid', 'STRING')"
   preTransform:
     -
       - CAST('zeek' AS STRING) AS source
       - CAST('conn' AS STRING) AS sourcetype
-      - CAST(data:ts AS TIMESTAMP) as time
+      - timestamp_seconds(try_variant_get(data, '$.ts', 'DOUBLE')) as time
       - "data"
+  postTransform:
+    - "*"
+    - "named_struct(
+        'service',            'zeek_conn',
+        'org_name',           'Acme Corp',
+        'org_id',             'ACME-001',
+        'org_type',           'federal',
+        'confidentiality',    'Unclassified',
+        'confidentiality_id', 1,
+        'category',           'Security',
+        'category_id',        6,
+        'contains_pii',       false,
+        'contains_pcii',      false
+      ) as data_policy"
 
 silver:
   transform:
@@ -28,24 +43,22 @@ silver:
       clusterBy: [time]
       fields:
         - name: id_origin_host
-          expr: try_cast(data:['id.orig_h'] as STRING)
+          expr: |
+            try_variant_get(data, "$['id.orig_h']", 'STRING')
         - name: id_origin_port
-          expr: try_cast(data:['id.orig_p'] as INT)
+          expr: |
+            try_variant_get(data, "$['id.orig_p']", 'INT')
         - name: id_response_host
-          expr: try_cast(data:['id.resp_h'] as STRING)
+          expr: |
+            try_variant_get(data, "$['id.resp_h']", 'STRING')
         - name: id_response_port
-          expr: try_cast(data:['id.resp_p'] as INT)
+          expr: |
+            try_variant_get(data, "$['id.resp_p']", 'INT')
         - name: conn_state
-          expr: try_cast(data:['conn_state'] as STRING)
+          expr: try_variant_get(data, '$.conn_state', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
-          omitColumns:
-            - data:['id.resp_h']
-            - data:['id.orig_h']
-            - data:ts
-            - data:['id.resp_p']
-            - data:['id.orig_p']
 gold:
   # Note: clusterBy is supported in SSS (Spark Structured Streaming) mode but not in SDP mode (sinks don't support it atm)
   # For SDP mode, run ALTER TABLE after pipeline creation:
@@ -145,6 +158,27 @@ gold:
         expr: current_timestamp()
       - name: metadata.logged_time
         from: time
+      # ── data_policy → OCSF metadata ─────────────────────────────────────────
+      - name: metadata.reporter
+        expr: |
+          named_struct(
+            'name', data_policy.service,
+            'org', named_struct(
+              'name', data_policy.org_name,
+              'uid',  data_policy.org_id,
+              'type', data_policy.org_type
+            )
+          )
+      - name: metadata.data_classifications
+        expr: |
+          named_struct(
+            'confidentiality',    data_policy.confidentiality,
+            'confidentiality_id', data_policy.confidentiality_id,
+            'category',           data_policy.category,
+            'category_id',        data_policy.category_id,
+            'contains_pii',       data_policy.contains_pii,
+            'contains_pcii',      data_policy.contains_pcii
+          )
       - name: src_endpoint.ip
         from: id_origin_host
       - name: dst_endpoint.ip

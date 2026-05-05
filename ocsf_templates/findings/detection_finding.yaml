@@ -1,0 +1,207 @@
+# OCSF Gold Mapping Template: detection_finding
+# Class UID: 2004 | Category: Findings
+#
+# Detection Finding events capture security detections from EDR, SIEM, IDS/IPS,
+# and alert platforms (e.g., CrowdStrike, Splunk ES, Suricata, Microsoft Defender).
+
+gold:
+  # Note: clusterBy is supported in SSS (Spark Structured Streaming) mode but not in SDP mode (sinks don't support it atm)
+  # For SDP mode, run ALTER TABLE after pipeline creation:
+  #   ALTER TABLE <catalog>.<database>.detection_finding CLUSTER BY (time, finding_info.uid)
+  - name: detection_finding
+    input: <YOUR_SILVER_TABLE_NAME>
+    # clusterBy: ["time", "finding_info.uid"]  # Only works in SSS mode (src/sss_gold.py)
+    fields:
+      - name: activity_id
+        expr: # 1=Create, 2=Update, 3=Close, 99=Other
+      - name: activity_name
+        expr: # e.g. "Create", "Update", "Close"
+      # Category & Class
+      - name: category_name
+        literal: Findings
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+
+      # Core detection identity
+      - name: finding_info.title
+        expr: # Detection rule/alert name
+      - name: finding_info.desc
+        expr: # Human-readable description
+      - name: finding_info.uid
+        expr: # Vendor detection/alert UID
+      - name: finding_info.created_time
+        expr:
+      - name: finding_info.first_seen_time
+        expr:
+      - name: finding_info.last_seen_time
+        expr:
+      - name: finding_info.src_url
+        expr: # Link to the detection rule or alert in source platform
+      - name: finding_info.analytic.name
+        expr: # Detection rule name
+      - name: finding_info.analytic.uid
+        expr: # Detection rule ID
+      - name: finding_info.analytic.type
+        expr: # Rule type (e.g., "Rule", "Threshold", "ML")
+      - name: finding_info.analytic.type_id
+        expr: # 1=Rule, 2=Behavioral, 3=Statistical, 99=Other
+      - name: finding_info.attacks
+        expr: # ARRAY of MITRE ATT&CK mappings (technique, tactic, sub_technique)
+
+      # Severity & confidence
+      - name: severity_id
+        expr: # 0=Unknown, 1=Informational, 2=Low, 3=Medium, 4=High, 5=Critical, 6=Fatal, 99=Other
+      - name: severity
+        expr:
+      - name: confidence_id
+        expr: # 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other
+      - name: confidence
+        expr:
+      - name: confidence_score
+        expr: # Numeric 0-100
+
+      # Risk
+      - name: risk_level_id
+        expr: # 0=Info, 1=Low, 2=Medium, 3=High, 4=Critical
+      - name: risk_level
+        expr:
+      - name: risk_score
+        expr:
+      - name: risk_details
+        expr:
+
+      # Impact
+      - name: impact_id
+        expr: # 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other
+      - name: impact
+        expr:
+      - name: impact_score
+        expr:
+
+      # Disposition & action
+      - name: disposition_id
+        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 10=Detected, 17=Logged, 19=Alert
+      - name: disposition
+        expr:
+      - name: action_id
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 99=Other
+      - name: action
+        expr:
+      - name: is_alert
+        expr: # BOOLEAN — true if this detection was promoted to an alert
+
+      # Status
+      - name: status_id
+        expr: # 0=Unknown, 1=New, 2=In Progress, 3=Suppressed, 4=Resolved, 99=Other
+      - name: status
+        expr:
+      - name: status_code
+        expr:
+      - name: status_detail
+        expr:
+
+      # Timing
+      - name: time
+        from: # Detection event time (required)
+      - name: start_time
+        expr: # Start of detection window
+      - name: end_time
+        expr: # End of detection window
+      - name: timezone_offset
+        expr: # Offset from UTC in minutes
+
+      # Affected device / endpoint
+      - name: device.hostname
+        expr:
+      - name: device.ip
+        expr:
+      - name: device.uid
+        expr:
+      - name: device.type
+        expr:
+      - name: device.type_id
+        expr:
+      - name: device.domain
+        expr:
+      - name: device.is_managed
+        expr:
+
+      # Source endpoint
+      - name: src_endpoint.ip
+        expr:
+      - name: src_endpoint.hostname
+        expr:
+      - name: src_endpoint.domain
+        expr:
+
+      # Actor (who or what triggered the detection)
+      - name: actor.user.name
+        expr:
+      - name: actor.user.uid
+        expr:
+      - name: actor.process.name
+        expr:
+      - name: actor.process.pid
+        expr:
+      - name: actor.app_name
+        expr:
+
+      # Supporting evidence & context
+      - name: evidences
+        expr: # TODO: Map to your source field (ARRAY<VARIANT> of matched rules, indicators)
+
+      - name: resources
+        expr: # TODO: Map to your source field (ARRAY of affected resources)
+
+      - name: remediations
+        expr: # TODO: Map to your source field (ARRAY of remediation steps)
+
+      - name: message
+        expr: # TODO: Map to your source field
+
+      - name: api
+        expr: # TODO: Map to your source field
+
+      - name: cloud
+        expr: # TODO: Map to your source field
+
+      - name: enrichments
+        expr: # TODO: Map to your source field (VARIANT/ARRAY)
+
+      - name: observables
+        expr: # TODO: Map to your source field (VARIANT/ARRAY)
+
+      - name: type_name
+        expr: # TODO: "Detection Finding: <activity_name>"
+
+      - name: type_uid
+        expr: # TODO: CAST(2004 * 100 + activity_id AS BIGINT)
+
+      - name: unmapped
+        expr: # TODO: to_variant_object(named_struct(...)) — vendor fields with no OCSF equivalent
+      # Metadata (OCSF Standard Fields)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: # Product name (e.g., "CrowdStrike Falcon", "Splunk ES", "Microsoft Defender")
+      - name: metadata.product.vendor_name
+        literal: # Vendor name (e.g., "CrowdStrike", "Splunk", "Microsoft")
+      - name: metadata.log_provider
+        literal: # Log provider slug (e.g., "crowdstrike", "splunk", "defender")
+      - name: metadata.log_name
+        literal: # Log name/sourcetype (e.g., "falcon_detections", "notable", "alerts")
+      - name: metadata.log_format
+        literal: # Log format (e.g., "JSON", "syslog", "CSV")
+      - name: metadata.log_version
+        literal: # Schema version format: "source@sourcetype:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      # Raw data
+      - name: raw_data
+        from:

@@ -50,7 +50,7 @@ bronze:
 
       - "value"                     # text/syslog payload — use "data" for JSON (loadAsSingleVariant: true)
 
-      # The DSL engine auto-injects: _metadata, record_id, date, processed_time, dsl_id
+      # The DSL engine auto-injects: _metadata, date, processed_time, dsl_id
       # Do NOT add these manually — doing so creates duplicate columns
 
 

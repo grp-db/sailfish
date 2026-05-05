@@ -57,7 +57,7 @@
 # MAGIC |---|---|---|
 # MAGIC | `source_table` | _(empty)_ | UC table `catalog.schema.table`. Use for an already-parsed silver table or a variant-style raw landing table. |
 # MAGIC | `raw_sample_path` | _(empty)_ | Volume path to a file **or folder** of raw log samples. Use when no UC table exists yet. |
-# MAGIC | `input_layer` | `silver` | `silver` = input is a parsed UC table. `raw` = input is raw log files. |
+# MAGIC | `input_layer` | `raw` | `raw` = input is raw log files. `silver` = input is a parsed UC table. |
 # MAGIC
 # MAGIC ### Output control
 # MAGIC | Widget | Default | Purpose |
@@ -70,7 +70,7 @@
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
 # MAGIC | `source_docs` | _(empty)_ | Vendor field documentation injected after sample data. Accepts a **URL** (fetched at runtime, best-effort) or **pasted text** (schema tables, field descriptions, enum values). Fall back to pasted text if the URL fetch fails (e.g. outbound access blocked). |
-# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py`. When set, the agent is constrained to only generate gold fields that exist in the enforced Delta DDL — prevents invented OCSF fields that would fail on pipeline deployment. |
+# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py` — **must include the `.py` extension**. When set, the agent is constrained to only generate gold fields that exist in the enforced Delta DDL — prevents invented OCSF fields that would fail on pipeline deployment. |
 # MAGIC
 # MAGIC ### Sampling (raw mode especially)
 # MAGIC | Widget | Default | Purpose |
@@ -82,7 +82,7 @@
 # MAGIC ### Environment
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `skill_path` | `/Workspace/Shared/dsl_lite/skills/dsl-lite-preset-dev` | Folder containing `SKILL.md` + `references/*.md`. |
+# MAGIC | `skill_path` | _(empty)_ | Folder containing `SKILL.md` + `references/*.md`. Required — set to the workspace path where the `dsl-lite-preset-dev` skill is deployed. |
 # MAGIC | `model_endpoint` | `databricks-claude-opus-4-7` | Serving endpoint name. Opus 4.7 is the most reliable for complex OCSF mappings; Sonnet 4.7 works and is cheaper; Llama 3.3 frequently fails YAML parse. |
 # MAGIC
 # MAGIC ### Save
@@ -90,6 +90,7 @@
 # MAGIC |---|---|---|
 # MAGIC | `output_path` | _(empty)_ | Where to write the final YAML. Must start with `/Workspace/` or `/Volumes/`. Blank = skip save. |
 # MAGIC | `overwrite` | `false` | Allow overwriting an existing file at `output_path`. |
+# MAGIC | `data_policy` | `false` | When `true`, instructs the model to add a `data_policy` bronze `postTransform` block and gold OCSF mapping fields (`metadata.reporter`, `metadata.data_classifications`) per `references/8-data-policy.md`. For government and enterprise deployments requiring org context and data classification. |
 
 # COMMAND ----------
 
@@ -98,10 +99,10 @@ dbutils.widgets.text(    "raw_sample_path",       "",                           
 dbutils.widgets.text(    "source_name",           "",                                    "Preset source (e.g. cisco)")
 dbutils.widgets.text(    "source_type",           "",                                    "Preset source_type (e.g. ios)")
 dbutils.widgets.text(    "ocsf_classes",          "",                                    "(Optional) target OCSF class(es), comma-separated — leave blank to let the model infer")
-dbutils.widgets.dropdown("input_layer",           "silver", ["silver", "raw"],           "Input layer — silver = UC table already parsed; raw = volume of raw files")
+dbutils.widgets.dropdown("input_layer",           "raw",    ["raw", "silver"],           "Input layer — raw = volume of raw files; silver = UC table already parsed")
 dbutils.widgets.dropdown("target_layers",         "auto",   ["auto", "full", "bronze_silver", "gold"], "Layers to emit — auto infers from input_layer (silver→gold, raw→full)")
 dbutils.widgets.text(    "existing_preset_path",  "",                                    "(Optional, gold target) existing preset.yaml — splices the new gold: block in")
-dbutils.widgets.text(    "skill_path",            "/Workspace/Shared/dsl_lite/skills/dsl-lite-preset-dev", "Skill folder (SKILL.md + references/)")
+dbutils.widgets.text(    "skill_path",            "",                                    "Skill folder (SKILL.md + references/) — path to the dsl-lite-preset-dev skill on this workspace")
 dbutils.widgets.text(    "model_endpoint",        "databricks-claude-opus-4-7",          "Serving endpoint name")
 dbutils.widgets.text(    "sample_rows",           "auto",                                "Rows / files to sample — integer, 'auto' (pack to prompt budget), or 'all' (no cap)")
 dbutils.widgets.text(    "sample_filter",         "",                                    "(UC-table mode) optional SQL WHERE clause body to filter sample rows, e.g. `dns_record IS NOT NULL`")
@@ -110,6 +111,7 @@ dbutils.widgets.text(    "source_docs",           "",                           
 dbutils.widgets.text(    "ddl_path",              "",                                    "(Optional) path to create_ocsf_tables.py — constrains gold fields to DDL-defined columns only")
 dbutils.widgets.text(    "output_path",           "",                                    "(Optional) full path to write preset.yaml")
 dbutils.widgets.dropdown("overwrite",             "false", ["false", "true"],           "Allow overwrite if output_path already exists")
+dbutils.widgets.dropdown("data_policy",          "false", ["false", "true"],           "(Optional) Add data_policy block — org context and data classification for gov/enterprise deployments")
 
 # COMMAND ----------
 
@@ -134,6 +136,7 @@ max_file_bytes       = int(dbutils.widgets.get("max_file_bytes").strip() or "655
 source_docs          = dbutils.widgets.get("source_docs").strip()
 ddl_path             = dbutils.widgets.get("ddl_path").strip()
 output_path          = dbutils.widgets.get("output_path").strip()
+data_policy          = dbutils.widgets.get("data_policy").strip().lower() == "true"
 
 _SOURCE_DOCS_CHAR_CAP = 20_000  # ~5K tokens — enough for a field reference table
 
@@ -163,6 +166,12 @@ source_docs_block = (
     f"\n## Source Field Reference\n\n{source_docs}\n"
     if source_docs else ""
 )
+data_policy_block = (
+    "\ndata_policy requirement: REQUIRED — include the bronze `postTransform` block and/or "
+    "gold OCSF mapping fields (`metadata.reporter`, `metadata.data_classifications`) per "
+    "`references/8-data-policy.md`. Only include sections applicable to the layers being "
+    "generated. Fill all `<placeholders>` with realistic values.\n"
+) if data_policy else ""
 overwrite            = dbutils.widgets.get("overwrite").strip().lower() == "true"
 
 assert source_name and source_type, "source_name and source_type widgets are required"
@@ -321,7 +330,7 @@ Mode-specific requirements (silver → gold-only):
 - Output a YAML document whose ONLY top-level key is `gold:`.
 - Do NOT include `bronze:` or `silver:` keys under any circumstance — those layers already exist and must not be altered.
 - {ocsf_note}
-
+{data_policy_block}
 {reqs_header}
 {reqs_bullets}
 """
@@ -355,7 +364,7 @@ Mode-specific requirements (raw → bronze + silver only):
 - Bronze should preserve the raw payload (variant or string) and capture ingestion metadata.
 - Silver should parse/normalize into typed columns ready for downstream OCSF mapping.
 - Do NOT include `gold:` under any circumstance — the gold layer is deferred to a later pass.
-
+{data_policy_block}
 {reqs_header}
 {reqs_bullets}
 """
@@ -387,7 +396,7 @@ Mode-specific requirements (raw → full preset):
 - Produce bronze, silver, and gold sections consistent with the skill references.
 - Bronze should preserve the raw payload (variant or string), silver should parse/normalize, gold should map to OCSF.
 - {ocsf_note}
-
+{data_policy_block}
 {reqs_header}
 {reqs_bullets}
 """

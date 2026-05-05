@@ -31,7 +31,7 @@ Pipelines (SDP) — no Python changes required.
 
 1. **Existing presets** in `pipelines/` — study similar data sources for patterns
 2. **Sample data** in `raw_logs/<source>/<source_type>/` — understand the raw format
-3. **OCSF templates** in `ocsf_templates/` — ready-made field lists for all 21 event classes
+3. **OCSF templates** in `ocsf_templates/` — ready-made field lists for all 22 event classes
 4. **Preset template** at `pipelines/templates/preset.yaml` — annotated starter template
 5. **Architecture doc** at `docs/dsl_lite_features/architecture.md` — layer schemas, data flow
 6. **Reference files** bundled with this skill (see below)
@@ -65,8 +65,7 @@ bronze:
       - CAST('<source_type>' AS STRING) AS sourcetype
       - <timestamp_expr> as time
       - "value"                         # or "data" for JSON/CSV-with-header (loadAsSingleVariant: true)
-      # Engine auto-injects: _metadata, record_id, date, processed_time, dsl_id
-      # dsl_id is auto-injected by the engine (10th column)
+      # Engine auto-injects: _metadata, date, processed_time, dsl_id
   lookups: []                           # optional enrichment joins
   postTransform: []                     # optional — runs after lookups
   drop: []                              # optional — remove columns by name
@@ -100,9 +99,9 @@ See [references/1-preset-structure.md](references/1-preset-structure.md) for the
 
 The bronze layer does **minimal transformation** — primarily extracting a timestamp and tagging the source. Original data is preserved in `data` (VARIANT, for JSON) or `value` (STRING, for text/syslog).
 
-**`preTransform` requires exactly 4 columns** — source, sourcetype, time, and the payload column. The DSL engine auto-injects `_metadata`, `record_id`, `date`, `processed_time`, and `dsl_id`. See [references/2-bronze-patterns.md](references/2-bronze-patterns.md) for the full schema table.
+**`preTransform` requires exactly 4 columns** — source, sourcetype, time, and the payload column. The DSL engine auto-injects `_metadata`, `date`, `processed_time`, and `dsl_id`. See [references/2-bronze-patterns.md](references/2-bronze-patterns.md) for the full schema table and `dsl_id` formula options.
 
-**Do NOT declare `record_id`, `date`, `_metadata`, `processed_time`, or `dsl_id` in preTransform** — the engine injects them automatically. Duplicates cause pipeline failures.
+**Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in preTransform** — the engine injects them automatically. Duplicates cause pipeline failures.
 
 **JSON source** — use `loadAsSingleVariant: true`:
 ```yaml
@@ -157,7 +156,7 @@ Silver extracts structured fields from `data` (JSON VARIANT) or `value` (text/sy
 
 Always use `utils.unreferencedColumns.preserve: true` to pass unmapped columns to gold for `unmapped`/`raw_data`.
 
-**Do NOT re-declare bronze columns in silver `fields:`** — `preserve: true` carries all bronze columns forward automatically. Listing `time`, `date`, `source`, `sourcetype`, `processed_time`, `_metadata`, `record_id`, `dsl_id`, `data`, or `value` in silver produces duplicate columns. Silver `fields:` should contain only columns that are *extracted or derived* from the bronze payload (e.g. parsed fields from `data`/`value`).
+**Do NOT re-declare bronze columns in silver `fields:`** — `preserve: true` carries all bronze columns forward automatically. Listing `time`, `date`, `source`, `sourcetype`, `processed_time`, `_metadata`, `dsl_id`, `data`, or `value` in silver produces duplicate columns. Silver `fields:` should contain only columns that are *extracted or derived* from the bronze payload (e.g. parsed fields from `data`/`value`).
 
 See [references/3-silver-patterns.md](references/3-silver-patterns.md) for extraction patterns, type casting rules, REGEXP_EXTRACT gotchas, and multiple-transform routing.
 
@@ -176,7 +175,7 @@ Every gold table requires:
 - Metadata block: `metadata.version`, `metadata.product.*`, `metadata.log_provider`, `metadata.log_name`
 - Data preservation: `raw_data`, `unmapped`
 
-**TIP**: Copy the fields block from `ocsf_templates/<category>/<table_name>.yaml` instead of writing from scratch — all 21 OCSF event classes have ready-made templates.
+**TIP**: Copy the fields block from `ocsf_templates/<category>/<table_name>.yaml` instead of writing from scratch — all 22 OCSF event classes have ready-made templates.
 
 See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for the full OCSF table catalog, required fields, enum values, and common patterns.
 
@@ -217,6 +216,7 @@ See [references/5-lookup-joins.md](references/5-lookup-joins.md) for the full co
 | [references/5-lookup-joins.md](references/5-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/6-gold-tables.md](references/6-gold-tables.md) | Per-table field listings and struct schemas for all 22 OCSF tables |
 | [references/7-preset-patterns.md](references/7-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answers, security gateway, unmapped, SQL functions |
+| [references/8-data-policy.md](references/8-data-policy.md) | `data_policy` bronze postTransform template and gold OCSF mapping for gov/enterprise deployments |
 
 ---
 
@@ -244,7 +244,7 @@ See [references/5-lookup-joins.md](references/5-lookup-joins.md) for the full co
 - **`try_variant_get` over `data:field::TYPE`** — shorthand `::TYPE` fails on type mismatch; `try_variant_get` returns NULL
 - **`to_variant_object()` for `unmapped`** — preferred over `CAST(to_json(...) AS VARIANT)`: produces native VARIANT without JSON round-trip
 - **`clusterBy: [time]` on every bronze and silver** — always set explicitly, e.g. `bronze.clusterBy: [time]` and `silver.transform[N].clusterBy: [time]`. Both default to `["time"]` internally but always make it explicit for clarity.
-- **`time` must be the first field in every gold table** — Delta liquid clustering requires clustered columns to be within the first 32 columns. Putting `time` first guarantees `ALTER TABLE ... CLUSTER BY (time)` always succeeds without needing `ALTER TABLE ... ALTER COLUMN` to reposition it first.
+- **`dsl_id` is column 1, `time` is column 2 in every gold table** — `dsl_id` anchors lineage and dedup; `time` must be within the first 32 columns for Delta liquid clustering (`ALTER TABLE ... CLUSTER BY (time)`) to succeed without column reordering.
 - **`clusterBy` is SSS mode only** — in SDP mode, run `ALTER TABLE ... CLUSTER BY (time, field)` after pipeline creation
 - **`metadata.log_provider` must always be a `literal`** — never use `from: source`. Hardcode the vendor name (e.g. `literal: okta`, `literal: github`). The `source` column is the same value but using a literal makes the intent clear and avoids column dependency.
 - **`metadata.log_name` must always be a `literal`** — never use `from: sourcetype`. Hardcode the source type (e.g. `literal: system_log`, `literal: gateway_dns`).

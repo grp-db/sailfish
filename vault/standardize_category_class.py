@@ -32,6 +32,7 @@ OCSF_SCHEMA = {
     # Findings [2]
     'vulnerability_finding': ('Findings', 2, 'Vulnerability Finding', 2002),  # Note: 2002 per OCSF schema
     'data_security_finding': ('Findings', 2, 'Data Security Finding', 2006),  # Note: 2006 per OCSF schema
+    'detection_finding': ('Findings', 2, 'Detection Finding', 2004),
     
     # Identity & Access Management [3]
     'account_change': ('Identity & Access Management', 3, 'Account Change', 3001),
@@ -123,6 +124,7 @@ def main():
         'authentication': 'identity_access_management/authentication.yaml',
         'authorize_session': 'identity_access_management/authorize_session.yaml',
         'data_security_finding': 'findings/data_security_finding.yaml',
+        'detection_finding': 'findings/detection_finding.yaml',
         'datastore_activity': 'network_activity/datastore_activity.yaml',  # Note: Should move to application_activity?
         'dhcp_activity': 'network_activity/dhcp_activity.yaml',
         'dns_activity': 'network_activity/dns_activity.yaml',

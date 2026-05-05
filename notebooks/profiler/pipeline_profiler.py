@@ -48,14 +48,14 @@
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
 # MAGIC | `checks` | `all` | Which checks to run: `all`, `schema_diff`, `data_profile`, `e2e_sample`, `ocsf_coverage`. |
-# MAGIC | `sample_size` | `100` | Rows sampled for data profile and E2E run. |
+# MAGIC | `sample_rows` | `100` | Rows sampled for data profile and E2E run. |
 # MAGIC | `null_threshold` | `80` | Null % at or above which a column is flagged as a warning. |
 # MAGIC | `flatten_schema` | `false` | Recursively compare nested struct fields in schema diff. |
 # MAGIC
 # MAGIC ### Validation (optional)
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py`. When set, each gold table in the E2E run is validated against its DDL column list. |
+# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py` — **must include the `.py` extension**. When set, each gold table in the E2E run is validated against its DDL column list. |
 # MAGIC
 # MAGIC ### Report
 # MAGIC | Widget | Default | Purpose |
@@ -71,7 +71,7 @@ dbutils.widgets.text(    "sample_data_path",  "",      "Sample Data Path (blank 
 dbutils.widgets.dropdown("checks", "all",
     ["all", "schema_diff", "data_profile", "e2e_sample", "ocsf_coverage"],
     "Checks to run")
-dbutils.widgets.text(    "sample_size",       "100",   "Sample size (rows)")
+dbutils.widgets.text(    "sample_rows",       "100",   "Rows to sample for data profile and E2E run")
 dbutils.widgets.text(    "null_threshold",    "80",    "Null % warning threshold")
 dbutils.widgets.dropdown("flatten_schema",    "false", ["false", "true"], "Flatten struct fields in schema diff")
 dbutils.widgets.dropdown("ignore_case",       "false", ["false", "true"], "Match column names case-insensitively")
@@ -93,7 +93,7 @@ target_table     = dbutils.widgets.get("target_table").strip()
 preset_file      = dbutils.widgets.get("preset_file").strip()
 sample_data_path = dbutils.widgets.get("sample_data_path").strip()
 checks           = dbutils.widgets.get("checks").strip()
-sample_size      = int(dbutils.widgets.get("sample_size").strip() or "100")
+sample_rows      = int(dbutils.widgets.get("sample_rows").strip() or "100")
 null_threshold   = float(dbutils.widgets.get("null_threshold").strip() or "80")
 flatten_schema   = dbutils.widgets.get("flatten_schema").strip().lower() == "true"
 ignore_case      = dbutils.widgets.get("ignore_case").strip().lower() == "true"
@@ -118,7 +118,7 @@ silver_dfs      = {}
 print(f"checks={checks}")
 print(f"  schema_diff={run_schema_diff}  data_profile={run_data_profile}  e2e_sample={run_e2e}  ocsf_coverage={run_ocsf}")
 print(f"  source_table={source_table or '(not set)'}  target_table={target_table or '(not set)'}")
-print(f"  preset_file={preset_file or '(not set)'}  sample_size={sample_size}  null_threshold={null_threshold}%")
+print(f"  preset_file={preset_file or '(not set)'}  sample_rows={sample_rows}  null_threshold={null_threshold}%")
 print(f"  ignore_case={ignore_case}  flatten_schema={flatten_schema}")
 print(f"  report_path={report_path or '(not set — no file will be saved)'}")
 
@@ -143,7 +143,7 @@ if run_schema_diff:
 if run_data_profile:
     if source_table and target_table:
         profile_df = compare_profiles(source_table, target_table,
-                                      sample_size=sample_size, null_threshold=null_threshold,
+                                      sample_rows=sample_rows, null_threshold=null_threshold,
                                       ignore_case=ignore_case)
     else:
         print("Skipped — set both source_table and target_table to run data profile.")
@@ -157,7 +157,7 @@ if run_data_profile:
 if run_e2e:
     if preset_file:
         config, fmt, sample_path = load_config(preset_file, sample_data_path)
-        bronze_df, silver_dfs = run_e2e_sample(config, sample_path, fmt, n_rows=sample_size, ocsf_schemas=ocsf_schemas)
+        bronze_df, silver_dfs = run_e2e_sample(config, sample_path, fmt, n_rows=sample_rows, ocsf_schemas=ocsf_schemas)
 
         # Capture row/col counts for report
         e2e_summary = {"rows": []}
@@ -182,7 +182,7 @@ if run_e2e:
 if run_ocsf:
     if target_table:
         ocsf_df = check_ocsf_coverage(
-            spark.table(target_table).limit(sample_size),
+            spark.table(target_table).limit(sample_rows),
             target_table,
             null_threshold=null_threshold
         )
@@ -201,7 +201,7 @@ if report_path:
         source_table=source_table,
         target_table=target_table,
         preset_file=preset_file,
-        sample_size=sample_size,
+        sample_rows=sample_rows,
         schema_diff_df=schema_diff_df,
         profile_df=profile_df,
         ocsf_df=ocsf_df,

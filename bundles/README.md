@@ -128,7 +128,7 @@ targets:
   dev:
     variables:
       repo_path: /Workspace/Repos/user@domain.com/dsl_lite
-  prod:
+  prd:
     variables:
       repo_path: /Workspace/Repos/svc-account@domain.com/dsl_lite
 ```
@@ -141,9 +141,23 @@ SDP supports independent catalog per layer. Set in the `targets` section of `dat
 targets:
   dev:
     variables:
-      bronze_catalog: "cyber_lakehouse"
-      silver_catalog: "cyber_lakehouse"
-      gold_catalog:   "cyber_lakehouse"
+      bronze_catalog:  "cyber_lakehouse"
+      silver_catalog:  "cyber_lakehouse"
+      gold_catalog:    "cyber_lakehouse"
+      # bronze/silver/gold_database default to ${workspace.current_user.short_name} in dev
+  stg:
+    variables:
+      bronze_catalog:  "cyber_lakehouse"
+      silver_catalog:  "cyber_lakehouse"
+      gold_catalog:    "cyber_lakehouse"
+      bronze_database: "cisco"
+      silver_database: "cisco"
+      gold_database:   "ocsf"
+  prd:
+    variables:
+      bronze_catalog:  "cyber_lakehouse"
+      silver_catalog:  "cyber_lakehouse"
+      gold_catalog:    "cyber_lakehouse"
       bronze_database: "cisco"
       silver_database: "cisco"
       gold_database:   "ocsf"
@@ -172,9 +186,9 @@ Each bundle has three pre-configured targets:
 
 | Target | Mode | Notes |
 |---|---|---|
-| `dev` | development | Default; resource names prefixed with `[dev]` |
-| `staging` | development | Pre-production validation |
-| `prod` | production | No name prefix |
+| `dev` | development | Default; pipelines in dev mode, triggers paused, databases scoped to current user |
+| `stg` | production | Pre-production validation; triggers paused |
+| `prd` | production | Triggers unpaused |
 
 Update `workspace.host` and `workspace.profile` in each target to match your workspace and CLI profile.
 
@@ -248,5 +262,5 @@ Templates for all three bundle files live in `bundles/templates/` — copy and f
 cd bundles/cisco/ios
 databricks bundle destroy -t dev
 
-databricks bundle destroy -t prod --auto-approve
+databricks bundle destroy -t prd --auto-approve
 ```

@@ -146,7 +146,7 @@ def add_fields_to_yaml(yaml_file: Path, missing_fields: Set[str]):
 
 def main():
     base_dir = Path(__file__).parent.parent
-    py_file = base_dir / 'notebooks' / 'create_ocsf_tables.py'
+    py_file = base_dir / 'notebooks' / 'ddl' / 'create_ocsf_tables.py'
     templates_dir = base_dir / 'ocsf_templates'
     
     table_to_yaml = {
@@ -155,6 +155,7 @@ def main():
         'authentication': 'identity_access_management/authentication.yaml',
         'authorize_session': 'identity_access_management/authorize_session.yaml',
         'data_security_finding': 'findings/data_security_finding.yaml',
+        'detection_finding': 'findings/detection_finding.yaml',
         'datastore_activity': 'network_activity/datastore_activity.yaml',
         'dhcp_activity': 'network_activity/dhcp_activity.yaml',
         'dns_activity': 'network_activity/dns_activity.yaml',

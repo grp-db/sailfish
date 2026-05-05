@@ -21,7 +21,7 @@
 | `script_activity` | 1008 | 1 | System Activity |
 | `vulnerability_finding` | 2002 | 2 | Findings |
 | `data_security_finding` | 2006 | 2 | Findings |
-| `api_activity` | 3005 | 3 | Identity & Access Management |
+| `api_activity` | 6003 | 6 | Application Activity |
 
 **Ready-made field lists** for each table: `ocsf_templates/<category>/<table_name>.yaml`
 

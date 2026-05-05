@@ -47,6 +47,37 @@
 # MAGIC > **Array-type fields** (`'ARRAY<STRING>'`, `'ARRAY<INT>'`, etc.) will appear as raw
 # MAGIC > JSON strings (e.g. `["a","b"]`) rather than typed arrays. This is a display-only
 # MAGIC > difference and does not affect the correctness of field mapping validation.
+# MAGIC
+# MAGIC ---
+# MAGIC
+# MAGIC ### ⚠️ Known incompatibility: CSV-with-header presets (`loadAsSingleVariant: true` over CSV)
+# MAGIC
+# MAGIC Some presets (e.g. **AWS VPC Flow Logs**) are configured to read CSV with `loadAsSingleVariant: true`.
+# MAGIC In production, Auto Loader reads the CSV header and constructs a single `data VARIANT` column where
+# MAGIC each row is a Variant **keyed by the actual CSV column names**. Silver fields then access them via
+# MAGIC `try_variant_get(data, '$.<header-column>', '<type>')` — this works regardless of which optional
+# MAGIC columns the customer enabled (the schema can vary across deployments without breaking the preset).
+# MAGIC
+# MAGIC **The explorer cannot replicate this behavior** for the following reasons:
+# MAGIC
+# MAGIC 1. **VARIANT serialization**: Spark Connect (used by serverless notebooks) cannot transmit the
+# MAGIC    VARIANT type, so we substitute `data: STRING` and rewrite `try_variant_get` calls to
+# MAGIC    `get_json_object`. That works fine for **JSON** sources (data is a real JSON document), but
+# MAGIC    CSV rows are not JSON — there's nothing for `get_json_object` to parse.
+# MAGIC
+# MAGIC 2. **Header-driven keying**: Auto Loader's CSV-as-VARIANT mode uses the file's header row as
+# MAGIC    Variant keys. That's a special Auto Loader capability — `spark.read.text()` (the explorer's
+# MAGIC    fallback) just returns each line as a raw string with no header awareness.
+# MAGIC
+# MAGIC 3. **Per-deployment schema variability**: AWS VPC Flow Logs lets each customer choose which v2–v10
+# MAGIC    fields to emit, so the column list isn't fixed. The preset deliberately uses
+# MAGIC    `loadAsSingleVariant` to handle this — but that flexibility doesn't survive the explorer's
+# MAGIC    STRING workaround.
+# MAGIC
+# MAGIC **What to do instead**: deploy the preset directly to a small dev SDP target and validate there.
+# MAGIC See `bundles/aws/vpc_flowlogs/` for the bundle config and `tutorials/adding-a-bundle.md` for the
+# MAGIC deploy workflow. The explorer remains useful for JSON-based presets and for plain text/syslog
+# MAGIC sources where `value: STRING` is the intended payload type.
 
 # COMMAND ----------
 
@@ -67,7 +98,7 @@
 # MAGIC ### Layer & table gating
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `layers` | `all` | Which layers to execute. `all`, `bronze`, `bronze_silver`, `silver_gold`, `gold_only`. |
+# MAGIC | `target_layers` | `all` | Which layers to execute. `all`, `bronze`, `bronze_silver`, `silver_gold`, `gold_only`. |
 # MAGIC | `silver_table_filter` | _(empty)_ | Comma-separated silver table names to run. Blank = all. Useful when a preset defines multiple silver tables. |
 # MAGIC | `gold_table_filter` | _(empty)_ | Comma-separated gold table names to run. Blank = all. |
 # MAGIC
@@ -80,16 +111,16 @@
 # MAGIC ### Validation (optional)
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py`. When set, each gold table is validated against its DDL column list — extra columns (not in DDL) and missing required fields are flagged immediately. |
+# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py` — **must include the `.py` extension**. When set, each gold table is validated against its DDL column list — extra columns (not in DDL) and missing required fields are flagged immediately. |
 # MAGIC
-# MAGIC **Notes.** `layers=gold_only` requires silver tables to exist in Unity Catalog — the explorer reads them via `spark.read.table(...)` from each gold's `input` reference.
+# MAGIC **Notes.** `target_layers=gold_only` requires silver tables to exist in Unity Catalog — the explorer reads them via `spark.read.table(...)` from each gold's `input` reference.
 
 # COMMAND ----------
 
 dbutils.widgets.text(    "preset_file",          "",   "Preset File Path")
 dbutils.widgets.text(    "sample_data_path",     "",   "Sample Data Path (blank → autoloader.inputs[0])")
 dbutils.widgets.text(    "input_row_limit",      "0",  "Cap rows at initial read (0 = no cap)")
-dbutils.widgets.dropdown("layers",               "all", ["all", "bronze", "bronze_silver", "silver_gold", "gold_only"], "Which layers to execute")
+dbutils.widgets.dropdown("target_layers",         "all", ["all", "bronze", "bronze_silver", "silver_gold", "gold_only"], "Which layers to execute")
 dbutils.widgets.text(    "silver_table_filter",  "",   "(Optional) comma-separated silver table names to run")
 dbutils.widgets.text(    "gold_table_filter",    "",   "(Optional) comma-separated gold table names to run")
 dbutils.widgets.text(    "display_limit",        "50", "Rows to display per layer")
@@ -105,7 +136,7 @@ dbutils.widgets.text(    "ddl_path",             "",   "(Optional) path to creat
 preset_file         = dbutils.widgets.get("preset_file").strip()
 sample_data_path    = dbutils.widgets.get("sample_data_path").strip()
 input_row_limit     = int(dbutils.widgets.get("input_row_limit").strip() or "0")
-layers              = dbutils.widgets.get("layers").strip()
+target_layers       = dbutils.widgets.get("target_layers").strip()
 silver_table_filter = [s.strip() for s in dbutils.widgets.get("silver_table_filter").split(",") if s.strip()]
 gold_table_filter   = [s.strip() for s in dbutils.widgets.get("gold_table_filter").split(",") if s.strip()]
 display_limit       = int(dbutils.widgets.get("display_limit").strip() or "50")
@@ -116,10 +147,10 @@ ocsf_schemas = load_ocsf_ddl_schemas(ddl_path) if ddl_path else None
 
 config, fmt, sample_path = load_config(preset_file, sample_data_path)
 
-run_bronze = layers in ("all", "bronze", "bronze_silver")
-run_slv    = layers in ("all", "bronze_silver", "silver_gold")
-run_gld    = layers in ("all", "silver_gold", "gold_only")
-print(f"layers={layers} → bronze={run_bronze}  silver={run_slv}  gold={run_gld}")
+run_bronze = target_layers in ("all", "bronze", "bronze_silver")
+run_slv    = target_layers in ("all", "bronze_silver", "silver_gold")
+run_gld    = target_layers in ("all", "silver_gold", "gold_only")
+print(f"target_layers={target_layers} → bronze={run_bronze}  silver={run_slv}  gold={run_gld}")
 
 # COMMAND ----------
 
@@ -144,8 +175,8 @@ else:
 
 silver_dfs = {}
 if run_slv:
-    if bronze_df is None and layers != "silver_gold":
-        raise RuntimeError("Silver needs a bronze_df. Set layers to include bronze, or use 'gold_only' to read silver from UC.")
+    if bronze_df is None and target_layers != "silver_gold":
+        raise RuntimeError("Silver needs a bronze_df. Set target_layers to include bronze, or use 'gold_only' to read silver from UC.")
     silver_dfs = run_silver(config, bronze_df, display_limit, silver_table_filter)
     if register_temp_views:
         for name, df in silver_dfs.items():
