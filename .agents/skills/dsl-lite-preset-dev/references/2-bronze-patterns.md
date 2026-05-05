@@ -135,9 +135,21 @@ multi-tenant ingestion). Two options:
 ## Dev-mode sampling
 
 Reading an entire S3 bucket during preset development is slow and expensive.
-Auto Loader has several options to limit data volume in dev. Keep these
-commented in the committed preset — toggle locally or override via your
-bundle's dev target so prd still ingests the full feed:
+Auto Loader has several options that limit data volume in dev — but they
+behave differently. The key distinction:
+
+- **Reduce what Auto Loader *sees***: `pathGlobFilter`, `modifiedAfter`,
+  narrowing `inputs` to a subfolder. These bound the total file set —
+  fewer files get processed, period.
+- **Control *batch size***: `maxFilesPerTrigger`, `maxBytesPerTrigger`. These
+  do NOT cap total ingestion. With `continuous: false` (Trigger.AvailableNow),
+  Auto Loader keeps triggering until all available files are consumed — it
+  just chunks them into batches of N. 1,000 files with `maxFilesPerTrigger: "10"`
+  becomes 100 micro-batches, not "only 10 files read".
+
+Auto Loader-native options go under `cloudFiles:` (engine prefixes each key
+with `cloudFiles.`); generic Spark file-source options go under `options:`
+(passed through as-is):
 
 ```yaml
 autoloader:
@@ -147,24 +159,27 @@ autoloader:
   cloudFiles:
     schemaHints: "data string"
 
-    # Dev-only sampling (uncomment one or combine):
-    # maxFilesPerTrigger: "10"             # cap files per micro-batch (use with continuous: false)
-    # pathGlobFilter: "*2026-05-*"         # match a date/hour pattern
-    # modifiedAfter: "2026-05-05T00:00:00" # only files modified after a timestamp
-    # includeExistingFiles: "false"        # skip backfill, only new arrivals
+    # Dev: Auto Loader native options
+    # maxFilesPerTrigger: "10"       # batch size cap (not a total ingestion cap)
+    # includeExistingFiles: "false"  # skip backfill, only new arrivals
+  # options:
+  #   pathGlobFilter: "*2026-05-*"           # actually limits the file set
+  #   modifiedAfter: "2026-05-05T00:00:00"   # actually limits the file set
 ```
 
-| Option | Purpose | Best for |
-|---|---|---|
-| `maxFilesPerTrigger` | Hard cap on files per micro-batch | Combined with `continuous: false`, gives a per-run file budget |
-| `pathGlobFilter` | Restrict by filename pattern | Reading just one day/hour of partitioned files |
-| `modifiedAfter` / `modifiedBefore` | Time-bound the file set | Recent-data smoke tests |
-| `includeExistingFiles` | Skip historical backfill | Tailing only new arrivals |
-| Narrowing `inputs` to a subfolder | Simplest of all | When folders are partitioned by date/region |
+| Option | Block | Caps total ingestion? | Best for |
+|---|---|---|---|
+| Narrowing `inputs` subfolder | n/a | ✅ Yes | Simplest. When folders are partitioned by date/region. |
+| `pathGlobFilter` | `options` | ✅ Yes | Reading just one day/hour of partitioned files |
+| `modifiedAfter` / `modifiedBefore` | `options` | ✅ Yes | Recent-data smoke tests |
+| `includeExistingFiles: false` | `cloudFiles` | ✅ Yes (skips all existing) | Tailing only new arrivals |
+| `maxFilesPerTrigger` | `cloudFiles` | ❌ No — batch size only | Bounding micro-batch size, not total volume |
+| `maxBytesPerTrigger` | `cloudFiles` | ❌ No — batch size only | Same as above, by bytes |
 
-**Recommended dev pattern**: `continuous: false` (default in our SDP yml) +
-`maxFilesPerTrigger: "10"`. Each run picks up 10 files, you iterate fast,
-switching to prd is just removing the dev override.
+**Recommended dev pattern**: narrow `inputs` to a subfolder (one day, one
+region) — the simplest, most reliable cap. Add `maxFilesPerTrigger` if you
+also want fast micro-batches during iteration, but don't rely on it alone
+to limit dev volume.
 
 ---
 
