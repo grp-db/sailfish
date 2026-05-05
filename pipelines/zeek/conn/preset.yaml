@@ -29,24 +29,22 @@ silver:
       clusterBy: [time]
       fields:
         - name: id_origin_host
-          expr: try_cast(data:['id.orig_h'] as STRING)
+          expr: |
+            try_variant_get(data, "$['id.orig_h']", 'STRING')
         - name: id_origin_port
-          expr: try_cast(data:['id.orig_p'] as INT)
+          expr: |
+            try_variant_get(data, "$['id.orig_p']", 'INT')
         - name: id_response_host
-          expr: try_cast(data:['id.resp_h'] as STRING)
+          expr: |
+            try_variant_get(data, "$['id.resp_h']", 'STRING')
         - name: id_response_port
-          expr: try_cast(data:['id.resp_p'] as INT)
+          expr: |
+            try_variant_get(data, "$['id.resp_p']", 'INT')
         - name: conn_state
-          expr: try_cast(data:['conn_state'] as STRING)
+          expr: try_variant_get(data, '$.conn_state', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
-          omitColumns:
-            - data:['id.resp_h']
-            - data:['id.orig_h']
-            - data:ts
-            - data:['id.resp_p']
-            - data:['id.orig_p']
 gold:
   # Note: clusterBy is supported in SSS (Spark Structured Streaming) mode but not in SDP mode (sinks don't support it atm)
   # For SDP mode, run ALTER TABLE after pipeline creation:
