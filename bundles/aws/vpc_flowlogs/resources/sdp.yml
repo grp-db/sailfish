@@ -21,6 +21,7 @@ resources:
 
       catalog:    ${var.gold_catalog}
       schema:     ${var.gold_database}
+      # usage_policy_id: ""
       serverless: true
       continuous: false
 

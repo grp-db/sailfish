@@ -94,24 +94,18 @@ targets:
     workspace:
       host: ""
       profile: DEFAULT
-      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
     variables:
       bronze_catalog: ""
       silver_catalog: ""
       gold_catalog:   ""
+      bronze_database: "${workspace.current_user.short_name}"
+      silver_database: "${workspace.current_user.short_name}"
+      gold_database:   "${workspace.current_user.short_name}"
+    presets:
+      pipelines_development: true
+      trigger_pause_status: PAUSED
 
-  staging:
-    mode: development
-    workspace:
-      host: ""
-      profile: DEFAULT
-      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
-    variables:
-      bronze_catalog: ""
-      silver_catalog: ""
-      gold_catalog:   ""
-
-  prod:
+  stg:
     mode: production
     workspace:
       host: ""
@@ -121,3 +115,24 @@ targets:
       bronze_catalog: ""
       silver_catalog: ""
       gold_catalog:   ""
+      bronze_database: ""
+      silver_database: ""
+      gold_database:   ""
+    presets:
+      trigger_pause_status: PAUSED
+
+  prd:
+    mode: production
+    workspace:
+      host: ""
+      profile: DEFAULT
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    variables:
+      bronze_catalog: ""
+      silver_catalog: ""
+      gold_catalog:   ""
+      bronze_database: ""
+      silver_database: ""
+      gold_database:   ""
+    presets:
+      trigger_pause_status: UNPAUSED
