@@ -34,7 +34,11 @@ def _rewrite_expr(e: str) -> str:
 
     - to_json(try_variant_get(col, '$.path' [, 'TYPE'])) → get_json_object(col, '$.path')
       (combined form — Okta/nested patterns wrap try_variant_get in to_json)
-    - try_variant_get(col, '$.path', 'TYPE') → get_json_object(col, '$.path')
+    - try_variant_get(col, '$.path', 'ARRAY|MAP|STRUCT<...>') →
+        from_json(get_json_object(col, '$.path'), '<lower-type>')
+      Preserves complex types so downstream FILTER/TRANSFORM still work.
+    - try_variant_get(col, '$.path', 'PRIMITIVE') → get_json_object(col, '$.path')
+      Primitive types (STRING/INT/BIGINT/DOUBLE/...) auto-cast from STRING.
     - try_variant_get(col, '$.path') → get_json_object(col, '$.path')  [2-arg form]
     - CAST(... AS VARIANT) → CAST(... AS STRING)
     - to_json(data) → data
@@ -53,10 +57,24 @@ def _rewrite_expr(e: str) -> str:
         e,
         flags=re.IGNORECASE,
     )
-    # 3. try_variant_get(col, 'path', 'type') → get_json_object(col, 'path')  [3-arg]
+
+    # 3. try_variant_get(col, 'path', 'TYPE') → type-aware rewrite [3-arg]
+    #    - ARRAY/MAP/STRUCT: wrap in from_json so FILTER/TRANSFORM still work
+    #    - STRING: get_json_object alone (already STRING)
+    #    - Other primitives (INT/BIGINT/DOUBLE/BOOLEAN/etc): wrap in CAST so
+    #      strict-type functions like timestamp_millis(INTEGRAL) accept the value
+    def _rewrite_3arg(m: "re.Match") -> str:
+        col, path, type_str = m.group(1), m.group(2), m.group(3)
+        type_lower = type_str.lower().strip()
+        if type_lower.startswith(("array<", "map<", "struct<")):
+            return f"from_json(get_json_object({col}, {path}), '{type_lower}')"
+        if type_lower == "string":
+            return f"get_json_object({col}, {path})"
+        return f"CAST(get_json_object({col}, {path}) AS {type_str})"
+
     e = re.sub(
-        r"try_variant_get\(([^,]+),\s*('[^']*'),\s*'[^']*'\)",
-        r"get_json_object(\1, \2)",
+        r"try_variant_get\(([^,]+),\s*('[^']*'),\s*'([^']*)'\)",
+        _rewrite_3arg,
         e,
         flags=re.IGNORECASE,
     )
@@ -119,6 +137,137 @@ def _rewrite_array_index(e: str) -> str:
 
 def _rewrite_exprs(exprs: list) -> list:
     return [_rewrite_array_index(_rewrite_expr(e)) for e in exprs]
+
+
+def _apply_gold_fields_incremental(df: DataFrame, fields: list) -> DataFrame:
+    """
+    Evaluate gold field expressions in dependency order so each field can
+    reference any sibling regardless of YAML declaration order. This mirrors
+    Databricks Runtime's lateral column alias resolution that Spark Connect
+    doesn't fully honor.
+
+    Flat fields are topologically sorted by inter-field references and applied
+    via withColumn. Nested dot-path fields are accumulated and emitted as
+    named_struct calls at the end (so they can reference any flat field).
+    """
+    flat = []     # list of (name, rewritten_expr) in YAML order
+    nested = {}   # {top_key: nested_dict_for_generate_struct}
+
+    for f in fields:
+        name = f["name"]
+        if "expr" in f:
+            expr_str = f["expr"]
+        elif "literal" in f:
+            literal = f["literal"]
+            expr_str = f"'{literal}'" if isinstance(literal, str) else str(literal)
+        elif "from" in f:
+            expr_str = f["from"]
+        else:
+            raise ValueError(f"Invalid field config {f}")
+
+        expr_str = _rewrite_array_index(_rewrite_expr(expr_str))
+
+        if "." in name:
+            populate_nested(nested, name.split("."), expr_str)
+        else:
+            flat.append((name, expr_str))
+
+    # Topological sort: order flat fields so each comes after its dependencies.
+    # A "dependency" is any other flat field name that appears as a whole word
+    # inside this field's expression. Cycles fall back to YAML order.
+    #
+    # IMPORTANT: if a name is ALSO a silver column (e.g. cisco_ios silver has
+    # `severity` and gold also defines a `severity` field), references in other
+    # gold expressions are treated as silver references — not sibling deps.
+    # This matches how presets are typically authored: severity_id does
+    # `CAST(severity AS INT)` intending silver's numeric severity, not the
+    # gold severity string. Without this filter, topological sort would place
+    # gold severity first, overwriting silver severity, and severity_id would
+    # see 'Low'/'High'/etc. and fail to cast.
+    silver_lower = {c.lower() for c in df.columns}
+    flat_names = {n for n, _ in flat}
+    deps = {}  # name -> set of sibling field names it references
+    for name, expr_str in flat:
+        refs = set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", expr_str))
+        sibling_refs = (refs & flat_names) - {name}
+        # Names that also exist as silver columns aren't sibling deps —
+        # treat the reference as silver-bound. The withColumn ordering then
+        # follows YAML order for these (so severity_id runs before severity
+        # is overwritten with the gold mapping).
+        deps[name] = {r for r in sibling_refs if r.lower() not in silver_lower}
+
+    # Split into two groups:
+    #   batch_fields: no sibling deps. All evaluated against silver in a single
+    #                 selectExpr so each one independently sees silver columns.
+    #                 Critical for presets where multiple gold fields reference
+    #                 the same silver column whose name case-matches a gold
+    #                 field (e.g. cloudflare silver `RCode` referenced by gold
+    #                 `rcode`, `rcode_id`, `status`, `status_code`,
+    #                 `status_detail`). withColumn would overwrite silver RCode
+    #                 with the first gold field; selectExpr evaluates all
+    #                 against the same input snapshot.
+    #   incremental_fields: have sibling deps (e.g. cisco type_uid → activity_id).
+    #                       Applied via withColumn in topological order after
+    #                       the batch step so siblings are visible.
+    batch_fields = [(n, e) for n, e in flat if not deps[n]]
+    has_dep = {n for n, _ in flat if deps[n]}
+
+    if batch_fields:
+        # Exclude silver columns whose name case-matches a batch gold field name
+        # — they'd produce ambiguous duplicate columns in the output. The silver
+        # columns are still in the input df (so batch_field expressions can
+        # reference them by name); they just don't propagate to the output.
+        batch_lower = {n.lower() for n, _ in batch_fields}
+        silver_to_keep = [c for c in df.columns if c.lower() not in batch_lower]
+        batch_exprs = [f"({expr}) as `{name}`" for name, expr in batch_fields]
+        df = df.selectExpr(*silver_to_keep, *batch_exprs)
+
+    # Apply incremental fields one at a time in topological order. At this
+    # point, silver case-colliders are gone and batch gold fields are present,
+    # so sibling references resolve correctly.
+    if has_dep:
+        ordered_inc = []
+        placed = {n for n, _ in batch_fields}
+        remaining = [(n, e) for n, e in flat if n in has_dep]
+        progress = True
+        while remaining and progress:
+            progress = False
+            next_remaining = []
+            for name, expr_str in remaining:
+                if deps[name].issubset(placed):
+                    ordered_inc.append((name, expr_str))
+                    placed.add(name)
+                    progress = True
+                else:
+                    next_remaining.append((name, expr_str))
+            remaining = next_remaining
+        # Cycle or unresolved deps — append remaining in YAML order; will
+        # surface as a SQL analysis error during display() and the per-table
+        # catch will isolate it.
+        ordered_inc.extend(remaining)
+
+        for name, expr_str in ordered_inc:
+            df = df.withColumn(name, spark_expr(expr_str))
+
+    # Build named_structs for nested fields at the end so they can reference
+    # any flat field computed above.
+    #
+    # Case-collision handling: silver columns whose name (case-insensitively)
+    # matches a nested gold top-level key (e.g. silver `actor` / `Policy` vs
+    # gold `actor.user.name` / `policy.name` named_struct) get OMITTED from
+    # the output projection. They're still available as input to the
+    # named_struct expressions during evaluation (gold mappings like
+    # `actor.user.uid from: actor` need to read silver's actor), but they
+    # don't appear as duplicate columns afterward. Doing both in a single
+    # selectExpr avoids Spark Connect's case-insensitive drop matching both
+    # the silver and gold versions.
+    if nested:
+        nested_lower = {n.lower() for n in nested.keys()}
+        kept_cols = [c for c in df.columns if c.lower() not in nested_lower]
+        struct_exprs = [generate_struct(k, v) for k, v in nested.items()]
+        df = df.selectExpr(*kept_cols, *struct_exprs)
+
+    return df
 
 
 # =============================================================================
@@ -376,18 +525,24 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     if "_metadata" not in df.columns:
         df = df.select("*", spark_col("_metadata"))
 
-    # preTransform — rewrite VARIANT-dependent expressions for batch compatibility
-    for pt in bronze_conf.get("preTransform", []):
+    # preTransform — rewrite VARIANT-dependent expressions for batch compatibility.
+    # Append "_metadata" to the first pass so it survives the user's selectExpr — mirrors
+    # dsl.py read_bronze_stream behavior. Without this, the user's 4-column preTransform
+    # drops _metadata.
+    pre_transforms = bronze_conf.get("preTransform", [])
+    if pre_transforms:
+        first_pass = list(pre_transforms[0]) if isinstance(pre_transforms[0], list) else [pre_transforms[0]]
+        if not any(str(e).strip().strip('"') == "_metadata" for e in first_pass):
+            first_pass = first_pass + ["_metadata"]
+        pre_transforms = [first_pass] + list(pre_transforms[1:])
+    for pt in pre_transforms:
         if isinstance(pt, list):
             df = df.selectExpr(*_rewrite_exprs(pt))
         elif isinstance(pt, str):
             df = df.selectExpr(_rewrite_expr(pt))
 
     # Auto-inject standard bronze columns — mirrors dsl.py read_bronze_stream.
-    payload_expr = "data" if load_as_single_variant else "value"
     auto_exprs = []
-    if "record_id" not in df.columns:
-        auto_exprs.append(f"md5(concat_ws('_', {payload_expr}, _metadata.file_path)) as record_id")
     if "date" not in df.columns:
         auto_exprs.append("CAST(time AS DATE) as date")
     if "processed_time" not in df.columns:
@@ -395,11 +550,20 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     if auto_exprs:
         df = df.selectExpr("*", *auto_exprs)
 
-    # dsl_id
-    df = df.selectExpr(
-        "*",
-        "lower(concat(hex(unix_millis(current_timestamp())), substring(replace(uuid(), '-', ''), 1, 13))) as dsl_id"
-    )
+    # dsl_id — hex(unix_micros(event_time)) + suffix.
+    # Supports optional bronze.eventId for a deterministic, rerun-stable suffix.
+    # Mirrors the defensive CAST(time AS TIMESTAMP) in dsl.py so presets where
+    # the preTransform leaves `time` as STRING/DOUBLE still get a valid dsl_id.
+    if "dsl_id" not in df.columns:
+        event_id_expr = bronze_conf.get("eventId")
+        if event_id_expr:
+            suffix = _rewrite_expr(f"coalesce(substring(cast(xxhash64({event_id_expr}) as string), -11, 11), lower(randstr(11)))")
+        else:
+            suffix = "lower(randstr(11))"
+        df = df.selectExpr(
+            "*",
+            f"lower(concat(hex(unix_micros(CAST(time AS TIMESTAMP))), {suffix})) as dsl_id"
+        )
 
     # Lookups
     if bronze_conf.get("lookups"):
@@ -414,6 +578,15 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     existing_drops = [c for c in drop_cols if c in df.columns]
     if existing_drops:
         df = df.drop(*existing_drops)
+
+    # Enforce standard bronze column order — mirrors dsl.py read_bronze_stream:
+    # lineage first, then identity → routing → time → payload → provenance.
+    # Extra columns (from lookups etc.) are appended after the standard set.
+    payload_col = "data" if load_as_single_variant else "value"
+    standard_cols = ["dsl_id", "source", "sourcetype", "time", "date", payload_col, "_metadata", "processed_time"]
+    ordered = [c for c in standard_cols if c in df.columns]
+    extra_cols = [c for c in df.columns if c not in standard_cols]
+    df = df.select(*(ordered + extra_cols))
 
     row_count = df.count()
     print(f"  Rows    : {row_count}")
@@ -654,12 +827,26 @@ def run_gold(config: dict, silver_dfs: dict, display_limit: int = 50,
                 else:
                     df = df.withColumn("_exploded", explode_outer(spark_col(explode_col)))
 
-            select_exprs = []
-            if "dsl_id" in df.columns:
-                select_exprs.append("dsl_id")
-            select_exprs.extend(_rewrite_exprs(generate_field_exprs(tr_conf.get("fields", []))))
+            # Evaluate gold fields incrementally with withColumn so each field
+            # can reference previously-computed siblings (e.g. type_uid using
+            # activity_id when activity_id is defined later in the YAML). This
+            # mirrors Databricks Runtime's lateral column alias resolution that
+            # Spark Connect doesn't fully honor.
+            #
+            # Flat fields: applied via withColumn one at a time.
+            # Nested fields (dot-paths like metadata.product.name): accumulated
+            # and built into named_structs at the end.
+            df = _apply_gold_fields_incremental(df, tr_conf.get("fields", []))
 
-            df = df.selectExpr(*select_exprs)
+            # Final projection: dsl_id + gold field names in declaration order.
+            final_cols = []
+            if "dsl_id" in df.columns:
+                final_cols.append("dsl_id")
+            for f in tr_conf.get("fields", []):
+                top_name = f["name"].split(".")[0]
+                if top_name not in final_cols:
+                    final_cols.append(top_name)
+            df = df.select(*final_cols)
 
             if "postFilter" in tr_conf:
                 df = df.filter(tr_conf["postFilter"])

@@ -49,8 +49,9 @@ OUTPUT_FORMAT_REQUIREMENTS = [
     "YAML quoting: any scalar value whose body contains `: ` (colon + space), a leading `#`, a leading `-`, or a trailing `:` MUST be wrapped in double quotes. This is the #1 cause of parse failures in `expr:`, `filter:`, `postFilter:`, and `literal:` values that embed SQL string literals. Example — wrong: `expr: CONCAT('Authentication: ', 'Login')`; right: `expr: \"CONCAT('Authentication: ', 'Login')\"`.",
     "Output ONLY the YAML document. Do not wrap it in triple backticks, do not add prose before or after.",
     "Always set `author: \"<initials>\"` literally — do not substitute a name, handle, or the word 'skill'. The user will fill it in.",
-    "Silver `fields:` must NOT re-declare any of the 10 standard bronze columns: `data`, `value`, `_metadata`, `time`, `date`, `source`, `sourcetype`, `processed_time`, `record_id`, `dsl_id`. All bronze columns are carried forward automatically by `utils.unreferencedColumns.preserve: true` — listing them in silver creates duplicate columns.",
+    "Silver `fields:` must NOT re-declare any of the 9 standard bronze columns: `data`, `value`, `_metadata`, `time`, `date`, `source`, `sourcetype`, `processed_time`, `dsl_id`. All bronze columns are carried forward automatically by `utils.unreferencedColumns.preserve: true` — listing them in silver creates duplicate columns.",
     "For JSON/VARIANT presets, silver `name:` must exactly match the JSON key as it appears in the payload — preserve case, do not rename or snake_case. Example: `$.QueryName` → `name: QueryName`, NOT `name: query_name`. Gold is responsible for all renaming to OCSF field paths.",
+    "If the source emits a native per-event identifier (e.g. Okta `uuid`, GitHub event `id`, Zeek `uid`, a vendor event GUID), add `eventId: \"<expr>\"` to the bronze config — this makes `dsl_id` deterministic and stable across pipeline reruns. Use a `try_variant_get` expression pointing at the field. Example: `eventId: \"try_variant_get(data, '$.uuid', 'STRING')\"`. Omit `eventId` for sources with no stable per-event identifier.",
 ]
 
 # Apply only when a `gold:` section is being emitted.

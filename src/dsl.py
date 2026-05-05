@@ -83,10 +83,7 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
     # Auto-inject standard bronze columns — engine always provides these so preset
     # authors don't have to. Guards prevent duplicates if a preset declares them manually.
     is_json = bronze_conf.get('loadAsSingleVariant', False)
-    payload_expr = "to_json(data)" if is_json else "value"
     auto_exprs = []
-    if "record_id" not in df.columns:
-        auto_exprs.append(f"md5(concat_ws('_', {payload_expr}, _metadata.file_name)) as record_id")
     if "date" not in df.columns:
         auto_exprs.append("CAST(time AS DATE) as date")
     if "processed_time" not in df.columns:
@@ -94,13 +91,24 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
     if auto_exprs:
         df = df.selectExpr("*", *auto_exprs)
 
-    # dsl_id: timestamp hex + 13 chars of uuid (streaming-safe; monotonically_increasing_id() is not supported in streaming).
-    # Note: In streaming micro-batches, uuid()/timestamp may repeat for all rows in a batch, so duplicate dsl_ids can occur; dedupe by (dsl_id, time, source, ...) if needed.
-    # Substring uses 1-based position (Spark SQL); use 1 not 0 for first 13 chars of uuid.
+    # dsl_id: hex(unix_micros(event_time)) + 11-char suffix.
+    # Uses event time (not processing time) so the ID is lexicographically sortable by event time.
+    # If bronze.eventId is set, the suffix is deterministic (xxhash64 of the source event identifier),
+    # making dsl_id stable across pipeline reruns for sources that emit a native event UID.
+    # Falls back to randstr(11) when eventId is absent or NULL.
     if "dsl_id" not in df.columns:
+        event_id_expr = bronze_conf.get("eventId")
+        if event_id_expr:
+            suffix = f"coalesce(substring(cast(xxhash64({event_id_expr}) as string), -11, 11), lower(randstr(11)))"
+        else:
+            suffix = "lower(randstr(11))"
+        # Defensive CAST(time AS TIMESTAMP): if a preset's preTransform leaves
+        # `time` as STRING (e.g. from from_unixtime which returns STRING) or DOUBLE
+        # (epoch seconds), the cast normalizes it before unix_micros. No-op when
+        # `time` is already TIMESTAMP. NULL-safe: CAST(NULL AS TIMESTAMP) → NULL.
         df = df.selectExpr(
             "*",
-            "lower(concat(hex(unix_millis(current_timestamp())), substring(replace(uuid(), '-', ''), 1, 13))) as dsl_id"
+            f"lower(concat(hex(unix_micros(CAST(time AS TIMESTAMP))), {suffix})) as dsl_id"
         )
 
     # Apply lookups if configured
@@ -121,10 +129,10 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
         if existing:
             df = df.drop(*existing)
 
-    # Enforce standard bronze column order: identity → routing → time → payload → provenance → lineage.
+    # Enforce standard bronze column order: lineage first, then identity → routing → time → payload → provenance.
     # Extra columns (from lookups etc.) are appended after the standard set.
     payload_col = "data" if is_json else "value"
-    standard_cols = ["record_id", "source", "sourcetype", "time", "date", payload_col, "_metadata", "processed_time", "dsl_id"]
+    standard_cols = ["dsl_id", "source", "sourcetype", "time", "date", payload_col, "_metadata", "processed_time"]
     ordered = [c for c in standard_cols if c in df.columns]
     extra_cols = [c for c in df.columns if c not in standard_cols]
     df = df.select(*(ordered + extra_cols))

@@ -16,8 +16,8 @@ DSL Lite implements a three-layer medallion architecture optimized for cybersecu
 
 | Layer | Step | Description | Schema Example | Output | Performance |
 |-------|------|-------------|----------------|--------|-------------|
-| **Bronze** | **Ingest & Amend** | Raw data ingestion with minimal transformation. Preserves original data in `data` (VARIANT for JSON, STRUCT for CSV with headers) or `value` (STRING for syslog/text/CSV without headers). The DSL engine auto-injects standard metadata columns — preset authors only declare source, sourcetype, time, and the payload column. | `data VARIANT/STRUCT` **OR** `value STRING`<br/><br/>**Preset declares (4 cols):**<br/>`source STRING`<br/>`sourcetype STRING`<br/>`time TIMESTAMP` *(required)*<br/><br/>**Engine auto-injects (5 cols):**<br/>`record_id STRING` *(md5 dedup key)*<br/>`date DATE`<br/>`_metadata STRUCT` *(file_name, file_path, file_size, file_modification_time)*<br/>`processed_time TIMESTAMP`<br/>`dsl_id STRING` *(lineage key)* | **Delta Table (Streaming)**<br/>- Auto Loader for incremental ingestion<br/>- Supports schema evolution<br/>- Raw data preservation | `CLUSTER BY (time)`<br/><br/>Optimizes time-based queries and improves compression |
-| **Silver** | **Parse & Curate** | Flattens nested JSON from `data` field, extracts structured fields from `value` using regex patterns, or parses CSV with `from_csv()`. Converts unstructured logs into typed, queryable columns. Applies business logic, filters, and temporary fields. | **JSON:** Extracted from `data` VARIANT<br/>`source_ip STRING`<br/>`dest_ip STRING`<br/>`port INT`<br/>`protocol STRING`<br/>`action STRING`<br/>`bytes_in BIGINT`<br/>`bytes_out BIGINT`<br/>`duration DOUBLE`<br/>`user STRING`<br/><br/>**Syslog:** Extracted from `value` STRING<br/>`severity STRING`<br/>`facility STRING`<br/>`process STRING`<br/>`pid INT`<br/>`message STRING`<br/><br/>**+ all 10 bronze columns carried forward automatically**<br/>**+ DSL Lite ID:** `dsl_id STRING` | **Delta Table (Streaming)**<br/>- Typed columns for efficient queries<br/>- Filtered and cleansed data<br/>- Vendor-specific schema | `CLUSTER BY (time)`<br/><br/>Maintains time-based optimization for log analytics |
+| **Bronze** | **Ingest & Amend** | Raw data ingestion with minimal transformation. Preserves original data in `data` (VARIANT for JSON, STRUCT for CSV with headers) or `value` (STRING for syslog/text/CSV without headers). The DSL engine auto-injects standard metadata columns — preset authors only declare source, sourcetype, time, and the payload column. | `data VARIANT/STRUCT` **OR** `value STRING`<br/><br/>**Preset declares (4 cols):**<br/>`source STRING`<br/>`sourcetype STRING`<br/>`time TIMESTAMP` *(required)*<br/><br/>**Engine auto-injects (4 cols):**<br/>`date DATE`<br/>`_metadata STRUCT` *(file_name, file_path, file_size, file_modification_time)*<br/>`processed_time TIMESTAMP`<br/>`dsl_id STRING` *(lineage + dedup key)* | **Delta Table (Streaming)**<br/>- Auto Loader for incremental ingestion<br/>- Supports schema evolution<br/>- Raw data preservation | `CLUSTER BY (time)`<br/><br/>Optimizes time-based queries and improves compression |
+| **Silver** | **Parse & Curate** | Flattens nested JSON from `data` field, extracts structured fields from `value` using regex patterns, or parses CSV with `from_csv()`. Converts unstructured logs into typed, queryable columns. Applies business logic, filters, and temporary fields. | **JSON:** Extracted from `data` VARIANT<br/>`source_ip STRING`<br/>`dest_ip STRING`<br/>`port INT`<br/>`protocol STRING`<br/>`action STRING`<br/>`bytes_in BIGINT`<br/>`bytes_out BIGINT`<br/>`duration DOUBLE`<br/>`user STRING`<br/><br/>**Syslog:** Extracted from `value` STRING<br/>`severity STRING`<br/>`facility STRING`<br/>`process STRING`<br/>`pid INT`<br/>`message STRING`<br/><br/>**+ all 8 bronze columns carried forward automatically** | **Delta Table (Streaming)**<br/>- Typed columns for efficient queries<br/>- Filtered and cleansed data<br/>- Vendor-specific schema | `CLUSTER BY (time)`<br/><br/>Maintains time-based optimization for log analytics |
 | **Gold** | **Map & Normalize** | Maps silver tables to OCSF-compliant schemas. Standardizes field names, data types, and structures across vendors. Includes OCSF `metadata` STRUCT with versioning and lineage tracking. Creates analytics-ready tables for security operations, threat hunting, and compliance reporting. | `activity_id INT`<br/>`activity_name STRING`<br/>`time TIMESTAMP`<br/>`src_endpoint STRUCT<...>`<br/>`dst_endpoint STRUCT<...>`<br/>`connection_info STRUCT<...>`<br/>`metadata STRUCT<...>`<br/>`observables ARRAY<STRUCT<...>>`<br/>`enrichments ARRAY<STRUCT<...>>`<br/>`severity STRING`<br/>`severity_id INT`<br/>`dsl_id STRING` | **Delta Table (Sink)**<br/>- OCSF-compliant schema<br/>- Cross-vendor normalization<br/>- Analytics-ready<br/>- Metadata tracking | `CLUSTER BY (time)`<br/><br/>Enables fast time-range queries for security investigations |
 
 > **Note on Gold Layer Delta Sinks**: In Spark Declarative Pipeline (SDP) mode, gold tables must be Delta Sinks (not streaming tables) because multiple streams from different pipelines write to the same OCSF-compliant gold tables. Since SDP streaming tables are linked to each individual pipeline, Delta Sinks are required to support concurrent writes from multiple pipeline streams, enabling cross-vendor data aggregation in unified OCSF tables.
@@ -46,9 +46,9 @@ The following screenshot shows an example pipeline graph (bronze → silver → 
 
 ---
 
-## Bronze preTransform Standard (9-Column Schema)
+## Bronze preTransform Standard (8-Column Schema)
 
-Every bronze table follows a 9-column standard. The `preTransform` block declares exactly **4 columns** — the DSL engine auto-injects the remaining 5.
+Every bronze table follows an 8-column standard. The `preTransform` block declares exactly **4 columns** — the DSL engine auto-injects the remaining 4.
 
 ### JSON Example (Cloudflare Gateway DNS)
 
@@ -81,7 +81,7 @@ bronze:
 
 | # | Column | Type | Declared by |
 |---|--------|------|-------------|
-| 1 | `record_id` | STRING | **Engine** — `md5(concat_ws('_', to_json(data)\|value, _metadata.file_name))` |
+| 1 | `dsl_id` | STRING | **Engine** — `hex(unix_micros(time))` + 11-char suffix; lexicographically sortable by event time. Set `bronze.eventId` to a source event UID expression for a deterministic, rerun-stable suffix. |
 | 2 | `source` | STRING | **Preset** — vendor name literal |
 | 3 | `sourcetype` | STRING | **Preset** — log type literal |
 | 4 | `time` | TIMESTAMP | **Preset** — extracted from payload |
@@ -89,11 +89,11 @@ bronze:
 | 6 | `data` / `value` | VARIANT / STRING | **Preset** — `"data"` (JSON) or `"value"` (text) |
 | 7 | `_metadata` | STRUCT | **Engine** — contains `file_name`, `file_path`, `file_size`, `file_modification_time` |
 | 8 | `processed_time` | TIMESTAMP | **Engine** — `CURRENT_TIMESTAMP()` |
-| 9 | `dsl_id` | STRING | **Engine** — hex timestamp + UUID fragment |
+| 9 | `data_policy` | STRUCT | **Preset** — optional; declared in `bronze.postTransform` for enterprise deployments requiring org context, data classification, and PII tracking. See [references/8-data-policy.md](../../.agents/skills/dsl-lite-preset-dev/references/8-data-policy.md). |
 
-**Do NOT declare `record_id`, `date`, `_metadata`, `processed_time`, or `dsl_id` in `preTransform`** — the engine injects them automatically. Duplicates cause pipeline failures.
+**Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in `preTransform`** — the engine injects them automatically. Duplicates cause pipeline failures.
 
-> **Silver note:** `utils.unreferencedColumns.preserve: true` carries all 9 bronze columns forward automatically. Do not re-declare them in silver `fields:` — doing so creates duplicate columns.
+> **Silver note:** `utils.unreferencedColumns.preserve: true` carries all 8 standard bronze columns (plus optional `data_policy`) forward automatically. Do not re-declare them in silver `fields:` — doing so creates duplicate columns.
 
 ---
 
@@ -103,32 +103,32 @@ bronze:
 ```
 Bronze (data VARIANT) → Silver (flatten data.field.nested) → Gold (map to OCSF)
 ```
-- **Bronze**: `data` field stores entire JSON object + 4 preset columns + 5 engine-injected columns (9 columns total)
-- **Silver**: Extract with `data.user.name`, `data.network.src_ip` — all 10 bronze columns carried forward automatically
+- **Bronze**: `data` field stores entire JSON object + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Extract with `data.user.name`, `data.network.src_ip` — all 8 bronze columns carried forward automatically
 - **Gold**: Map to OCSF `src_endpoint.user.name`, `src_endpoint.ip` + populate OCSF `metadata` STRUCT
 
 ### Syslog / Text
 ```
 Bronze (value STRING) → Silver (REGEXP_EXTRACT from value) → Gold (map to OCSF)
 ```
-- **Bronze**: `value` field stores full log line + 4 preset columns + 5 engine-injected columns (9 columns total)
-- **Silver**: Extract fields using regex: `REGEXP_EXTRACT(value, 'src=(\\S+)', 1) as source_ip` — all 10 bronze columns carried forward automatically
+- **Bronze**: `value` field stores full log line + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Extract fields using regex: `REGEXP_EXTRACT(value, 'src=(\\S+)', 1) as source_ip` — all 8 bronze columns carried forward automatically
 - **Gold**: Map extracted fields to OCSF schema + populate OCSF `metadata` STRUCT
 
 ### CSV with Header
 ```
 Bronze (data STRUCT w/ named fields) → Silver (cast & clean) → Gold (map to OCSF)
 ```
-- **Bronze**: Auto Loader CSV format with `inferSchema=true`, stores as `data.column1`, `data.column2`, etc. + 4 preset columns + 5 engine-injected columns (9 columns total)
-- **Silver**: Cast and rename: `CAST(data.timestamp AS TIMESTAMP) as event_time`, clean/filter if needed — all 10 bronze columns carried forward automatically
+- **Bronze**: Auto Loader CSV format with `inferSchema=true`, stores as `data.column1`, `data.column2`, etc. + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Cast and rename: `CAST(data.timestamp AS TIMESTAMP) as event_time`, clean/filter if needed — all 8 bronze columns carried forward automatically
 - **Gold**: Map renamed fields to OCSF schema + populate OCSF `metadata` STRUCT
 
 ### CSV without Header
 ```
 Bronze (value STRING) → Silver (from_csv to parse) → Gold (map to OCSF)
 ```
-- **Bronze**: Load as text, `value` field stores full CSV line + 4 preset columns + 5 engine-injected columns (9 columns total)
-- **Silver**: Parse with `from_csv(value, schema)` to extract typed columns — all 10 bronze columns carried forward automatically
+- **Bronze**: Load as text, `value` field stores full CSV line + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Parse with `from_csv(value, schema)` to extract typed columns — all 8 bronze columns carried forward automatically
 - **Gold**: Map extracted fields to OCSF schema + populate OCSF `metadata` STRUCT
 
 ---

@@ -1,0 +1,137 @@
+# DSL Lite — Data Policy
+
+`data_policy` is an optional bronze-layer STRUCT declared in `postTransform` that carries organization context and data classification through Silver to Gold, where it fans out to native OCSF metadata fields.
+
+Designed for enterprise deployments where every record must be tagged with the owning organization, classification level, and PII flags.
+
+---
+
+## Agent Toggle
+
+When building or modifying a preset, ask the user:
+
+> "Does this preset require a `data_policy` block for organization context and data classification (org name/ID/type, confidentiality level, PII flags)?"
+
+Only add `data_policy` if the user confirms. It is **off by default**.
+
+---
+
+## Bronze postTransform Block
+
+Add to `bronze:` in `preset.yaml`. Fill in all `<placeholders>` — do not leave angle brackets in a committed preset.
+
+```yaml
+bronze:
+  postTransform:
+    - "*"
+    - "named_struct(
+        'service',            '<source>_<source_type>',
+        'org_name',           '<Organization Full Name>',
+        'org_id',             '<ORG-ID>',
+        'org_type',           '<internal|external|partner|vendor>',
+        'confidentiality',    '<Unclassified|Confidential|Secret|Top Secret|Private|Restricted|Other>',
+        'confidentiality_id', <1|2|3|4|5|6|99>,
+        'category',           '<Personal|Governmental|Financial|Business|Military and Law Enforcement|Security|Other>',
+        'category_id',        <1|2|3|4|5|6|99>,
+        'contains_pii',       <true|false>
+      ) as data_policy"
+```
+
+**The leading `"*"` is required** — `postTransform` runs as a single `selectExpr`
+that replaces the dataframe with the listed expressions. Without `"*"`, the
+output would contain only `data_policy`, dropping `dsl_id`, `time`, `data`, and
+all other bronze columns.
+
+---
+
+## Gold OCSF Mapping Block
+
+Add this block to **every gold table** in the preset. It is identical across all gold tables — copy-paste once per table.
+
+```yaml
+    # ── data_policy → OCSF metadata ─────────────────────────────────────────
+    - name: metadata.reporter
+      expr: "named_struct(
+        'name', data_policy.service,
+        'org',  named_struct(
+          'name', data_policy.org_name,
+          'uid',  data_policy.org_id,
+          'type', data_policy.org_type
+        )
+      )"
+
+    - name: metadata.data_classifications
+      expr: "named_struct(
+        'confidentiality',    data_policy.confidentiality,
+        'confidentiality_id', data_policy.confidentiality_id,
+        'category',           data_policy.category,
+        'category_id',        data_policy.category_id,
+        'contains_pii',       data_policy.contains_pii
+      )"
+```
+
+---
+
+## Field Reference
+
+| `data_policy` field | OCSF path | Type | Notes |
+|---|---|---|---|
+| `service` | `metadata.reporter.name` | STRING | e.g. `"okta_system_log"` |
+| `org_name` | `metadata.reporter.org.name` | STRING | Full organization name |
+| `org_id` | `metadata.reporter.org.uid` | STRING | Organization identifier |
+| `org_type` | `metadata.reporter.org.type` | STRING | Extended field — bundled with org |
+| `confidentiality` | `metadata.data_classifications.confidentiality` | STRING | Human-readable label |
+| `confidentiality_id` | `metadata.data_classifications.confidentiality_id` | INT | OCSF enum 1–6, 99 |
+| `category` | `metadata.data_classifications.category` | STRING | Human-readable label |
+| `category_id` | `metadata.data_classifications.category_id` | INT | OCSF enum 1–6, 99 |
+| `contains_pii` | `metadata.data_classifications.contains_pii` | BOOLEAN | Extended — no native OCSF equivalent |
+
+---
+
+## Enum Reference
+
+### confidentiality / confidentiality_id
+
+| confidentiality_id | confidentiality |
+|---|---|
+| 1 | Unclassified |
+| 2 | Confidential |
+| 3 | Secret |
+| 4 | Top Secret |
+| 5 | Private |
+| 6 | Restricted |
+| 99 | Other |
+
+### category / category_id
+
+| category_id | category |
+|---|---|
+| 1 | Personal |
+| 2 | Governmental |
+| 3 | Financial |
+| 4 | Business |
+| 5 | Military and Law Enforcement |
+| 6 | Security |
+| 99 | Other |
+
+### org_type (free-form string)
+
+| Value | Description |
+|---|---|
+| `internal` | Internal business unit or division |
+| `external` | External organization |
+| `partner` | Partner organization |
+| `vendor` | Third-party vendor |
+
+---
+
+## Critical Rules
+
+- **`postTransform` is the right place** — `data_policy` is static per preset, declared once at bronze and carried forward automatically via `utils.unreferencedColumns.preserve: true` in silver
+- **Do NOT re-declare `data_policy` in silver `fields:`** — `preserve: true` carries it automatically
+- **Gold mapping block is identical across all gold tables** — copy-paste into every table's `fields:` block
+- **All `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
+- **`metadata.reporter.org.type` is a non-OCSF extension** — bundled with org for logical grouping
+- **`contains_pii` is a non-OCSF extension** — extended into `metadata.data_classifications` for logical grouping
+- **`metadata.data_classifications` is a typed STRUCT in the DDL** — write the struct directly, do not wrap in `array()`
+- **`confidentiality: "Unclassified"` uses `confidentiality_id: 1`** — `confidentiality_id: 1` is the closest OCSF enum value
