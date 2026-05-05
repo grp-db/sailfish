@@ -47,6 +47,37 @@
 # MAGIC > **Array-type fields** (`'ARRAY<STRING>'`, `'ARRAY<INT>'`, etc.) will appear as raw
 # MAGIC > JSON strings (e.g. `["a","b"]`) rather than typed arrays. This is a display-only
 # MAGIC > difference and does not affect the correctness of field mapping validation.
+# MAGIC
+# MAGIC ---
+# MAGIC
+# MAGIC ### ⚠️ Known incompatibility: CSV-with-header presets (`loadAsSingleVariant: true` over CSV)
+# MAGIC
+# MAGIC Some presets (e.g. **AWS VPC Flow Logs**) are configured to read CSV with `loadAsSingleVariant: true`.
+# MAGIC In production, Auto Loader reads the CSV header and constructs a single `data VARIANT` column where
+# MAGIC each row is a Variant **keyed by the actual CSV column names**. Silver fields then access them via
+# MAGIC `try_variant_get(data, '$.<header-column>', '<type>')` — this works regardless of which optional
+# MAGIC columns the customer enabled (the schema can vary across deployments without breaking the preset).
+# MAGIC
+# MAGIC **The explorer cannot replicate this behavior** for the following reasons:
+# MAGIC
+# MAGIC 1. **VARIANT serialization**: Spark Connect (used by serverless notebooks) cannot transmit the
+# MAGIC    VARIANT type, so we substitute `data: STRING` and rewrite `try_variant_get` calls to
+# MAGIC    `get_json_object`. That works fine for **JSON** sources (data is a real JSON document), but
+# MAGIC    CSV rows are not JSON — there's nothing for `get_json_object` to parse.
+# MAGIC
+# MAGIC 2. **Header-driven keying**: Auto Loader's CSV-as-VARIANT mode uses the file's header row as
+# MAGIC    Variant keys. That's a special Auto Loader capability — `spark.read.text()` (the explorer's
+# MAGIC    fallback) just returns each line as a raw string with no header awareness.
+# MAGIC
+# MAGIC 3. **Per-deployment schema variability**: AWS VPC Flow Logs lets each customer choose which v2–v10
+# MAGIC    fields to emit, so the column list isn't fixed. The preset deliberately uses
+# MAGIC    `loadAsSingleVariant` to handle this — but that flexibility doesn't survive the explorer's
+# MAGIC    STRING workaround.
+# MAGIC
+# MAGIC **What to do instead**: deploy the preset directly to a small dev SDP target and validate there.
+# MAGIC See `bundles/aws/vpc_flowlogs/` for the bundle config and `tutorials/adding-a-bundle.md` for the
+# MAGIC deploy workflow. The explorer remains useful for JSON-based presets and for plain text/syslog
+# MAGIC sources where `value: STRING` is the intended payload type.
 
 # COMMAND ----------
 
