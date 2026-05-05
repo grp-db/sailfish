@@ -94,8 +94,14 @@ dsl_lite/
 ├── .agents/                      # Augment AI agent skills
 │   └── skills/
 │       └── dsl-lite-preset-dev/  # Preset authoring skill (SKILL.md + references/)
-├── bundles/                      # Declarative Automation Bundles — one per source/source_type (see bundles/README.md)
-├── pipelines/                    # Configuration presets (Cisco, Zeek, Cloudflare, GitHub, AWS, etc.)
+├── bundles/                      # Declarative Automation Bundles (see bundles/README.md)
+│   ├── examples/                 #   reference bundles shipped with the repo
+│   ├── customers/                #   customer-private bundles (gitignored)
+│   └── templates/                #   starting scaffolds for new bundles
+├── pipelines/                    # Configuration presets
+│   ├── examples/                 #   reference presets (Cisco, Zeek, Cloudflare, GitHub, Okta, AWS)
+│   ├── customers/                #   customer-private presets (gitignored)
+│   └── templates/                #   starting scaffold for new presets
 ├── ocsf_templates/               # OCSF mapping templates (21 standardized templates)
 ├── docs/                         # Reference documentation
 │   ├── dsl_lite_features/        # Pipeline & framework guides
@@ -138,19 +144,24 @@ dsl_lite/
 
 ## Declarative Automation Bundles
 
-The `bundles/` directory contains ready-to-deploy Declarative Automation Bundles — one per pipeline, isolated by `source/source_type`. Each bundle deploys independently to any Databricks workspace with no cross-pipeline dependencies.
+The `bundles/` directory contains ready-to-deploy Declarative Automation Bundles, organized into two collections:
+
+- **`bundles/examples/`** — reference bundles shipped with the repo (public)
+- **`bundles/customers/`** — customer-private bundles (gitignored; never pushed to the public repo)
+
+Each bundle deploys independently to any Databricks workspace with no cross-pipeline dependencies. The example bundles ship with these resource keys:
 
 | Bundle | SDP resource key | SSS resource key |
 |---|---|---|
-| `cisco/ios` | `cisco_ios_sdp` | `cisco_ios_sss` |
-| `cloudflare/gateway_dns` | `cloudflare_gateway_dns_sdp` | `cloudflare_gateway_dns_sss` |
-| `github/audit_logs` | `github_audit_logs_sdp` | `github_audit_logs_sss` |
-| `okta/system_log` | `okta_system_log_sdp` | `okta_system_log_sss` |
-| `zeek/conn` | `zeek_conn_sdp` | `zeek_conn_sss` |
-| `aws/vpc_flowlogs` | `aws_vpc_flowlogs_sdp` | `aws_vpc_flowlogs_sss` |
+| `examples/cisco/ios` | `cisco_ios_sdp` | `cisco_ios_sss` |
+| `examples/cloudflare/gateway_dns` | `cloudflare_gateway_dns_sdp` | `cloudflare_gateway_dns_sss` |
+| `examples/github/audit_logs` | `github_audit_logs_sdp` | `github_audit_logs_sss` |
+| `examples/okta/system_log` | `okta_system_log_sdp` | `okta_system_log_sss` |
+| `examples/zeek/conn` | `zeek_conn_sdp` | `zeek_conn_sss` |
+| `examples/aws/vpc_flowlogs` | `aws_vpc_flowlogs_sdp` | `aws_vpc_flowlogs_sss` |
 
 ```bash
-cd bundles/cisco/ios
+cd bundles/examples/cisco/ios
 databricks bundle deploy -t dev
 databricks bundle run cisco_ios_sdp -t dev
 ```
@@ -180,7 +191,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
 - Create a Lakeflow Spark Declarative Pipeline and reference `src/sdp_medallion.py` as the entry point.
 - Specify default catalogs and databases, plus the following required configurations:
 
-  - `dsl_lite.config_file` (required) - should contain a full path to a configuration file that will be used to generate a pipeline.  Example: `/Workspace/Users/<user@email.com>/dsl_lite/pipelines/cisco/ios/preset.yaml`.
+  - `dsl_lite.config_file` (required) - should contain a full path to a configuration file that will be used to generate a pipeline.  Example: `/Workspace/Users/<user@email.com>/dsl_lite/pipelines/examples/cisco/ios/preset.yaml`.
   - `dsl_lite.gold_catalog_name` (optional) - the name of UC catalog containing gold tables. Used as default if not specified per-table in YAML.
   - `dsl_lite.gold_database_name` (optional) - the name of UC database containing gold tables. Used as default if not specified per-table in YAML.
   - `dsl_lite.bronze_catalog_name` (optional) - the name of UC catalog containing bronze tables.
@@ -197,7 +208,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
     "dsl_lite.bronze_database_name": "bronze",
     "dsl_lite.silver_database_name": "silver",
     "dsl_lite.gold_database_name": "gold",
-    "dsl_lite.config_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
+    "dsl_lite.config_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
     "dsl_lite.gold_catalog_name": "dsl_lite"
   }
 }
@@ -230,7 +241,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
 
 **Bronze Task (`src/sss_bronze.py`):**
   - `bronze_database` (required) - the name of database containing bronze tables - could be specified as `catalog.database`. Bronze does not support per-table catalog/database configuration.
-  - `preset_file` (required) - full path to configuration file. Example: `/Workspace/Users/<user@email.com>/dsl_lite/pipelines/cisco/ios/preset.yaml`.
+  - `preset_file` (required) - full path to configuration file. Example: `/Workspace/Users/<user@email.com>/dsl_lite/pipelines/examples/cisco/ios/preset.yaml`.
   - `checkpoints_location` (required) - path to storage location (DBFS or Volume) for checkpoints. Each input source gets its own checkpoint subdirectory: `{checkpoints_location}/bronze-{sanitized_input_name}`.
   - `continuous` (optional, default `False`) - run continuously (`True`) or batch mode (`False`).
 
@@ -254,7 +265,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
   - `gold_database` (required) - the name of database containing gold tables - could be specified as `catalog.database`. Used as default if not specified per-table in YAML. **Note:** Can be omitted if all gold tables specify `database` in YAML or use fully qualified paths.
   - `skip_bronze` (optional, default `False`) - skip bronze ingestion and use existing bronze tables (`True`) or create new bronze tables (`False`).
   - `skip_silver` (optional, default `False`) - skip silver transformation and use existing silver tables (`True`) or create new silver tables (`False`).
-  - `preset_file` (required) - full path to configuration file. Example: `/Workspace/Users/<user@email.com>/dsl_lite/pipelines/cisco/ios/preset.yaml`.
+  - `preset_file` (required) - full path to configuration file. Example: `/Workspace/Users/<user@email.com>/dsl_lite/pipelines/examples/cisco/ios/preset.yaml`.
   - `checkpoints_location` (required) - path to storage location (DBFS or Volume) for checkpoints. Each layer gets its own checkpoint subdirectories: `{checkpoints_location}/bronze-{sanitized_input_name}`, `{checkpoints_location}/silver-{sanitized_table_name}`, `{checkpoints_location}/gold-{table_name}`.
   - `continuous` (optional, default `False`) - run continuously (`True`) or batch mode (`False`).
 
@@ -269,7 +280,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
         "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_bronze",
         "base_parameters": {
           "bronze_database": "dsl_lite.cisco",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/dsl_lite/checkpoints/bronze",
           "continuous": "False"
         }
@@ -283,7 +294,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
         "base_parameters": {
           "bronze_database": "dsl_lite.cisco",
           "silver_database": "dsl_lite.cisco",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/dsl_lite/checkpoints/silver",
           "continuous": "False"
         }
@@ -297,7 +308,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
         "base_parameters": {
           "silver_database": "dsl_lite.cisco",
           "gold_database": "dsl_lite.ocsf",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/dsl_lite/checkpoints/gold",
           "continuous": "False"
         }
@@ -322,7 +333,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
           "gold_database": "dsl_lite.ocsf",
           "skip_bronze": "False",
           "skip_silver": "False",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/dsl_lite/checkpoints",
           "continuous": "False"
         }
@@ -353,7 +364,7 @@ The recommended loop for authoring a new preset end-to-end:
 
 1. **Generate** — use [`notebooks/agent/preset_agent.py`](notebooks/agent/preset_agent.py) to produce a first-draft `preset.yaml` from a UC table or raw log samples via the Databricks Foundation Model API.
 2. **Validate** — open [`notebooks/explorer/preset_explorer.py`](notebooks/explorer/preset_explorer.py) against real sample data and iterate on the YAML until each layer's output looks correct.
-3. **Deploy** — promote the preset into `pipelines/<source>/<source_type>/preset.yaml` and deploy the matching bundle under `bundles/<source>/<source_type>/` (`databricks bundle validate` → `deploy` → `run`). See [`bundles/README.md`](bundles/README.md) for details.
+3. **Deploy** — promote the preset into `pipelines/<collection>/<source>/<source_type>/preset.yaml` (`<collection>` = `examples` for public reference, `customers` for customer-private) and deploy the matching bundle under `bundles/<collection>/<source>/<source_type>/` (`databricks bundle validate` → `deploy` → `run`). See [`bundles/README.md`](bundles/README.md) for details.
 4. **Profile** *(migration / QA)* — use [`notebooks/profiler/pipeline_profiler.py`](notebooks/profiler/pipeline_profiler.py) to compare schemas, check null rates, run an E2E sample, and verify OCSF coverage against a legacy table before cutover.
 
 **Two-pass variant (bronze/silver now, gold later):** set `target_layers=bronze_silver` in the agent notebook to generate just the ingestion + normalization layers, validate and deploy them, and come back later with `target_layers=gold` + `existing_preset_path` to splice the OCSF gold mappings into the shipped preset.
