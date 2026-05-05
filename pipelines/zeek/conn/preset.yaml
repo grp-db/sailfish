@@ -20,7 +20,7 @@ bronze:
     -
       - CAST('zeek' AS STRING) AS source
       - CAST('conn' AS STRING) AS sourcetype
-      - CAST(data:ts AS TIMESTAMP) as time
+      - timestamp_seconds(try_variant_get(data, '$.ts', 'DOUBLE')) as time
       - "data"
 
 silver:

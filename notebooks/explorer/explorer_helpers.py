@@ -518,6 +518,8 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
 
     # dsl_id — hex(unix_micros(event_time)) + suffix.
     # Supports optional bronze.eventId for a deterministic, rerun-stable suffix.
+    # Mirrors the defensive CAST(time AS TIMESTAMP) in dsl.py so presets where
+    # the preTransform leaves `time` as STRING/DOUBLE still get a valid dsl_id.
     if "dsl_id" not in df.columns:
         event_id_expr = bronze_conf.get("eventId")
         if event_id_expr:
@@ -526,7 +528,7 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
             suffix = "lower(randstr(11))"
         df = df.selectExpr(
             "*",
-            f"lower(concat(hex(unix_micros(time)), {suffix})) as dsl_id"
+            f"lower(concat(hex(unix_micros(CAST(time AS TIMESTAMP))), {suffix})) as dsl_id"
         )
 
     # Lookups

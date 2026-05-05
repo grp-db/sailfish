@@ -102,9 +102,13 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
             suffix = f"coalesce(substring(cast(xxhash64({event_id_expr}) as string), -11, 11), lower(randstr(11)))"
         else:
             suffix = "lower(randstr(11))"
+        # Defensive CAST(time AS TIMESTAMP): if a preset's preTransform leaves
+        # `time` as STRING (e.g. from from_unixtime which returns STRING) or DOUBLE
+        # (epoch seconds), the cast normalizes it before unix_micros. No-op when
+        # `time` is already TIMESTAMP. NULL-safe: CAST(NULL AS TIMESTAMP) → NULL.
         df = df.selectExpr(
             "*",
-            f"lower(concat(hex(unix_micros(time)), {suffix})) as dsl_id"
+            f"lower(concat(hex(unix_micros(CAST(time AS TIMESTAMP))), {suffix})) as dsl_id"
         )
 
     # Apply lookups if configured
