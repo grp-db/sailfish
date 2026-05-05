@@ -1,15 +1,25 @@
 # DSL Lite — Declarative Automation Bundles
 
-Each subdirectory in `bundles/` is a self-contained Declarative Automation Bundle for a single DSL Lite pipeline. Bundles are isolated by `source/source_type`, matching the structure of the `pipelines/` directory.
+Each subdirectory under `bundles/examples/` and `bundles/customers/` is a self-contained Declarative Automation Bundle for a single DSL Lite pipeline. Bundles are isolated by `source/source_type`, matching the structure of the `pipelines/` directory.
 
 ```
 bundles/
-  cisco/ios/
-  cloudflare/gateway_dns/
-  github/audit_logs/
-  zeek/conn/
-  aws/vpc_flowlogs/
+  examples/                  ← reference bundles shipped with the repo (public)
+    cisco/ios/
+    cloudflare/gateway_dns/
+    github/audit_logs/
+    okta/system_log/
+    zeek/conn/
+    aws/vpc_flowlogs/
+  customers/                 ← customer-private bundles (gitignored)
+    <customer-name>/
+      <source>/<source_type>/
+  templates/                 ← starting scaffolds for new bundles
 ```
+
+`bundles/customers/` is gitignored except for its README — drop new
+customer bundles in there and they won't be pushed to the public repo. See
+[bundles/customers/README.md](customers/README.md) for the convention.
 
 Each bundle deploys and operates independently — changes to one pipeline never affect another.
 
@@ -33,12 +43,14 @@ Each bundle deploys and operates independently — changes to one pipeline never
 Every bundle follows the same structure:
 
 ```
-bundles/<source>/<source_type>/
+bundles/<collection>/<source>/<source_type>/
   databricks.yml          ← bundle config: variables, targets, execution mode
   resources/
     sdp.yml               ← SDP pipeline resource (Lakeflow, serverless)
     sss.yml               ← SSS job resource (classic compute, Bronze→Silver→Gold)
 ```
+
+Where `<collection>` is `examples` (reference presets) or `customers` (private customer presets). The `collection` variable in `databricks.yml` selects the matching `pipelines/<collection>/...` path at deploy time.
 
 ### Execution mode
 
@@ -60,7 +72,7 @@ include:
 
 ```bash
 # Navigate to the bundle for your pipeline
-cd bundles/cisco/ios
+cd bundles/examples/cisco/ios
 
 # 1. Set repo_path, workspace host, and catalog variables in databricks.yml
 #    repo_path example: /Workspace/Repos/user@domain.com/dsl_lite
@@ -78,6 +90,8 @@ databricks bundle run cisco_ios_sdp -t dev
 ---
 
 ## Available Bundles
+
+All paths below are under `bundles/examples/`.
 
 | Path | Resource key (SDP) | Resource key (SSS) | Gold tables (OCSF) |
 |---|---|---|---|
@@ -259,7 +273,7 @@ Templates for all three bundle files live in `bundles/templates/` — copy and f
 ## Teardown
 
 ```bash
-cd bundles/cisco/ios
+cd bundles/examples/cisco/ios
 databricks bundle destroy -t dev
 
 databricks bundle destroy -t prd --auto-approve

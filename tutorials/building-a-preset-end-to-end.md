@@ -30,12 +30,22 @@ that you can use as reference while building your own.
 
 ## Step 2: Create a Starter Preset YAML
 
-A ready-to-fill template lives at `pipelines/templates/preset.yaml`. Copy it into your new
-source directory:
+A ready-to-fill template lives at `pipelines/templates/preset.yaml`. Pick one
+of two collections to land your new preset in:
+
+- **`pipelines/customers/<customer-name>/<source>/<source_type>/`** for any
+  real customer work (gitignored — never pushed to the public repo).
+- **`pipelines/examples/<source>/<source_type>/`** only when contributing a
+  new public reference example.
 
 ```bash
-mkdir -p pipelines/<source>/<source_type>
-cp pipelines/templates/preset.yaml pipelines/<source>/<source_type>/preset.yaml
+# Customer preset (most common):
+mkdir -p pipelines/customers/<customer-name>/<source>/<source_type>
+cp pipelines/templates/preset.yaml pipelines/customers/<customer-name>/<source>/<source_type>/preset.yaml
+
+# OR public example:
+# mkdir -p pipelines/examples/<source>/<source_type>
+# cp pipelines/templates/preset.yaml pipelines/examples/<source>/<source_type>/preset.yaml
 ```
 
 Then open the file and replace every `<source>`, `<source_type>`, and other placeholder values.
@@ -101,7 +111,7 @@ Open `notebooks/explorer/preset_explorer` in Databricks and set the widgets:
 
 | Widget | Value |
 |--------|-------|
-| `preset_file` | `/Workspace/Users/<you>/dsl_lite/pipelines/<source>/<type>/preset.yaml` |
+| `preset_file` | `/Workspace/Users/<you>/dsl_lite/pipelines/customers/<customer-name>/<source>/<type>/preset.yaml` |
 | `sample_data_path` | `/Volumes/.../sample.log` (or leave blank to use `autoloader.inputs[0]`) |
 | `display_limit` | `50` (increase if you need more rows to validate edge cases) |
 
@@ -158,7 +168,7 @@ Once the explorer output looks correct, deploy to production:
     "dsl_lite.silver_database_name": "silver",
     "dsl_lite.gold_database_name": "gold",
     "dsl_lite.gold_catalog_name": "<your_catalog>",
-    "dsl_lite.config_file": "/Workspace/Users/<you>/dsl_lite/pipelines/<source>/<type>/preset.yaml"
+    "dsl_lite.config_file": "/Workspace/Users/<you>/dsl_lite/pipelines/customers/<customer-name>/<source>/<type>/preset.yaml"
   }
 }
 ```
@@ -175,7 +185,7 @@ Once the explorer output looks correct, deploy to production:
   "bronze_database": "<catalog>.bronze",
   "silver_database": "<catalog>.silver",
   "gold_database": "<catalog>.gold",
-  "preset_file": "/Workspace/Users/<you>/dsl_lite/pipelines/<source>/<type>/preset.yaml",
+  "preset_file": "/Workspace/Users/<you>/dsl_lite/pipelines/customers/<customer-name>/<source>/<type>/preset.yaml",
   "checkpoints_location": "/Volumes/<catalog>/<schema>/checkpoints",
   "continuous": "False"
 }
