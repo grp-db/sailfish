@@ -6,8 +6,10 @@ be staged, committed, or pushed to the public `dsl_lite` repo.
 
 ## Layout
 
+Mirrors `bundles/examples/`:
+
 ```
-bundles/customers/<customer-name>/<source>/<source_type>/
+bundles/customers/<source>/<source_type>/
   databricks.yml
   resources/
     sdp.yml
@@ -17,12 +19,13 @@ bundles/customers/<customer-name>/<source>/<source_type>/
 ## How to start a new customer bundle
 
 1. Pick the closest matching example from `bundles/examples/<source>/<source_type>/`
-2. Copy the entire bundle directory under `bundles/customers/<customer-name>/<source>/<source_type>/`
+2. Copy the entire bundle directory to `bundles/customers/<source>/<source_type>/`
 3. In the new `databricks.yml`:
-   - Update `bundle.name` to something unique like `dsl_lite_<customer>_<source>_<source_type>`
-   - The `collection` variable is already set to `customers` in the bundle template, so no change needed if you copied from there. If you copied from `examples/`, change `collection: examples` → `collection: customers`
-   - Update `bronze_database` / `silver_database` defaults if you want different schemas per customer
-4. The corresponding preset must live at `pipelines/customers/<customer-name>/<source>/<source_type>/preset.yaml`
+   - Change the `collection` variable default from `examples` → `customers`
+     (the matching preset lives at `pipelines/customers/<source>/<source_type>/preset.yaml`)
+   - Update `bundle.name` if you want it to differ from the example
+   - Update `bronze_database` / `silver_database` defaults to match the customer's catalog scheme
+4. The corresponding preset must live at `pipelines/customers/<source>/<source_type>/preset.yaml`
    — see [pipelines/customers/README.md](../../pipelines/customers/README.md) for that side
 
 ## Why this folder exists

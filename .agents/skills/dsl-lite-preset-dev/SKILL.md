@@ -18,13 +18,13 @@ normalized through three medallion layers into OCSF-compliant tables. Presets li
 two collections:
 
 ```
-pipelines/examples/<source>/<source_type>/preset.yaml      ← reference presets shipped with the repo (public)
-pipelines/customers/<customer-name>/<source>/<source_type>/preset.yaml  ← customer-private (gitignored)
+pipelines/examples/<source>/<source_type>/preset.yaml   ← reference presets shipped with the repo (public)
+pipelines/customers/<source>/<source_type>/preset.yaml  ← customer-private (gitignored)
 ```
 
 For example:
 - `pipelines/examples/cloudflare/gateway_dns/preset.yaml` (public reference)
-- `pipelines/customers/acme-corp/okta/system_log/preset.yaml` (customer, gitignored)
+- `pipelines/customers/okta/system_log/preset.yaml` (customer, gitignored)
 
 The matching bundle lives at `bundles/<collection>/.../<source>/<source_type>/`,
 and its `collection` variable in `databricks.yml` controls which `pipelines/`

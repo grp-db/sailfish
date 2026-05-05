@@ -6,27 +6,29 @@ committed, or pushed to the public `dsl_lite` repo.
 
 ## Layout
 
+Mirrors `pipelines/examples/`:
+
 ```
-pipelines/customers/<customer-name>/<source>/<source_type>/preset.yaml
+pipelines/customers/<source>/<source_type>/preset.yaml
 ```
 
 For example:
 
 ```
-pipelines/customers/acme-corp/okta/system_log/preset.yaml
-pipelines/customers/acme-corp/zeek/conn/preset.yaml
-pipelines/customers/foobar-fed/cisco/ios/preset.yaml
+pipelines/customers/okta/system_log/preset.yaml
+pipelines/customers/zeek/conn/preset.yaml
+pipelines/customers/cisco/ios/preset.yaml
 ```
 
 ## How to start a new customer preset
 
 1. Pick the closest matching example from `pipelines/examples/<source>/<source_type>/`
-2. Copy it under `pipelines/customers/<customer-name>/<source>/<source_type>/`
+2. Copy it to `pipelines/customers/<source>/<source_type>/`
 3. Edit the new copy with the customer's vendor-specific paths, fields, and
    data_policy (if applicable)
-4. Create a matching bundle under `bundles/customers/<customer-name>/<source>/<source_type>/`
-   — start by copying `bundles/examples/<source>/<source_type>/` and adjusting
-   `bundle.name` and the `collection: customers` variable
+4. Create a matching bundle under `bundles/customers/<source>/<source_type>/`
+   — start by copying `bundles/examples/<source>/<source_type>/` and changing
+   the `collection` variable from `examples` to `customers`
 
 ## Why this folder exists
 

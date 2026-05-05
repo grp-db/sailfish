@@ -7,7 +7,7 @@ Throughout this tutorial, replace `<source>` and `<source_type>` with your actua
 (e.g. `source=palo_alto`, `source_type=firewall`).
 
 Bundles live under one of two collections:
-- **`bundles/customers/<customer-name>/<source>/<source_type>/`** — customer-private bundles (gitignored, never pushed to the public repo). The matching preset must live at `pipelines/customers/<customer-name>/<source>/<source_type>/preset.yaml`. **Use this for any real customer work.**
+- **`bundles/customers/<source>/<source_type>/`** — customer-private bundles (gitignored, never pushed to the public repo). The matching preset must live at `pipelines/customers/<source>/<source_type>/preset.yaml`. **Use this for any real customer work.**
 - **`bundles/examples/<source>/<source_type>/`** — reference bundles shipped with the repo (public). Only add here if you're contributing a new public example.
 
 This tutorial assumes you're adding a customer bundle — substitute `examples`
@@ -18,7 +18,7 @@ for `customers` if you're adding a public example.
 ## Step 1: Create the bundle directory
 
 ```bash
-mkdir -p bundles/customers/<customer-name>/<source>/<source_type>/resources
+mkdir -p bundles/customers/<source>/<source_type>/resources
 ```
 
 ---
@@ -28,7 +28,7 @@ mkdir -p bundles/customers/<customer-name>/<source>/<source_type>/resources
 Templates live in `bundles/templates/`. Copy all three into your new bundle:
 
 ```bash
-DEST=bundles/customers/<customer-name>/<source>/<source_type>
+DEST=bundles/customers/<source>/<source_type>
 cp bundles/templates/databricks.yml $DEST/databricks.yml
 cp bundles/templates/sdp.yml        $DEST/resources/sdp.yml
 cp bundles/templates/sss.yml        $DEST/resources/sss.yml
@@ -53,7 +53,7 @@ Replace them in all three files:
 | Find | Replace with |
 |---|---|
 | `dsl_lite_<source>_<source_type>` | `dsl_lite_palo_alto_firewall` |
-| `bundles/customers/<source>/<source_type>` (quick-start path comment) | `bundles/customers/<customer-name>/palo_alto/firewall` |
+| `bundles/customers/<source>/<source_type>` (quick-start path comment) | `bundles/customers/palo_alto/firewall` |
 | `<source>_<source_type>_sdp` (quick start run key) | `palo_alto_firewall_sdp` |
 | `default: "<source>"` (bronze/silver database) | `default: "palo_alto"` |
 | `collection` default | already `customers` (template default) — change to `examples` only if adding a public example |
@@ -73,14 +73,14 @@ The `dsl_lite.config_file` line uses `${var.collection}/${var.source}/${var.sour
 |---|---|
 | `<source>_<source_type>_sss` | `palo_alto_firewall_sss` |
 | `<SOURCE> <SOURCE_TYPE> (SSS)` | `Palo Alto Firewall (SSS)` |
-| `pipelines/<source>/<source_type>/preset.yaml` | `pipelines/customers/<customer-name>/palo_alto/firewall/preset.yaml` |
+| `pipelines/<source>/<source_type>/preset.yaml` | `pipelines/customers/palo_alto/firewall/preset.yaml` |
 | `<source>_<source_type>` (checkpoint subdirectory) | `palo_alto_firewall` |
 
 ---
 
 ## Step 4: Set your variables
 
-Open `bundles/customers/<customer-name>/<source>/<source_type>/databricks.yml` and fill in the `targets` section. Each target needs a `workspace.host` and its catalog/database variables:
+Open `bundles/customers/<source>/<source_type>/databricks.yml` and fill in the `targets` section. Each target needs a `workspace.host` and its catalog/database variables:
 
 ```yaml
 targets:
@@ -152,7 +152,7 @@ include:
 ## Step 6: Validate and deploy
 
 ```bash
-cd bundles/customers/<customer-name>/<source>/<source_type>
+cd bundles/customers/<source>/<source_type>
 
 # Validate — catches config errors before deploying
 databricks bundle validate -t dev
