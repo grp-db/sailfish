@@ -108,7 +108,7 @@ def compare_fields(table_fields: Set[str], yaml_fields: Set[str]) -> Tuple[Set[s
 
 def main():
     base_dir = Path(__file__).parent.parent  # Go up from vault/ to project root
-    py_file = base_dir / 'notebooks' / 'create_ocsf_tables.py'
+    py_file = base_dir / 'notebooks' / 'ddl' / 'create_ocsf_tables.py'
     templates_dir = base_dir / 'ocsf_templates'
     
     # Map table names to YAML file paths

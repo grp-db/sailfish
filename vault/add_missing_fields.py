@@ -146,7 +146,7 @@ def add_fields_to_yaml(yaml_file: Path, missing_fields: Set[str]):
 
 def main():
     base_dir = Path(__file__).parent.parent
-    py_file = base_dir / 'notebooks' / 'create_ocsf_tables.py'
+    py_file = base_dir / 'notebooks' / 'ddl' / 'create_ocsf_tables.py'
     templates_dir = base_dir / 'ocsf_templates'
     
     table_to_yaml = {

@@ -107,7 +107,7 @@ def fix_metadata_duplicates(content: str) -> str:
 def main():
     base_dir = Path(__file__).parent.parent  # Go up from vault/ to project root
     templates_dir = base_dir / "ocsf_templates"
-    ddl_file = base_dir / "notebooks" / "create_ocsf_tables.py"
+    ddl_file = base_dir / "notebooks" / "ddl" / "create_ocsf_tables.py"
     
     # Extract columns from DDL (this is a simplified version - full implementation would parse more carefully)
     print("Note: Column extraction from DDL is complex. For now, fixing metadata duplicates...")
