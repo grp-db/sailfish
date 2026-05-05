@@ -171,11 +171,26 @@ def _apply_gold_fields_incremental(df: DataFrame, fields: list) -> DataFrame:
     # Topological sort: order flat fields so each comes after its dependencies.
     # A "dependency" is any other flat field name that appears as a whole word
     # inside this field's expression. Cycles fall back to YAML order.
+    #
+    # IMPORTANT: if a name is ALSO a silver column (e.g. cisco_ios silver has
+    # `severity` and gold also defines a `severity` field), references in other
+    # gold expressions are treated as silver references — not sibling deps.
+    # This matches how presets are typically authored: severity_id does
+    # `CAST(severity AS INT)` intending silver's numeric severity, not the
+    # gold severity string. Without this filter, topological sort would place
+    # gold severity first, overwriting silver severity, and severity_id would
+    # see 'Low'/'High'/etc. and fail to cast.
+    silver_lower = {c.lower() for c in df.columns}
     flat_names = {n for n, _ in flat}
     deps = {}  # name -> set of sibling field names it references
     for name, expr_str in flat:
         refs = set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", expr_str))
-        deps[name] = (refs & flat_names) - {name}
+        sibling_refs = (refs & flat_names) - {name}
+        # Names that also exist as silver columns aren't sibling deps —
+        # treat the reference as silver-bound. The withColumn ordering then
+        # follows YAML order for these (so severity_id runs before severity
+        # is overwritten with the gold mapping).
+        deps[name] = {r for r in sibling_refs if r.lower() not in silver_lower}
 
     ordered_flat = []
     placed = set()
@@ -204,6 +219,19 @@ def _apply_gold_fields_incremental(df: DataFrame, fields: list) -> DataFrame:
     if nested:
         struct_exprs = [generate_struct(k, v) for k, v in nested.items()]
         df = df.selectExpr("*", *struct_exprs)
+
+        # Drop silver columns whose name case-collides with a nested gold top-level
+        # key (e.g. silver `Policy` vs gold `policy.name`+`policy.uid` named_struct).
+        # Spark resolves identifiers case-insensitively, so leaving both causes
+        # AMBIGUOUS_REFERENCE on the final projection.
+        nested_top_names = set(nested.keys())
+        nested_lower = {n.lower() for n in nested_top_names}
+        case_collisions = [
+            c for c in df.columns
+            if c not in nested_top_names and c.lower() in nested_lower
+        ]
+        if case_collisions:
+            df = df.drop(*case_collisions)
 
     return df
 
