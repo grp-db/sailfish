@@ -102,8 +102,11 @@
 
 # ── Data preservation ────────────────────────────────────────────────────────
 - name: raw_data
-  expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
-  # For JSON sources use `data` instead of `value`
+  expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+  # For JSON sources use `data` instead of `value`.
+  # `_metadata` (file_name, file_path, file_size, file_modification_time) is
+  # included so gold events can be traced back to the source file for
+  # forensics — query `raw_data:_metadata.file_path` from any gold table.
 - name: unmapped
   expr: |
     to_variant_object(named_struct(

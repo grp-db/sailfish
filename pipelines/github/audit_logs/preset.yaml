@@ -223,7 +223,7 @@ gold:
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -369,7 +369,7 @@ gold:
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -524,7 +524,7 @@ gold:
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -684,7 +684,7 @@ gold:
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -848,7 +848,7 @@ gold:
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -997,7 +997,7 @@ gold:
             named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -1119,7 +1119,7 @@ gold:
             named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(

@@ -249,7 +249,7 @@ gold:
             x -> x.value IS NOT NULL
           )
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -352,7 +352,7 @@ gold:
       - name: dst_endpoint.svc_name
         expr: REGEXP_EXTRACT(description, 'attempted to\\s+(\\w+)', 1)
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -509,7 +509,7 @@ gold:
       - name: dst_endpoint.interface_name
         expr: REGEXP_EXTRACT(description, 'Interface\\s+([^,]+)', 1)
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -645,7 +645,7 @@ gold:
             ELSE NULL
           END
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(

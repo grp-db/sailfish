@@ -248,12 +248,14 @@ gold:
         from: time
 
       # ── Data preservation (recommended) ────────────────────────────────────
+      # `_metadata` (file_name, file_path, file_size, file_modification_time) is
+      # included so gold events can be traced back to their source file.
       # For text/syslog:
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       # For JSON sources (use data instead of value):
       # - name: raw_data
-      #   expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+      #   expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
       - name: unmapped
         expr: |
