@@ -23,6 +23,7 @@ Add to `bronze:` in `preset.yaml`. Fill in all `<placeholders>` — do not leave
 ```yaml
 bronze:
   postTransform:
+    - "*"
     - "named_struct(
         'service',            '<source>_<source_type>',
         'org_name',           '<Organization Full Name>',
@@ -35,6 +36,11 @@ bronze:
         'contains_pii',       <true|false>
       ) as data_policy"
 ```
+
+**The leading `"*"` is required** — `postTransform` runs as a single `selectExpr`
+that replaces the dataframe with the listed expressions. Without `"*"`, the
+output would contain only `data_policy`, dropping `dsl_id`, `time`, `data`, and
+all other bronze columns.
 
 ---
 
