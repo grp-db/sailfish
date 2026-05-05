@@ -67,7 +67,7 @@
 # MAGIC ### Layer & table gating
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `layers` | `all` | Which layers to execute. `all`, `bronze`, `bronze_silver`, `silver_gold`, `gold_only`. |
+# MAGIC | `target_layers` | `all` | Which layers to execute. `all`, `bronze`, `bronze_silver`, `silver_gold`, `gold_only`. |
 # MAGIC | `silver_table_filter` | _(empty)_ | Comma-separated silver table names to run. Blank = all. Useful when a preset defines multiple silver tables. |
 # MAGIC | `gold_table_filter` | _(empty)_ | Comma-separated gold table names to run. Blank = all. |
 # MAGIC
@@ -82,14 +82,14 @@
 # MAGIC |---|---|---|
 # MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py`. When set, each gold table is validated against its DDL column list — extra columns (not in DDL) and missing required fields are flagged immediately. |
 # MAGIC
-# MAGIC **Notes.** `layers=gold_only` requires silver tables to exist in Unity Catalog — the explorer reads them via `spark.read.table(...)` from each gold's `input` reference.
+# MAGIC **Notes.** `target_layers=gold_only` requires silver tables to exist in Unity Catalog — the explorer reads them via `spark.read.table(...)` from each gold's `input` reference.
 
 # COMMAND ----------
 
 dbutils.widgets.text(    "preset_file",          "",   "Preset File Path")
 dbutils.widgets.text(    "sample_data_path",     "",   "Sample Data Path (blank → autoloader.inputs[0])")
 dbutils.widgets.text(    "input_row_limit",      "0",  "Cap rows at initial read (0 = no cap)")
-dbutils.widgets.dropdown("layers",               "all", ["all", "bronze", "bronze_silver", "silver_gold", "gold_only"], "Which layers to execute")
+dbutils.widgets.dropdown("target_layers",         "all", ["all", "bronze", "bronze_silver", "silver_gold", "gold_only"], "Which layers to execute")
 dbutils.widgets.text(    "silver_table_filter",  "",   "(Optional) comma-separated silver table names to run")
 dbutils.widgets.text(    "gold_table_filter",    "",   "(Optional) comma-separated gold table names to run")
 dbutils.widgets.text(    "display_limit",        "50", "Rows to display per layer")
@@ -105,7 +105,7 @@ dbutils.widgets.text(    "ddl_path",             "",   "(Optional) path to creat
 preset_file         = dbutils.widgets.get("preset_file").strip()
 sample_data_path    = dbutils.widgets.get("sample_data_path").strip()
 input_row_limit     = int(dbutils.widgets.get("input_row_limit").strip() or "0")
-layers              = dbutils.widgets.get("layers").strip()
+target_layers       = dbutils.widgets.get("target_layers").strip()
 silver_table_filter = [s.strip() for s in dbutils.widgets.get("silver_table_filter").split(",") if s.strip()]
 gold_table_filter   = [s.strip() for s in dbutils.widgets.get("gold_table_filter").split(",") if s.strip()]
 display_limit       = int(dbutils.widgets.get("display_limit").strip() or "50")
@@ -116,10 +116,10 @@ ocsf_schemas = load_ocsf_ddl_schemas(ddl_path) if ddl_path else None
 
 config, fmt, sample_path = load_config(preset_file, sample_data_path)
 
-run_bronze = layers in ("all", "bronze", "bronze_silver")
-run_slv    = layers in ("all", "bronze_silver", "silver_gold")
-run_gld    = layers in ("all", "silver_gold", "gold_only")
-print(f"layers={layers} → bronze={run_bronze}  silver={run_slv}  gold={run_gld}")
+run_bronze = target_layers in ("all", "bronze", "bronze_silver")
+run_slv    = target_layers in ("all", "bronze_silver", "silver_gold")
+run_gld    = target_layers in ("all", "silver_gold", "gold_only")
+print(f"target_layers={target_layers} → bronze={run_bronze}  silver={run_slv}  gold={run_gld}")
 
 # COMMAND ----------
 
@@ -144,8 +144,8 @@ else:
 
 silver_dfs = {}
 if run_slv:
-    if bronze_df is None and layers != "silver_gold":
-        raise RuntimeError("Silver needs a bronze_df. Set layers to include bronze, or use 'gold_only' to read silver from UC.")
+    if bronze_df is None and target_layers != "silver_gold":
+        raise RuntimeError("Silver needs a bronze_df. Set target_layers to include bronze, or use 'gold_only' to read silver from UC.")
     silver_dfs = run_silver(config, bronze_df, display_limit, silver_table_filter)
     if register_temp_views:
         for name, df in silver_dfs.items():
