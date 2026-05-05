@@ -155,6 +155,7 @@ def main():
         'authentication': 'identity_access_management/authentication.yaml',
         'authorize_session': 'identity_access_management/authorize_session.yaml',
         'data_security_finding': 'findings/data_security_finding.yaml',
+        'detection_finding': 'findings/detection_finding.yaml',
         'datastore_activity': 'network_activity/datastore_activity.yaml',
         'dhcp_activity': 'network_activity/dhcp_activity.yaml',
         'dns_activity': 'network_activity/dns_activity.yaml',
