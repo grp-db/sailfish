@@ -60,13 +60,17 @@ def _rewrite_expr(e: str) -> str:
 
     # 3. try_variant_get(col, 'path', 'TYPE') → type-aware rewrite [3-arg]
     #    - ARRAY/MAP/STRUCT: wrap in from_json so FILTER/TRANSFORM still work
-    #    - Primitive types: get_json_object alone (Spark auto-casts)
+    #    - STRING: get_json_object alone (already STRING)
+    #    - Other primitives (INT/BIGINT/DOUBLE/BOOLEAN/etc): wrap in CAST so
+    #      strict-type functions like timestamp_millis(INTEGRAL) accept the value
     def _rewrite_3arg(m: "re.Match") -> str:
         col, path, type_str = m.group(1), m.group(2), m.group(3)
         type_lower = type_str.lower().strip()
         if type_lower.startswith(("array<", "map<", "struct<")):
             return f"from_json(get_json_object({col}, {path}), '{type_lower}')"
-        return f"get_json_object({col}, {path})"
+        if type_lower == "string":
+            return f"get_json_object({col}, {path})"
+        return f"CAST(get_json_object({col}, {path}) AS {type_str})"
 
     e = re.sub(
         r"try_variant_get\(([^,]+),\s*('[^']*'),\s*'([^']*)'\)",
