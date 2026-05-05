@@ -196,27 +196,58 @@ def _apply_gold_fields_incremental(df: DataFrame, fields: list) -> DataFrame:
         # is overwritten with the gold mapping).
         deps[name] = {r for r in sibling_refs if r.lower() not in silver_lower}
 
-    ordered_flat = []
-    placed = set()
-    remaining = list(flat)
-    progress = True
-    while remaining and progress:
-        progress = False
-        next_remaining = []
-        for name, expr_str in remaining:
-            if deps[name].issubset(placed):
-                ordered_flat.append((name, expr_str))
-                placed.add(name)
-                progress = True
-            else:
-                next_remaining.append((name, expr_str))
-        remaining = next_remaining
-    # Cycle or unresolved deps — append in original order; will surface as a
-    # SQL analysis error during display() and the per-table catch will isolate it.
-    ordered_flat.extend(remaining)
+    # Split into two groups:
+    #   batch_fields: no sibling deps. All evaluated against silver in a single
+    #                 selectExpr so each one independently sees silver columns.
+    #                 Critical for presets where multiple gold fields reference
+    #                 the same silver column whose name case-matches a gold
+    #                 field (e.g. cloudflare silver `RCode` referenced by gold
+    #                 `rcode`, `rcode_id`, `status`, `status_code`,
+    #                 `status_detail`). withColumn would overwrite silver RCode
+    #                 with the first gold field; selectExpr evaluates all
+    #                 against the same input snapshot.
+    #   incremental_fields: have sibling deps (e.g. cisco type_uid → activity_id).
+    #                       Applied via withColumn in topological order after
+    #                       the batch step so siblings are visible.
+    batch_fields = [(n, e) for n, e in flat if not deps[n]]
+    has_dep = {n for n, _ in flat if deps[n]}
 
-    for name, expr_str in ordered_flat:
-        df = df.withColumn(name, spark_expr(expr_str))
+    if batch_fields:
+        # Exclude silver columns whose name case-matches a batch gold field name
+        # — they'd produce ambiguous duplicate columns in the output. The silver
+        # columns are still in the input df (so batch_field expressions can
+        # reference them by name); they just don't propagate to the output.
+        batch_lower = {n.lower() for n, _ in batch_fields}
+        silver_to_keep = [c for c in df.columns if c.lower() not in batch_lower]
+        batch_exprs = [f"({expr}) as `{name}`" for name, expr in batch_fields]
+        df = df.selectExpr(*silver_to_keep, *batch_exprs)
+
+    # Apply incremental fields one at a time in topological order. At this
+    # point, silver case-colliders are gone and batch gold fields are present,
+    # so sibling references resolve correctly.
+    if has_dep:
+        ordered_inc = []
+        placed = {n for n, _ in batch_fields}
+        remaining = [(n, e) for n, e in flat if n in has_dep]
+        progress = True
+        while remaining and progress:
+            progress = False
+            next_remaining = []
+            for name, expr_str in remaining:
+                if deps[name].issubset(placed):
+                    ordered_inc.append((name, expr_str))
+                    placed.add(name)
+                    progress = True
+                else:
+                    next_remaining.append((name, expr_str))
+            remaining = next_remaining
+        # Cycle or unresolved deps — append remaining in YAML order; will
+        # surface as a SQL analysis error during display() and the per-table
+        # catch will isolate it.
+        ordered_inc.extend(remaining)
+
+        for name, expr_str in ordered_inc:
+            df = df.withColumn(name, spark_expr(expr_str))
 
     # Build named_structs for nested fields at the end so they can reference
     # any flat field computed above.
