@@ -376,8 +376,17 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     if "_metadata" not in df.columns:
         df = df.select("*", spark_col("_metadata"))
 
-    # preTransform — rewrite VARIANT-dependent expressions for batch compatibility
-    for pt in bronze_conf.get("preTransform", []):
+    # preTransform — rewrite VARIANT-dependent expressions for batch compatibility.
+    # Append "_metadata" to the first pass so it survives the user's selectExpr — mirrors
+    # dsl.py read_bronze_stream behavior. Without this, the user's 4-column preTransform
+    # drops _metadata.
+    pre_transforms = bronze_conf.get("preTransform", [])
+    if pre_transforms:
+        first_pass = list(pre_transforms[0]) if isinstance(pre_transforms[0], list) else [pre_transforms[0]]
+        if not any(str(e).strip().strip('"') == "_metadata" for e in first_pass):
+            first_pass = first_pass + ["_metadata"]
+        pre_transforms = [first_pass] + list(pre_transforms[1:])
+    for pt in pre_transforms:
         if isinstance(pt, list):
             df = df.selectExpr(*_rewrite_exprs(pt))
         elif isinstance(pt, str):
@@ -418,6 +427,15 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     existing_drops = [c for c in drop_cols if c in df.columns]
     if existing_drops:
         df = df.drop(*existing_drops)
+
+    # Enforce standard bronze column order — mirrors dsl.py read_bronze_stream:
+    # lineage first, then identity → routing → time → payload → provenance.
+    # Extra columns (from lookups etc.) are appended after the standard set.
+    payload_col = "data" if load_as_single_variant else "value"
+    standard_cols = ["dsl_id", "source", "sourcetype", "time", "date", payload_col, "_metadata", "processed_time"]
+    ordered = [c for c in standard_cols if c in df.columns]
+    extra_cols = [c for c in df.columns if c not in standard_cols]
+    df = df.select(*(ordered + extra_cols))
 
     row_count = df.count()
     print(f"  Rows    : {row_count}")
