@@ -27,6 +27,15 @@ autoloader:
   # cloudFiles:
   #   header: true
 
+  # ── Dev-mode sampling (uncomment in dev to limit volume, leave off in prd) ──
+  # Keep commented in the committed preset — flip on locally or override via
+  # the bundle's dev target so prod still ingests the full feed.
+  # cloudFiles:
+  #   maxFilesPerTrigger: "10"          # cap files per micro-batch
+  #   pathGlobFilter: "*2026-05-*"      # only files matching a glob (date, hour, etc.)
+  #   modifiedAfter: "2026-05-05T00:00:00"   # only files modified after a timestamp
+  #   includeExistingFiles: "false"     # skip backfill, only pick up new arrivals
+
 
 # ── Bronze ─────────────────────────────────────────────────────────────────────
 # Minimal promotion from raw files to a typed Delta table.

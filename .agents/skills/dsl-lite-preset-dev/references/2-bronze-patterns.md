@@ -132,6 +132,42 @@ multi-tenant ingestion). Two options:
 
 ---
 
+## Dev-mode sampling
+
+Reading an entire S3 bucket during preset development is slow and expensive.
+Auto Loader has several options to limit data volume in dev. Keep these
+commented in the committed preset — toggle locally or override via your
+bundle's dev target so prd still ingests the full feed:
+
+```yaml
+autoloader:
+  inputs:
+    - s3://your-bucket/path/   # full path in prd
+  format: json
+  cloudFiles:
+    schemaHints: "data string"
+
+    # Dev-only sampling (uncomment one or combine):
+    # maxFilesPerTrigger: "10"             # cap files per micro-batch (use with continuous: false)
+    # pathGlobFilter: "*2026-05-*"         # match a date/hour pattern
+    # modifiedAfter: "2026-05-05T00:00:00" # only files modified after a timestamp
+    # includeExistingFiles: "false"        # skip backfill, only new arrivals
+```
+
+| Option | Purpose | Best for |
+|---|---|---|
+| `maxFilesPerTrigger` | Hard cap on files per micro-batch | Combined with `continuous: false`, gives a per-run file budget |
+| `pathGlobFilter` | Restrict by filename pattern | Reading just one day/hour of partitioned files |
+| `modifiedAfter` / `modifiedBefore` | Time-bound the file set | Recent-data smoke tests |
+| `includeExistingFiles` | Skip historical backfill | Tailing only new arrivals |
+| Narrowing `inputs` to a subfolder | Simplest of all | When folders are partitioned by date/region |
+
+**Recommended dev pattern**: `continuous: false` (default in our SDP yml) +
+`maxFilesPerTrigger: "10"`. Each run picks up 10 files, you iterate fast,
+switching to prd is just removing the dev override.
+
+---
+
 ## Timestamp Extraction Patterns
 
 **The `time` column must be TIMESTAMP type** — the engine's `dsl_id` formula uses `unix_micros(time)`, and the documented bronze schema requires `time TIMESTAMP`. Use the patterns below to ensure correct typing in both the engine and the explorer (the explorer rewrites `try_variant_get` to `get_json_object`, which returns STRING, so explicit TIMESTAMP-producing functions like `timestamp_seconds`/`timestamp_millis` are more portable than `CAST(... AS TIMESTAMP)` on numeric epochs).
