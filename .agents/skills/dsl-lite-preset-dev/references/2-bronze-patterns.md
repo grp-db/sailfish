@@ -11,10 +11,10 @@ Every bronze `preTransform` must declare **exactly 4 columns**. The DSL engine a
 | # | Column | Type | Declared by |
 |---|--------|------|-------------|
 | 1 | `dsl_id` | STRING | **Engine** — `hex(unix_micros(time))` + 11-char suffix; lexicographically sortable by event time (see below) |
-| 2 | `time` | TIMESTAMP | **Preset** — extracted from payload (see patterns below) |
-| 3 | `date` | DATE | **Engine** — `CAST(time AS DATE)` |
-| 4 | `source` | STRING | **Preset** — `CAST('<vendor>' AS STRING) as source` |
-| 5 | `sourcetype` | STRING | **Preset** — `CAST('<product>' AS STRING) as sourcetype` |
+| 2 | `source` | STRING | **Preset** — `CAST('<vendor>' AS STRING) as source` |
+| 3 | `sourcetype` | STRING | **Preset** — `CAST('<product>' AS STRING) as sourcetype` |
+| 4 | `time` | TIMESTAMP | **Preset** — extracted from payload (see patterns below) |
+| 5 | `date` | DATE | **Engine** — `CAST(time AS DATE)` |
 | 6 | `data` / `value` | VARIANT / STRING | **Preset** — `"data"` (JSON) or `"value"` (text) |
 | 7 | `_metadata` | STRUCT | **Engine** — contains `file_name`, `file_path`, `file_size`, `file_modification_time` |
 | 8 | `processed_time` | TIMESTAMP | **Engine** — `CURRENT_TIMESTAMP()` |

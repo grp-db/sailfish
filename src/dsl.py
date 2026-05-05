@@ -125,10 +125,10 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
         if existing:
             df = df.drop(*existing)
 
-    # Enforce standard bronze column order: identity → routing → time → payload → provenance → lineage.
+    # Enforce standard bronze column order: lineage first, then identity → routing → time → payload → provenance.
     # Extra columns (from lookups etc.) are appended after the standard set.
     payload_col = "data" if is_json else "value"
-    standard_cols = ["source", "sourcetype", "time", "date", payload_col, "_metadata", "processed_time", "dsl_id"]
+    standard_cols = ["dsl_id", "source", "sourcetype", "time", "date", payload_col, "_metadata", "processed_time"]
     ordered = [c for c in standard_cols if c in df.columns]
     extra_cols = [c for c in df.columns if c not in standard_cols]
     df = df.select(*(ordered + extra_cols))
