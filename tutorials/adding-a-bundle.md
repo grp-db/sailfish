@@ -70,23 +70,56 @@ Replace them in all three files:
 
 ## Step 4: Set your variables
 
-Open `bundles/<source>/<source_type>/databricks.yml` and fill in the `targets` section:
+Open `bundles/<source>/<source_type>/databricks.yml` and fill in the `targets` section. Each target needs a `workspace.host` and its catalog/database variables:
 
 ```yaml
 targets:
+
   dev:
     workspace:
       host: "https://<your-workspace>.azuredatabricks.net"
+      profile: DEFAULT
+    variables:
+      bronze_catalog: "cyber_lakehouse"
+      silver_catalog: "cyber_lakehouse"
+      gold_catalog:   "cyber_lakehouse"
+      # bronze_database/silver_database/gold_database default to ${workspace.current_user.short_name}
+    presets:
+      pipelines_development: true
+      trigger_pause_status: PAUSED
+
+  stg:
+    workspace:
+      host: "https://<your-stg-workspace>.azuredatabricks.net"
+      profile: DEFAULT
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
     variables:
       bronze_catalog: "cyber_lakehouse"
       silver_catalog: "cyber_lakehouse"
       gold_catalog:   "cyber_lakehouse"
       bronze_database: "palo_alto"
       silver_database: "palo_alto"
+      gold_database:   "ocsf"
+    presets:
+      trigger_pause_status: PAUSED
+
+  prd:
+    workspace:
+      host: "https://<your-prd-workspace>.azuredatabricks.net"
+      profile: DEFAULT
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    variables:
+      bronze_catalog: "cyber_lakehouse"
+      silver_catalog: "cyber_lakehouse"
+      gold_catalog:   "cyber_lakehouse"
+      bronze_database: "palo_alto"
+      silver_database: "palo_alto"
+      gold_database:   "ocsf"
+    presets:
+      trigger_pause_status: UNPAUSED
 ```
 
-`repo_path` defaults to `/Workspace/Users/<current-user>/dsl_lite`. Override it only if your
-dsl_lite clone is at a different workspace path (e.g. under `/Workspace/Repos/`).
+`repo_path` resolves automatically to the bundle's synced workspace path — leave it at the default unless your dsl_lite files live at a different location (e.g. a separate Repos checkout used by a service account in `stg`/`prd`).
 
 ---
 
@@ -127,4 +160,7 @@ databricks bundle run <source>_<source_type>_sdp -t dev
 
 ```bash
 databricks bundle destroy -t dev
+
+# For stg/prd — add --auto-approve to skip the confirmation prompt
+databricks bundle destroy -t prd --auto-approve
 ```
