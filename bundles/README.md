@@ -12,8 +12,7 @@ bundles/
     zeek/conn/
     aws/vpc_flowlogs/
   customers/                 ← customer-private bundles (gitignored)
-    <customer-name>/
-      <source>/<source_type>/
+    <source>/<source_type>/
   templates/                 ← starting scaffolds for new bundles
 ```
 

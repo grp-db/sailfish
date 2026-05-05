@@ -7,7 +7,7 @@
 # repo). Set the `collection` variable below to match.
 #
 # Quick start:
-#   cd bundles/customers/<source>/<source_type>     # or bundles/examples/...
+#   cd bundles/customers/<source>/<source_type>    # or bundles/examples/...
 #   databricks bundle validate -t dev
 #   databricks bundle deploy -t dev
 #   databricks bundle run <source>_<source_type>_sdp -t dev
