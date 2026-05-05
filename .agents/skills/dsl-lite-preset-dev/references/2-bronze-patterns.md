@@ -118,6 +118,18 @@ silver:
             END
 ```
 
+**Path-aware `data_policy`**: a single hardcoded `data_policy` postTransform
+applies the same org/classification to every row, which doesn't fit when
+different input paths have different policies (e.g. multi-agency or
+multi-tenant ingestion). Two options:
+
+1. **Path-aware CASE in postTransform** — branch on `_metadata.file_path` to
+   emit a different `data_policy` struct per input. See
+   [references/8-data-policy.md → "Multi-input ingestion"](8-data-policy.md).
+2. **One preset per policy** — split into separate presets when paths have
+   genuinely different policies. Simpler audit trail; both presets can still
+   write to the same OCSF gold table.
+
 ---
 
 ## Timestamp Extraction Patterns
