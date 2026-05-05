@@ -80,7 +80,7 @@
 # MAGIC ### Validation (optional)
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py`. When set, each gold table is validated against its DDL column list — extra columns (not in DDL) and missing required fields are flagged immediately. |
+# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py` — **must include the `.py` extension**. When set, each gold table is validated against its DDL column list — extra columns (not in DDL) and missing required fields are flagged immediately. |
 # MAGIC
 # MAGIC **Notes.** `target_layers=gold_only` requires silver tables to exist in Unity Catalog — the explorer reads them via `spark.read.table(...)` from each gold's `input` reference.
 
