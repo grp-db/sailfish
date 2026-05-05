@@ -597,7 +597,6 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dns_act
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
   unmapped VARIANT COMMENT 'Vendor-specific DNS fields that do not map to OCSF schema attributes (e.g., DNS flags, EDNS options)')
 USING delta
-COMMENT 'DNS Activity events capture DNS queries and responses for security monitoring, threat detection (e.g., DNS tunneling, DGA domains, C2 communication), and performance analysis. Critical for detecting malware, data exfiltration, and unauthorized DNS usage.'
 TBLPROPERTIES (
   'delta.enableDeletionVectors' = 'true',
   'delta.feature.appendOnly' = 'supported',
