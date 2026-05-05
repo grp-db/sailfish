@@ -219,7 +219,7 @@ Core fields:
 | `start_time` | TIMESTAMP | Connection start time |
 | `end_time` | TIMESTAMP | Connection end time |
 | `message` | STRING | Human-readable description |
-| `raw_data` | VARIANT | `CAST(to_json(named_struct('payload', value, ...)) AS VARIANT)` |
+| `raw_data` | VARIANT | `CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)` |
 | `unmapped` | VARIANT | Vendor-specific fields not in OCSF |
 
 Plus all fields from: `src_endpoint.*`, `dst_endpoint.*`, `connection_info.*`, `traffic.*`,
