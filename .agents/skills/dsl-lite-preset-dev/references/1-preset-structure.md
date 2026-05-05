@@ -17,6 +17,11 @@ author: "<handle>"                     # attribution, e.g. "grp"
 autoloader:
   inputs:
     - /Volumes/<catalog>/<schema>/raw/<source>/<source_type>/   # CHANGE ME
+    # `inputs` is a list — add additional paths to ingest from multiple feeds
+    # into the same bronze table (e.g. multi-region or multi-tenant folders).
+    # Each path runs its own Auto Loader stream with independent checkpoints.
+    # See references/2-bronze-patterns.md → "Multiple input paths".
+    # - /Volumes/<catalog>/<schema>/raw/<source>/<source_type>-region2/
 
   # Text / syslog ───────────────────────────────────────────────────────────────
   format: text
