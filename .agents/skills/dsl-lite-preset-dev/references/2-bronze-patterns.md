@@ -55,7 +55,7 @@ bronze:
     -
       - CAST('aws' AS STRING) AS source
       - CAST('vpc_flowlogs' AS STRING) AS sourcetype
-      - COALESCE(TRY_TO_TIMESTAMP(try_variant_get(data, '$.start', 'long')), TRY_TO_TIMESTAMP(try_variant_get(data, '$.end', 'long')), CURRENT_TIMESTAMP()) AS time
+      - COALESCE(timestamp_seconds(try_variant_get(data, '$.start', 'BIGINT')), timestamp_seconds(try_variant_get(data, '$.end', 'BIGINT')), CURRENT_TIMESTAMP()) AS time
       - "data"
 ```
 
@@ -71,22 +71,28 @@ Silver then extracts by header name regardless of column order or which optional
 
 ## Timestamp Extraction Patterns
 
-| Source Format | Timestamp Pattern | Preset Expression |
-|---------------|-------------------|-------------------|
+**The `time` column must be TIMESTAMP type** — the engine's `dsl_id` formula uses `unix_micros(time)`, and the documented bronze schema requires `time TIMESTAMP`. Use the patterns below to ensure correct typing in both the engine and the explorer (the explorer rewrites `try_variant_get` to `get_json_object`, which returns STRING, so explicit TIMESTAMP-producing functions like `timestamp_seconds`/`timestamp_millis` are more portable than `CAST(... AS TIMESTAMP)` on numeric epochs).
+
+| Source Format | Example | Preset Expression |
+|---------------|---------|-------------------|
 | JSON ISO string | `"Datetime": "2024-01-15T12:00:00Z"` | `CAST(try_variant_get(data, '$.Datetime', 'STRING') AS TIMESTAMP)` |
-| JSON timestamp type | `"ts": 1705312800.0` | `CAST(try_variant_get(data, '$.ts', 'TIMESTAMP') AS TIMESTAMP)` |
-| JSON unix epoch (seconds, double) | `"ts": 1705312800.5` | `CAST(try_variant_get(data, '$.ts', 'DOUBLE') AS TIMESTAMP)` |
-| JSON unix epoch (milliseconds, long) | `"timestamp": 1705312800123` | `CAST(try_variant_get(data, '$.timestamp', 'LONG') / 1000.0 AS TIMESTAMP)` |
+| JSON unix epoch (seconds, integer or fractional) | `"ts": 1705312800` or `1705312800.5` | `timestamp_seconds(try_variant_get(data, '$.ts', 'DOUBLE'))` |
+| JSON unix epoch (milliseconds, long) | `"timestamp": 1705312800123` | `timestamp_millis(try_variant_get(data, '$.timestamp', 'BIGINT'))` |
+| JSON unix epoch (microseconds, long) | `"timestamp": 1705312800123456` | `timestamp_micros(try_variant_get(data, '$.timestamp', 'BIGINT'))` |
 | Syslog `MMM D YYYY HH:mm:ss` | `Jan  5 2024 12:00:00` | `TO_TIMESTAMP(REGEXP_EXTRACT(value, '(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+)', 1), 'MMM d yyyy HH:mm:ss')` |
 | ISO 8601 in syslog | `2024-01-05T12:00:00` | `TO_TIMESTAMP(REGEXP_EXTRACT(value, '(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})', 1), 'yyyy-MM-dd''T''HH:mm:ss')` |
 | CEF/RFC3164 syslog | `Jan 05 12:00:00` | `TO_TIMESTAMP(REGEXP_EXTRACT(value, '(\\w{3}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1), 'MMM d HH:mm:ss')` |
 
+**Avoid `from_unixtime(...)`** — it returns STRING, not TIMESTAMP. Use `timestamp_seconds`/`timestamp_millis`/`timestamp_micros` instead, which return TIMESTAMP directly.
+
+**Avoid `TRY_TO_TIMESTAMP(BIGINT)`** — `TRY_TO_TIMESTAMP` only accepts STRING input. Use `timestamp_seconds(...)` for numeric epochs.
+
 **COALESCE for multiple timestamp candidates** (when a source has schema variation):
 ```yaml
 - COALESCE(
-    CAST(try_variant_get(data, '$.ContextTimeStamp', 'DOUBLE') AS TIMESTAMP),
-    CAST(try_variant_get(data, '$.timestamp', 'TIMESTAMP') AS TIMESTAMP),
-    CAST(try_variant_get(data, '$.ts', 'LONG') / 1000.0 AS TIMESTAMP),
+    timestamp_seconds(try_variant_get(data, '$.ContextTimeStamp', 'DOUBLE')),
+    CAST(try_variant_get(data, '$.timestamp', 'STRING') AS TIMESTAMP),
+    timestamp_millis(try_variant_get(data, '$.ts', 'BIGINT')),
     CURRENT_TIMESTAMP()
   ) as time
 ```

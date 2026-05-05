@@ -23,7 +23,7 @@ bronze:
     -
       - CAST('aws' AS STRING) AS source
       - CAST('vpc_flowlogs' AS STRING) AS sourcetype
-      - COALESCE(TRY_TO_TIMESTAMP(try_variant_get(data, '$.start', 'long')), TRY_TO_TIMESTAMP(try_variant_get(data, '$.end', 'long')), CURRENT_TIMESTAMP()) AS time
+      - COALESCE(timestamp_seconds(try_variant_get(data, '$.start', 'BIGINT')), timestamp_seconds(try_variant_get(data, '$.end', 'BIGINT')), CURRENT_TIMESTAMP()) AS time
       - "data"
 
 silver:
