@@ -249,13 +249,12 @@ event types and you just need different OCSF classifications.
 ```yaml
 utils:
   unreferencedColumns:
-    preserve: true          # all non-extracted columns pass through
-    omitColumns:            # optionally drop specific columns by name
-      - _metadata
-      - processed_time
+    preserve: true          # all non-extracted columns pass through (recommended)
 ```
 
-**Note:** `omitColumns` matches *bronze column names* (e.g. `_metadata`, `data`), not VARIANT path expressions like `data:['id.orig_h']`. To exclude a sub-path of `data`, drop the entire `data` column or omit it after silver projection.
+**Standard pattern**: just `preserve: true` with no `omitColumns`. Keep `_metadata`, `data`/`value`, `processed_time`, `dsl_id`, `source`, `sourcetype`, `time`, `date` flowing through to gold — gold's `raw_data` field references `data`/`value` directly, and downstream debugging often needs `_metadata.file_path`.
+
+`omitColumns` is rarely useful and accepts *bronze column names only* (e.g. `_metadata`, `data`), not VARIANT path expressions. To exclude a sub-path of `data`, project only the fields you need into silver explicitly rather than omitting at the silver step.
 
 With `preserve: true`, any column not explicitly listed in `fields` is passed through as-is.
 These preserved columns are available in gold for `raw_data` and `unmapped` expressions.
