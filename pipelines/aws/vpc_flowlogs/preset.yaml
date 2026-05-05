@@ -410,7 +410,7 @@ gold:
           ), x -> x.value IS NOT NULL)
       # -------- Raw data --------
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       # -------- Unmapped --------
       - name: unmapped
         expr: |

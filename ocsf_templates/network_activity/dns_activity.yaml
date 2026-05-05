@@ -145,9 +145,9 @@ gold:
       - name: rcode_id
         from: # 0=NoError, 3=NXDomain, 2=ServFail
       
-      # Raw data
+      # Raw data — preserve original payload + file provenance for forensics
       - name: raw_data
-        expr: # CAST(to_json(...) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       
       # Severity
       - name: severity
