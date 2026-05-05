@@ -57,7 +57,7 @@
 # MAGIC |---|---|---|
 # MAGIC | `source_table` | _(empty)_ | UC table `catalog.schema.table`. Use for an already-parsed silver table or a variant-style raw landing table. |
 # MAGIC | `raw_sample_path` | _(empty)_ | Volume path to a file **or folder** of raw log samples. Use when no UC table exists yet. |
-# MAGIC | `input_layer` | `silver` | `silver` = input is a parsed UC table. `raw` = input is raw log files. |
+# MAGIC | `input_layer` | `raw` | `raw` = input is raw log files. `silver` = input is a parsed UC table. |
 # MAGIC
 # MAGIC ### Output control
 # MAGIC | Widget | Default | Purpose |
@@ -99,7 +99,7 @@ dbutils.widgets.text(    "raw_sample_path",       "",                           
 dbutils.widgets.text(    "source_name",           "",                                    "Preset source (e.g. cisco)")
 dbutils.widgets.text(    "source_type",           "",                                    "Preset source_type (e.g. ios)")
 dbutils.widgets.text(    "ocsf_classes",          "",                                    "(Optional) target OCSF class(es), comma-separated — leave blank to let the model infer")
-dbutils.widgets.dropdown("input_layer",           "silver", ["silver", "raw"],           "Input layer — silver = UC table already parsed; raw = volume of raw files")
+dbutils.widgets.dropdown("input_layer",           "raw",    ["raw", "silver"],           "Input layer — raw = volume of raw files; silver = UC table already parsed")
 dbutils.widgets.dropdown("target_layers",         "auto",   ["auto", "full", "bronze_silver", "gold"], "Layers to emit — auto infers from input_layer (silver→gold, raw→full)")
 dbutils.widgets.text(    "existing_preset_path",  "",                                    "(Optional, gold target) existing preset.yaml — splices the new gold: block in")
 dbutils.widgets.text(    "skill_path",            "",                                    "Skill folder (SKILL.md + references/) — path to the dsl-lite-preset-dev skill on this workspace")
