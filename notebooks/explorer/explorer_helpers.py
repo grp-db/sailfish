@@ -34,7 +34,11 @@ def _rewrite_expr(e: str) -> str:
 
     - to_json(try_variant_get(col, '$.path' [, 'TYPE'])) → get_json_object(col, '$.path')
       (combined form — Okta/nested patterns wrap try_variant_get in to_json)
-    - try_variant_get(col, '$.path', 'TYPE') → get_json_object(col, '$.path')
+    - try_variant_get(col, '$.path', 'ARRAY|MAP|STRUCT<...>') →
+        from_json(get_json_object(col, '$.path'), '<lower-type>')
+      Preserves complex types so downstream FILTER/TRANSFORM still work.
+    - try_variant_get(col, '$.path', 'PRIMITIVE') → get_json_object(col, '$.path')
+      Primitive types (STRING/INT/BIGINT/DOUBLE/...) auto-cast from STRING.
     - try_variant_get(col, '$.path') → get_json_object(col, '$.path')  [2-arg form]
     - CAST(... AS VARIANT) → CAST(... AS STRING)
     - to_json(data) → data
@@ -53,10 +57,20 @@ def _rewrite_expr(e: str) -> str:
         e,
         flags=re.IGNORECASE,
     )
-    # 3. try_variant_get(col, 'path', 'type') → get_json_object(col, 'path')  [3-arg]
+
+    # 3. try_variant_get(col, 'path', 'TYPE') → type-aware rewrite [3-arg]
+    #    - ARRAY/MAP/STRUCT: wrap in from_json so FILTER/TRANSFORM still work
+    #    - Primitive types: get_json_object alone (Spark auto-casts)
+    def _rewrite_3arg(m: "re.Match") -> str:
+        col, path, type_str = m.group(1), m.group(2), m.group(3)
+        type_lower = type_str.lower().strip()
+        if type_lower.startswith(("array<", "map<", "struct<")):
+            return f"from_json(get_json_object({col}, {path}), '{type_lower}')"
+        return f"get_json_object({col}, {path})"
+
     e = re.sub(
-        r"try_variant_get\(([^,]+),\s*('[^']*'),\s*'[^']*'\)",
-        r"get_json_object(\1, \2)",
+        r"try_variant_get\(([^,]+),\s*('[^']*'),\s*'([^']*)'\)",
+        _rewrite_3arg,
         e,
         flags=re.IGNORECASE,
     )
