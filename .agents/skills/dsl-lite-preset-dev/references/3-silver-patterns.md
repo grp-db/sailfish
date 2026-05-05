@@ -69,9 +69,12 @@ Gold handles all renaming to OCSF field paths. Using source-faithful names in si
 - name: RData
   expr: from_json(try_variant_get(data, '$.RData', 'STRING'), 'ARRAY<MAP<STRING,STRING>>')
 
-# Keys with dots in the name — use backtick-quoted name
-- name: "`id.orig_h`"
-  expr: CAST(data:['id.orig_h'] AS STRING)
+# Keys with literal dots in the name (e.g. Zeek `"id.orig_h"`) — use JSONPath
+# bracket notation `$['key.with.dots']` to access them. Works in both the
+# engine (VARIANT) and explorer (rewritten to get_json_object on STRING).
+- name: id_origin_host
+  expr: |
+    try_variant_get(data, "$['id.orig_h']", 'STRING')
 ```
 
 ---
@@ -247,11 +250,12 @@ event types and you just need different OCSF classifications.
 utils:
   unreferencedColumns:
     preserve: true          # all non-extracted columns pass through
-    omitColumns:            # optionally drop specific columns
-      - data:['id.orig_h']
+    omitColumns:            # optionally drop specific columns by name
       - _metadata
       - processed_time
 ```
+
+**Note:** `omitColumns` matches *bronze column names* (e.g. `_metadata`, `data`), not VARIANT path expressions like `data:['id.orig_h']`. To exclude a sub-path of `data`, drop the entire `data` column or omit it after silver projection.
 
 With `preserve: true`, any column not explicitly listed in `fields` is passed through as-is.
 These preserved columns are available in gold for `raw_data` and `unmapped` expressions.
