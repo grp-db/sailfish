@@ -135,6 +135,79 @@ def _rewrite_exprs(exprs: list) -> list:
     return [_rewrite_array_index(_rewrite_expr(e)) for e in exprs]
 
 
+def _apply_gold_fields_incremental(df: DataFrame, fields: list) -> DataFrame:
+    """
+    Evaluate gold field expressions in dependency order so each field can
+    reference any sibling regardless of YAML declaration order. This mirrors
+    Databricks Runtime's lateral column alias resolution that Spark Connect
+    doesn't fully honor.
+
+    Flat fields are topologically sorted by inter-field references and applied
+    via withColumn. Nested dot-path fields are accumulated and emitted as
+    named_struct calls at the end (so they can reference any flat field).
+    """
+    flat = []     # list of (name, rewritten_expr) in YAML order
+    nested = {}   # {top_key: nested_dict_for_generate_struct}
+
+    for f in fields:
+        name = f["name"]
+        if "expr" in f:
+            expr_str = f["expr"]
+        elif "literal" in f:
+            literal = f["literal"]
+            expr_str = f"'{literal}'" if isinstance(literal, str) else str(literal)
+        elif "from" in f:
+            expr_str = f["from"]
+        else:
+            raise ValueError(f"Invalid field config {f}")
+
+        expr_str = _rewrite_array_index(_rewrite_expr(expr_str))
+
+        if "." in name:
+            populate_nested(nested, name.split("."), expr_str)
+        else:
+            flat.append((name, expr_str))
+
+    # Topological sort: order flat fields so each comes after its dependencies.
+    # A "dependency" is any other flat field name that appears as a whole word
+    # inside this field's expression. Cycles fall back to YAML order.
+    flat_names = {n for n, _ in flat}
+    deps = {}  # name -> set of sibling field names it references
+    for name, expr_str in flat:
+        refs = set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", expr_str))
+        deps[name] = (refs & flat_names) - {name}
+
+    ordered_flat = []
+    placed = set()
+    remaining = list(flat)
+    progress = True
+    while remaining and progress:
+        progress = False
+        next_remaining = []
+        for name, expr_str in remaining:
+            if deps[name].issubset(placed):
+                ordered_flat.append((name, expr_str))
+                placed.add(name)
+                progress = True
+            else:
+                next_remaining.append((name, expr_str))
+        remaining = next_remaining
+    # Cycle or unresolved deps — append in original order; will surface as a
+    # SQL analysis error during display() and the per-table catch will isolate it.
+    ordered_flat.extend(remaining)
+
+    for name, expr_str in ordered_flat:
+        df = df.withColumn(name, spark_expr(expr_str))
+
+    # Build named_structs for nested fields at the end so they can reference
+    # any flat field computed above.
+    if nested:
+        struct_exprs = [generate_struct(k, v) for k, v in nested.items()]
+        df = df.selectExpr("*", *struct_exprs)
+
+    return df
+
+
 # =============================================================================
 # Field expression helpers (mirrors src/dsl.py)
 # =============================================================================
@@ -690,12 +763,26 @@ def run_gold(config: dict, silver_dfs: dict, display_limit: int = 50,
                 else:
                     df = df.withColumn("_exploded", explode_outer(spark_col(explode_col)))
 
-            select_exprs = []
-            if "dsl_id" in df.columns:
-                select_exprs.append("dsl_id")
-            select_exprs.extend(_rewrite_exprs(generate_field_exprs(tr_conf.get("fields", []))))
+            # Evaluate gold fields incrementally with withColumn so each field
+            # can reference previously-computed siblings (e.g. type_uid using
+            # activity_id when activity_id is defined later in the YAML). This
+            # mirrors Databricks Runtime's lateral column alias resolution that
+            # Spark Connect doesn't fully honor.
+            #
+            # Flat fields: applied via withColumn one at a time.
+            # Nested fields (dot-paths like metadata.product.name): accumulated
+            # and built into named_structs at the end.
+            df = _apply_gold_fields_incremental(df, tr_conf.get("fields", []))
 
-            df = df.selectExpr(*select_exprs)
+            # Final projection: dsl_id + gold field names in declaration order.
+            final_cols = []
+            if "dsl_id" in df.columns:
+                final_cols.append("dsl_id")
+            for f in tr_conf.get("fields", []):
+                top_name = f["name"].split(".")[0]
+                if top_name not in final_cols:
+                    final_cols.append(top_name)
+            df = df.select(*final_cols)
 
             if "postFilter" in tr_conf:
                 df = df.filter(tr_conf["postFilter"])
