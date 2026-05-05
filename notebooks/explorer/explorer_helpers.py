@@ -217,21 +217,21 @@ def _apply_gold_fields_incremental(df: DataFrame, fields: list) -> DataFrame:
     # Build named_structs for nested fields at the end so they can reference
     # any flat field computed above.
     if nested:
-        struct_exprs = [generate_struct(k, v) for k, v in nested.items()]
-        df = df.selectExpr("*", *struct_exprs)
-
-        # Drop silver columns whose name case-collides with a nested gold top-level
-        # key (e.g. silver `Policy` vs gold `policy.name`+`policy.uid` named_struct).
-        # Spark resolves identifiers case-insensitively, so leaving both causes
-        # AMBIGUOUS_REFERENCE on the final projection.
+        # Rename silver columns whose name case-collides with a nested gold
+        # top-level key (e.g. silver `Policy` vs gold `policy.{name,uid,...}`)
+        # BEFORE adding the named_struct. If we drop after, Spark Connect's
+        # case-insensitive matching drops both the silver and gold versions.
+        # Renaming first avoids the collision; the renamed silver column has a
+        # name that isn't in any gold field's projection, so run_gold's final
+        # `df.select(*final_cols)` discards it cleanly.
         nested_top_names = set(nested.keys())
         nested_lower = {n.lower() for n in nested_top_names}
-        case_collisions = [
-            c for c in df.columns
-            if c not in nested_top_names and c.lower() in nested_lower
-        ]
-        if case_collisions:
-            df = df.drop(*case_collisions)
+        for c in list(df.columns):
+            if c not in nested_top_names and c.lower() in nested_lower:
+                df = df.withColumnRenamed(c, f"_silver_shadow__{c}")
+
+        struct_exprs = [generate_struct(k, v) for k, v in nested.items()]
+        df = df.selectExpr("*", *struct_exprs)
 
     return df
 
