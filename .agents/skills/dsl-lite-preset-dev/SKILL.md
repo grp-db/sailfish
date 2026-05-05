@@ -31,7 +31,7 @@ Pipelines (SDP) — no Python changes required.
 
 1. **Existing presets** in `pipelines/` — study similar data sources for patterns
 2. **Sample data** in `raw_logs/<source>/<source_type>/` — understand the raw format
-3. **OCSF templates** in `ocsf_templates/` — ready-made field lists for all 21 event classes
+3. **OCSF templates** in `ocsf_templates/` — ready-made field lists for all 22 event classes
 4. **Preset template** at `pipelines/templates/preset.yaml` — annotated starter template
 5. **Architecture doc** at `docs/dsl_lite_features/architecture.md` — layer schemas, data flow
 6. **Reference files** bundled with this skill (see below)
@@ -175,7 +175,7 @@ Every gold table requires:
 - Metadata block: `metadata.version`, `metadata.product.*`, `metadata.log_provider`, `metadata.log_name`
 - Data preservation: `raw_data`, `unmapped`
 
-**TIP**: Copy the fields block from `ocsf_templates/<category>/<table_name>.yaml` instead of writing from scratch — all 21 OCSF event classes have ready-made templates.
+**TIP**: Copy the fields block from `ocsf_templates/<category>/<table_name>.yaml` instead of writing from scratch — all 22 OCSF event classes have ready-made templates.
 
 See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for the full OCSF table catalog, required fields, enum values, and common patterns.
 
