@@ -69,6 +69,57 @@ Silver then extracts by header name regardless of column order or which optional
 
 ---
 
+## Multiple input paths
+
+`autoloader.inputs` is a **list** — add multiple paths to ingest from several
+folders into the **same bronze table**. The engine creates one Auto Loader
+streaming flow per path (each with its own independent checkpoint) and unions
+them into the bronze target:
+
+```yaml
+autoloader:
+  inputs:
+    - /Volumes/security/raw/cloudflare/gateway_dns/region-us/
+    - /Volumes/security/raw/cloudflare/gateway_dns/region-eu/
+    - /Volumes/security/raw/cloudflare/gateway_dns/region-apac/
+  format: json
+  cloudFiles:
+    schemaHints: "data string"
+```
+
+Use this when:
+
+- A vendor splits the same log type across multiple folders (multi-region,
+  multi-tenant, multi-account, sharded by hour/day, load-balanced writes)
+- Multiple feeds share identical schema and should land in one analytics table
+
+**Constraints — all paths must share:**
+- The **same `format`** (one preset = one format setting). Mixing JSON and
+  CSV across paths requires two separate presets.
+- The **same `preTransform`** (the YAML defines one transform that runs against
+  rows from any path, so every path must produce the same payload structure).
+
+**Tracking which path a row came from**: the engine auto-injects `_metadata.file_path`
+on every bronze row, so silver/gold can derive a "feed" or "region" column
+from the path string when needed:
+
+```yaml
+silver:
+  transform:
+    - name: cloudflare_gateway_dns_silver
+      fields:
+        - name: ingest_region
+          expr: |
+            CASE
+              WHEN _metadata.file_path RLIKE '/region-us/'   THEN 'us'
+              WHEN _metadata.file_path RLIKE '/region-eu/'   THEN 'eu'
+              WHEN _metadata.file_path RLIKE '/region-apac/' THEN 'apac'
+              ELSE NULL
+            END
+```
+
+---
+
 ## Timestamp Extraction Patterns
 
 **The `time` column must be TIMESTAMP type** — the engine's `dsl_id` formula uses `unix_micros(time)`, and the documented bronze schema requires `time TIMESTAMP`. Use the patterns below to ensure correct typing in both the engine and the explorer (the explorer rewrites `try_variant_get` to `get_json_object`, which returns STRING, so explicit TIMESTAMP-producing functions like `timestamp_seconds`/`timestamp_millis` are more portable than `CAST(... AS TIMESTAMP)` on numeric epochs).
