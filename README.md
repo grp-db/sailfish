@@ -109,7 +109,7 @@ dsl_lite/
 │   └── sdp_pipeline_graph.png    # Pipeline graph visualization
 ├── .agents/                      # AI agent skills (Claude Code / Augment)
 │   └── skills/
-│       └── dsl-lite-preset-dev/  # Preset authoring skill (SKILL.md + 9 reference files)
+│       └── dsl-lite/  # Preset authoring skill (SKILL.md + 9 reference files)
 ├── vault/                        # Operational scripts and internal guides
 ├── raw_logs/                     # Sample logs for local development (one per source/source_type)
 ├── DSL_Lite_Primer.html          # One-page customer/partner primer (print to PDF)
@@ -129,7 +129,7 @@ dsl_lite/
 | `docs/dsl_lite_features/architecture.md` | Medallion architecture, layer schemas, data flow examples, OCSF metadata mapping, performance guidelines. |
 | `docs/dsl_lite_features/advanced-configuration.md` | Skipping layers, per-table catalog/database, fully qualified paths, checkpoint resets (SDP & SSS). |
 | `docs/ocsf_ddl_fields/` | DDL and field reference for common OCSF structs: metadata, endpoint, ids, cloud, connection_info, traffic, enrichments/observables, IAM (session, user, service). |
-| `.agents/skills/dsl-lite-preset-dev/` | AI preset authoring skill with 9 reference files covering every aspect of preset development — bronze/silver/gold patterns, OCSF mapping, lookup joins, SQL templates, DNS scenarios, data policy. |
+| `.agents/skills/dsl-lite/` | AI preset authoring skill with 9 reference files covering every aspect of preset development — bronze/silver/gold patterns, OCSF mapping, lookup joins, SQL templates, DNS scenarios, data policy. |
 
 ---
 
@@ -345,7 +345,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
 | Medallion architecture, data flow, OCSF metadata, performance | [docs/dsl_lite_features/architecture.md](docs/dsl_lite_features/architecture.md) |
 | Skipping layers, per-table catalog/DB, fully qualified paths | [docs/dsl_lite_features/advanced-configuration.md](docs/dsl_lite_features/advanced-configuration.md) |
 | Checkpoint resets (SDP & SSS) + gold table cleanup | [docs/dsl_lite_features/advanced-configuration.md#checkpoint-resets-in-sdp-spark-declarative-pipeline](docs/dsl_lite_features/advanced-configuration.md#checkpoint-resets-in-sdp-spark-declarative-pipeline) |
-| Lookup joins (geolocation, user mapping, threat intel) | [.agents/skills/dsl-lite-preset-dev/references/5-lookup-joins.md](.agents/skills/dsl-lite-preset-dev/references/5-lookup-joins.md) |
+| Lookup joins (geolocation, user mapping, threat intel) | [.agents/skills/dsl-lite/references/5-lookup-joins.md](.agents/skills/dsl-lite/references/5-lookup-joins.md) |
 
 ---
 

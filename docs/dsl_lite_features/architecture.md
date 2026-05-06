@@ -89,7 +89,7 @@ bronze:
 | 6 | `data` / `value` | VARIANT / STRING | **Preset** — `"data"` (JSON) or `"value"` (text) |
 | 7 | `_metadata` | STRUCT | **Engine** — contains `file_name`, `file_path`, `file_size`, `file_modification_time` |
 | 8 | `processed_time` | TIMESTAMP | **Engine** — `CURRENT_TIMESTAMP()` |
-| 9 | `data_policy` | STRUCT | **Preset** — optional; declared in `bronze.postTransform` for enterprise deployments requiring org context, data classification, and PII tracking. See [references/8-data-policy.md](../../.agents/skills/dsl-lite-preset-dev/references/8-data-policy.md). |
+| 9 | `data_policy` | STRUCT | **Preset** — optional; declared in `bronze.postTransform` for enterprise deployments requiring org context, data classification, and PII tracking. See [references/8-data-policy.md](../../.agents/skills/dsl-lite/references/8-data-policy.md). |
 
 **Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in `preTransform`** — the engine injects them automatically. Duplicates cause pipeline failures.
 

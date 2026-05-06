@@ -10,15 +10,15 @@ DSL Lite is a declarative data pipeline framework for ingesting and normalizing 
 - `pipelines/<source>/<source_type>/preset.yaml` — Data ingestion presets (one per log source)
 - `pipelines/templates/preset.yaml` — Annotated template for new presets
 - `bundles/` — Declarative Automation Bundle definitions for deployment
-- `ocsf_templates/` — Ready-made OCSF field lists for all event classes
-- `docs/dsl_lite_features/` — Architecture, lookup joins, and advanced configuration docs
+- `ocsf_templates/` — Ready-made OCSF field lists for all 22 event classes; `extensions/` subfolder for customer DDL extensions
+- `docs/dsl_lite_features/` — Architecture overview and advanced deployment configuration
+- `docs/ocsf_ddl_fields/` — DDL and field reference for common OCSF structs (metadata, endpoint, ids, cloud, connection_info, traffic, enrichments, IAM)
 - `notebooks/explorer/` — Interactive preset development and testing (`preset_explorer.py`)
 - `notebooks/agent/` — Foundation-model-powered preset agent (`preset_agent.py`)
 - `notebooks/profiler/` — Pipeline validation notebook (`pipeline_profiler.py`): schema diff, data profile, E2E sample run, OCSF coverage
-- `notebooks/ddl/` — OCSF table DDL / UC setup scripts
-- `tutorials/` — End-to-end guides for preset authoring and bundle deployment
-- `vault/` — Preset validators, template sync scripts, source-lookup utilities
-- `.agents/skills/dsl-lite-preset-dev/` — Skill bundle loaded by AI tooling (SKILL.md + references/)
+- `notebooks/ddl/` — OCSF table DDL and customer DDL extension support (`create_ocsf_tables.py`)
+- `vault/` — Preset validators, template sync scripts, source-lookup utilities, internal guides
+- `.agents/skills/dsl-lite/` — AI skill bundle (SKILL.md + 9 reference files) covering all aspects of preset development
 - `raw_logs/` — Sample log files for testing presets
 
 ## Working on Presets
@@ -29,4 +29,12 @@ Presets are YAML files that define how raw logs flow through the three layers:
 - **Silver** — parse structured fields from `value` (text) or `data` VARIANT (JSON)
 - **Gold** — map silver columns to OCSF-compliant field paths using dot notation
 
-Use relevant skills when developing or modifying presets (if they are defined).
+Use the `dsl-lite` skill when developing or modifying presets — it contains the complete annotated YAML structure, bronze/silver/gold patterns, OCSF mapping reference, lookup join docs, SQL expression templates, and DNS scenario patterns.
+
+## Key Conventions
+
+- `sourcetype` (no underscore) is the Delta column name; `<source_type>` (with underscore) is the placeholder in templates
+- `clusterBy: [time]` is required on every bronze and silver definition
+- `metadata.log_provider` and `metadata.log_name` must always use `literal:` — never `from: source` or `from: sourcetype`
+- Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in preTransform — the engine injects them automatically
+- Silver `fields:` should only contain columns extracted or derived from the bronze payload — `preserve: true` carries all bronze columns forward automatically
