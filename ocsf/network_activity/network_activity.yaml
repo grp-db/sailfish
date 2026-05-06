@@ -5,7 +5,7 @@
 # Fill in the 'expr', 'from', or 'literal' values for each field you want to populate.
 # Comment out or remove fields you don't need.
 #
-# See: pipelines/zeek/conn/preset.yaml for a complete example
+# See: pipelines/examples/zeek/conn/preset.yaml for a complete example
 
 gold:
   # Note: clusterBy is supported in SSS (Spark Structured Streaming) mode but not in SDP mode (sinks don't support it atm)
