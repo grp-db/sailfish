@@ -106,7 +106,9 @@ Each bundle's `databricks.yml` defines the same set of variables. All root-level
 | Variable | Default | Used by | Notes |
 |---|---|---|---|
 | `collection` | `"examples"` | SDP + SSS | Selects which `pipelines/` subfolder the bundle points at — `examples` for reference presets, `customers` for private presets |
-| `repo_path` | auto (`/Workspace/Users/<current-user>/dsl_lite`) | SDP + SSS | Resolves to current user's workspace path by default; override for CI/CD or Repos checkouts |
+| `source` | varies | SDP + SSS | Log source identifier (e.g. `aws`, `cisco`, `cloudflare`) — used to locate the preset and name tables |
+| `source_type` | varies | SDP + SSS | Log source type identifier (e.g. `vpc_flowlogs`, `ios`, `gateway_dns`) — paired with `source` to form the pipeline path |
+| `repo_path` | `${workspace.file_path}` | SDP + SSS | Resolves to the bundle's deployed file path by default; override for CI/CD or Repos checkouts |
 | `bronze_catalog` | `""` | SDP only | Leave empty to use database name only |
 | `silver_catalog` | `""` | SDP only | Leave empty to use database name only |
 | `gold_catalog` | `""` | SDP only | Required for SDP — must be a valid UC catalog |
