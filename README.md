@@ -50,7 +50,7 @@ DSL Lite implements a three-layer medallion architecture — **Bronze** (ingest 
 
 ### Example Pipeline Graph
 
-![Example pipeline graph (bronze, silver, gold)](images/sdp_pipeline_graph.png)
+![Example pipeline graph (bronze, silver, gold)](docs/sdp_pipeline_graph.png)
 
 *Figure: Example DSL Lite pipeline graph showing Auto Loader (bronze), silver transform, and multiple OCSF gold table sinks.*
 
@@ -71,7 +71,7 @@ DSL Lite implements a three-layer medallion architecture — **Bronze** (ingest 
 
 ```
 dsl_lite/
-├── src/                          # All Python source code
+├── src/                          # Python engine
 │   ├── dsl.py                   # Core DSL Lite logic
 │   ├── utils.py                 # Utility functions
 │   ├── sdp_medallion.py         # Entry point for SDP pipelines
@@ -79,9 +79,17 @@ dsl_lite/
 │   ├── sss_silver.py            # Silver layer task (SSS mode)
 │   ├── sss_gold.py              # Gold (OCSF) layer task (SSS mode)
 │   └── sss_medallion.py         # Combined Bronze→Silver→Gold task (SSS mode)
+├── pipelines/                    # Preset YAML configurations
+│   ├── examples/                 #   reference presets (Cisco, Zeek, Cloudflare, GitHub, Okta, AWS)
+│   ├── customers/                #   customer-private presets
+│   └── templates/                #   starting scaffold for new presets
+├── bundles/                      # Declarative Automation Bundles (see bundles/README.md)
+│   ├── examples/                 #   reference bundles shipped with the repo
+│   ├── customers/                #   customer-private bundles
+│   └── templates/                #   starting scaffolds for new bundles
 ├── notebooks/                    # Databricks notebooks
 │   ├── ddl/
-│   │   └── create_ocsf_tables.py    # OCSF gold table creation
+│   │   └── create_ocsf_tables.py    # OCSF gold table creation + customer DDL extensions
 │   ├── explorer/
 │   │   ├── explorer_helpers.py      # Batch transform functions (loaded via %run)
 │   │   └── preset_explorer.py       # Interactive preset development notebook
@@ -91,35 +99,20 @@ dsl_lite/
 │   └── profiler/
 │       ├── profiler_helpers.py      # Profiler helper functions (loaded via %run)
 │       └── pipeline_profiler.py     # Schema diff, data profile, E2E sample run, OCSF coverage
-├── .agents/                      # Augment AI agent skills
-│   └── skills/
-│       └── dsl-lite-preset-dev/  # Preset authoring skill (SKILL.md + references/)
-├── bundles/                      # Declarative Automation Bundles (see bundles/README.md)
-│   ├── examples/                 #   reference bundles shipped with the repo
-│   ├── customers/                #   customer-private bundles (gitignored)
-│   └── templates/                #   starting scaffolds for new bundles
-├── pipelines/                    # Configuration presets
-│   ├── examples/                 #   reference presets (Cisco, Zeek, Cloudflare, GitHub, Okta, AWS)
-│   ├── customers/                #   customer-private presets (gitignored)
-│   └── templates/                #   starting scaffold for new presets
-├── ocsf_templates/               # OCSF mapping templates (21 standardized templates)
+├── ocsf_templates/               # OCSF field templates (22 event classes + customer extensions)
+│   └── extensions/               #   customer DDL extension examples
 ├── docs/                         # Reference documentation
 │   ├── dsl_lite_features/        # Pipeline & framework guides
 │   │   ├── architecture.md       # Medallion architecture, data flow, OCSF metadata, performance
-│   │   ├── advanced-configuration.md  # Skipping layers, per-table catalog/DB, fully qualified paths, checkpoint resets
-│   │   └── lookup-joins.md       # Lookup join configuration and examples
-│   ├── ocsf_spark_expressions/   # Gold-layer Spark SQL (CASE WHEN, named_struct)
-│   ├── ocsf_event_categories/    # OCSF table docs by category (network, IAM, system)
-│   └── ocsf_ddl_fields/          # DDL/reference for common structs (metadata, endpoint, ids, etc.)
-├── tutorials/                    # Step-by-step guides
-│   ├── building-a-preset-end-to-end.md
-│   └── adding-a-bundle.md
-├── images/                       # Screenshots and pipeline graph images for documentation
-│   └── sdp_pipeline_graph.png    # Spark Declarative Pipelines graph visualization
+│   │   └── advanced-configuration.md  # Skipping layers, per-table catalog/DB, checkpoint resets
+│   ├── ocsf_ddl_fields/          # DDL/reference for common OCSF structs (metadata, endpoint, ids, etc.)
+│   └── sdp_pipeline_graph.png    # Pipeline graph visualization
+├── .agents/                      # AI agent skills (Claude Code / Augment)
+│   └── skills/
+│       └── dsl-lite-preset-dev/  # Preset authoring skill (SKILL.md + 9 reference files)
+├── vault/                        # Operational scripts and internal guides
+├── raw_logs/                     # Sample logs for local development (one per source/source_type)
 ├── DSL_Lite_Primer.html          # One-page customer/partner primer (print to PDF)
-├── vault/                        # Maintenance utilities and distribution assets
-│   └── DSL Lite — Cybersecurity Data & AI Engineering Accelerator.pdf  # Primer PDF for distribution
-├── raw_logs/                     # Sample logs for testing (one per source/source_type)
 ├── .github/
 │   └── CODEOWNERS                # Requires maintainer approval for all PRs to main
 ├── requirements.txt              # Python dependencies
@@ -131,14 +124,12 @@ dsl_lite/
 
 ## OCSF Documentation
 
-| Folder | Contents |
+| Resource | Contents |
 |--------|----------|
 | `docs/dsl_lite_features/architecture.md` | Medallion architecture, layer schemas, data flow examples, OCSF metadata mapping, performance guidelines. |
 | `docs/dsl_lite_features/advanced-configuration.md` | Skipping layers, per-table catalog/database, fully qualified paths, checkpoint resets (SDP & SSS). |
-| `docs/dsl_lite_features/lookup-joins.md` | Lookup join configuration, examples, and best practices. |
-| `docs/ocsf_spark_expressions/` | Gold-layer Spark SQL: CASE WHEN templates, named_struct, bold-column field logic. |
-| `docs/ocsf_event_categories/` | OCSF table docs by category: network_activity, identity_access_management, system_activity. |
-| `docs/ocsf_ddl_fields/` | DDL and reference for common structs: metadata, endpoint, ids, cloud, connection_info, traffic, enrichments/observables, IAM (session, user, service). |
+| `docs/ocsf_ddl_fields/` | DDL and field reference for common OCSF structs: metadata, endpoint, ids, cloud, connection_info, traffic, enrichments/observables, IAM (session, user, service). |
+| `.agents/skills/dsl-lite-preset-dev/` | AI preset authoring skill with 9 reference files covering every aspect of preset development — bronze/silver/gold patterns, OCSF mapping, lookup joins, SQL templates, DNS scenarios, data policy. |
 
 ---
 
@@ -354,7 +345,7 @@ DSL Lite provides starter templates in the `ocsf_templates/` directory for commo
 | Medallion architecture, data flow, OCSF metadata, performance | [docs/dsl_lite_features/architecture.md](docs/dsl_lite_features/architecture.md) |
 | Skipping layers, per-table catalog/DB, fully qualified paths | [docs/dsl_lite_features/advanced-configuration.md](docs/dsl_lite_features/advanced-configuration.md) |
 | Checkpoint resets (SDP & SSS) + gold table cleanup | [docs/dsl_lite_features/advanced-configuration.md#checkpoint-resets-in-sdp-spark-declarative-pipeline](docs/dsl_lite_features/advanced-configuration.md#checkpoint-resets-in-sdp-spark-declarative-pipeline) |
-| Lookup joins (geolocation, user mapping, threat intel) | [docs/dsl_lite_features/lookup-joins.md](docs/dsl_lite_features/lookup-joins.md) |
+| Lookup joins (geolocation, user mapping, threat intel) | [.agents/skills/dsl-lite-preset-dev/references/5-lookup-joins.md](.agents/skills/dsl-lite-preset-dev/references/5-lookup-joins.md) |
 
 ---
 
@@ -376,7 +367,7 @@ The recommended loop for authoring a new preset end-to-end:
 
 ## Development & Testing Tools
 
-**Preferred: Preset Explorer** — The interactive notebook [`notebooks/explorer/preset_explorer.py`](notebooks/explorer/preset_explorer.py) (with [`explorer_helpers.py`](notebooks/explorer/explorer_helpers.py)) is the recommended way to develop and test presets in Databricks: run bronze, silver, and gold transforms in batch against sample logs, preview outputs, and iterate on YAML before production deployment. See [Building a preset end-to-end](tutorials/building-a-preset-end-to-end.md) for a walkthrough.
+**Preferred: Preset Explorer** — The interactive notebook [`notebooks/explorer/preset_explorer.py`](notebooks/explorer/preset_explorer.py) (with [`explorer_helpers.py`](notebooks/explorer/explorer_helpers.py)) is the recommended way to develop and test presets in Databricks: run bronze, silver, and gold transforms in batch against sample logs, preview outputs, and iterate on YAML before production deployment. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full development walkthrough.
 
 **Agent-assisted authoring: Preset Agent** — The notebook [`notebooks/agent/preset_agent.py`](notebooks/agent/preset_agent.py) (with [`agent_helpers.py`](notebooks/agent/agent_helpers.py)) is an agent notebook to build presets via the Databricks Foundation Model API. It loads the preset-authoring skill, introspects a Unity Catalog table's schema and a small sample, and generates a first-draft `preset.yaml` entirely inside the workspace — useful when raw data cannot leave the customer environment and no local IDE-based agent is available.
 
