@@ -1,0 +1,146 @@
+# Customer OCSF DDL Extensions — example file.
+#
+# Copy this file to your private repo and edit it, or store it in a UC Volume.
+# Point the customer_extensions_path widget to the file path before running
+# notebooks/ddl/create_ocsf_tables.py.  Leave the widget blank to skip.
+#
+# Extensions run AFTER all base CREATE TABLE statements via ALTER TABLE ADD COLUMNS.
+# This means re-running the notebook is safe — already-existing columns are skipped.
+#
+# All three top-level sections are optional; remove any you don't need.
+#
+# ── Dot-notation depth reference ──────────────────────────────────────────────
+#
+#   Depth 1 — top-level column:
+#     name: employee_id
+#
+#   Depth 2 — field inside an existing top-level STRUCT:
+#     name: metadata.tenant_id          ← adds tenant_id to the metadata STRUCT
+#
+#   Depth 3 — field inside a nested STRUCT:
+#     name: metadata.data_classifications.customer_category
+#                                        ← adds to metadata.data_classifications
+#
+#   Depth 4 — field inside a doubly-nested STRUCT:
+#     name: metadata.reporter.org.cost_center
+#                                        ← adds to metadata.reporter.org
+#
+#   Delta ALTER TABLE handles any depth via its native nested-column schema
+#   evolution — no special configuration required.
+#
+# ──────────────────────────────────────────────────────────────────────────────
+
+
+# ── 1. extend_all_tables ──────────────────────────────────────────────────────
+# Adds the listed fields to EVERY table in the gold database (including any
+# new_tables defined below).  Ideal for universal fields that belong on all
+# 22+ OCSF tables.  Supports the same dot-notation depths as extend_tables.
+extend_all_tables:
+  add_fields:
+    # Depth 1 — top-level column on every table
+    - name: tenant_uid
+      type: STRING
+      comment: "Customer: tenant / customer identifier applied to every gold table"
+
+    # Depth 2 — field inside the metadata STRUCT on every table
+    - name: metadata.env
+      type: STRING
+      comment: "Customer: deployment environment (prod/staging/dev) — in every table's metadata"
+
+    # Depth 3 — field inside metadata.reporter on every table
+    # Same dot-notation as extend_tables; Delta ALTER TABLE handles any depth.
+    - name: metadata.reporter.cost_center
+      type: STRING
+      comment: "Customer: cost center code added to metadata.reporter on every gold table"
+
+  # Optionally override comments on existing base columns (no schema change).
+  # update_comments:
+  #   severity_id: "Customer severity scale: 1=Low 2=Medium 3=High 4=Critical"
+
+
+# ── 2. extend_tables ─────────────────────────────────────────────────────────
+# Per-table additions layered on top of extend_all_tables.
+extend_tables:
+
+  authentication:
+    add_fields:
+
+      # ── Depth 1: top-level columns ─────────────────────────────────────────
+      - name: employee_id
+        type: STRING
+        comment: "Customer PII: internal employee identifier"
+
+      - name: badge_id
+        type: STRING
+        comment: "Customer PII: physical access badge ID"
+
+      - name: clearance
+        type: STRING
+        comment: "Customer: security clearance level (e.g. SECRET, TOP_SECRET)"
+
+      # ── Depth 2: field inside the metadata STRUCT ──────────────────────────
+      # Accessible in SQL as: metadata.tenant_id
+      # Map in preset gold: - name: metadata.tenant_id
+      #                       expr: try_variant_get(data, '$.tenantId', 'STRING')
+      - name: metadata.tenant_id
+        type: STRING
+        comment: "Customer: tenant ID — added to the metadata STRUCT"
+
+      # ── Depth 3: field inside metadata.data_classifications ────────────────
+      # metadata.data_classifications is a STRUCT in the base DDL.
+      # This adds a new sub-field to it.
+      # Accessible in SQL as: metadata.data_classifications.customer_category
+      - name: metadata.data_classifications.customer_category
+        type: STRING
+        comment: "Customer: internal data category label (e.g. PII, PHI, FINANCIAL)"
+
+      - name: metadata.data_classifications.retention_days
+        type: INT
+        comment: "Customer: required retention period in days per data classification policy"
+
+      # ── Depth 4: field inside metadata.reporter.org ────────────────────────
+      # metadata.reporter.org is a nested STRUCT two levels inside metadata.
+      # Accessible in SQL as: metadata.reporter.org.cost_center
+      - name: metadata.reporter.org.cost_center
+        type: STRING
+        comment: "Customer: cost center code for the reporting org unit"
+
+    # Override comments on existing columns without changing types.
+    update_comments:
+      severity_id: "Customer severity scale: 1=Low 2=Medium 3=High 4=Critical"
+
+  account_change:
+    add_fields:
+      - name: ticket_id
+        type: STRING
+        comment: "Customer: ITSM change-management ticket reference"
+
+      - name: approver_uid
+        type: STRING
+        comment: "Customer: approver user ID"
+
+  network_activity:
+    add_fields:
+      - name: vlan_id
+        type: INT
+        comment: "Customer: VLAN identifier"
+
+      - name: site_code
+        type: STRING
+        comment: "Customer: physical site or campus code"
+
+
+# ── 3. new_tables ─────────────────────────────────────────────────────────────
+# Creates entirely new customer-specific Delta tables in the gold database.
+# extend_all_tables fields are applied to these tables too (they run after this step).
+# new_tables:
+#   endpoint_inventory:
+#     fields:
+#       - {name: dsl_id,    type: STRING,    comment: "DSL Lite lineage ID"}
+#       - {name: hostname,  type: STRING,    comment: "Endpoint hostname"}
+#       - {name: ip,        type: STRING,    comment: "Last known IP address"}
+#       - {name: os,        type: STRING,    comment: "Operating system"}
+#       - {name: last_seen, type: TIMESTAMP, comment: "Last activity timestamp"}
+#     using: delta
+#     tblproperties:
+#       delta.enableDeletionVectors: 'true'
