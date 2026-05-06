@@ -31,10 +31,10 @@ autoloader:
   # JSON (one object per line) ──────────────────────────────────────────────────
   # format: json
 
-  # CSV ─────────────────────────────────────────────────────────────────────────
+  # CSV (with header row) ──────────────────────────────────────────────────────
   # format: csv
-  # cloudFiles:
-  #   header: true                       # first row is header
+  # options:
+  #   header: "true"                     # Spark CSV option — NOT cloudFiles.*
 
   # CSV without header (access columns as _c0, _c1, …) ─────────────────────────
   # format: csv

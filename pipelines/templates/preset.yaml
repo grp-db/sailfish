@@ -22,10 +22,10 @@ autoloader:
   # ── JSON (one object per line) ─────────────────────────────────────────────
   # format: json
 
-  # ── Multi-line / CSV / Avro / Parquet — add cloudFiles options as needed ──
+  # ── CSV (with header row) ─────────────────────────────────────────────────
   # format: csv
-  # cloudFiles:
-  #   header: true
+  # options:
+  #   header: "true"                     # Spark CSV option — NOT cloudFiles.*
 
   # ── Dev-mode sampling (uncomment in dev to limit volume, leave off in prd) ──
   # Keep commented in the committed preset — flip on locally or override via
