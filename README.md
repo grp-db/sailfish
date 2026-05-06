@@ -371,8 +371,6 @@ The recommended loop for authoring a new preset end-to-end:
 
 **Pipeline Profiler** — The notebook [`notebooks/profiler/pipeline_profiler.py`](notebooks/profiler/pipeline_profiler.py) (with [`profiler_helpers.py`](notebooks/profiler/profiler_helpers.py)) validates pipelines before and after deployment. Runs four checks independently or all at once: schema diff (column-by-column comparison), data profile (side-by-side null rates), E2E sample run (N rows through bronze → silver → gold), and OCSF coverage (flags empty or high-null fields in a gold table). Outputs a timestamped Markdown report to a Volume path. Typical use case: compare a legacy table against the new DSL Lite gold table before cutover.
 
-**Alternative: DASL Preset Tool** — The [DASL Preset Tool repository](https://github.com/grp-db/preset_tool) offers a separate interactive workflow for creating, testing, and iterating on preset configurations with sample log files before deploying with DSL Lite.
-
 ---
 
 ## Key Features
@@ -396,8 +394,6 @@ DSL Lite uses Databricks Auto Loader to ingest data from file-based sources:
 - **Log Formats**: JSON, JSON Lines, CSV, Parquet, text/syslog
 
 **Example presets** (see [Example Pipeline Outputs](#example-pipeline-outputs)): Cisco IOS, Cloudflare Gateway DNS, GitHub Audit Logs, Zeek Conn, AWS VPC Flow Logs.
-
-Support for streaming sources (Kafka, Event Hubs, Kinesis, Zerobus) can be added based on customer requirements.
 
 ---
 
@@ -432,9 +428,7 @@ Both operations are metadata-only — the underlying Parquet files are untouched
 ## Limitations
 
 - **File-based ingestion only.** Ingestion is via Databricks Auto Loader only. There is no built-in support for Kafka, Event Hubs, Kinesis, Zerobus or other streaming sources; those would require custom integration.
-- **Auto Loader: one stream per path.** Each path in `autoloader.inputs` is a separate stream with its own checkpoint.
-- **SDP (Spark Declarative Pipeline) mode.** With SDP deployment, confirm in your environment whether pipelines support continuous execution or only trigger-based (e.g. "Trigger now") runs. Behavior may depend on Databricks runtime and Lakeflow configuration.
-- **No interactive `display()` in pipeline execution.** The framework runs as batch/streaming jobs. There is no built-in interactive notebook experience with `df.display()` for ad-hoc preview of pipeline output; use the [DASL Preset Tool](https://github.com/grp-db/preset_tool) or run queries against the tables after the job.
+- **No interactive `display()` in pipeline execution.** The framework runs as batch/streaming jobs. Use [`notebooks/explorer/preset_explorer.py`](notebooks/explorer/preset_explorer.py) to preview layer outputs during development, or query the tables directly after a run.
 - **One pipeline per log source.** Each log source (e.g. Cisco IOS, Zeek conn, Cloudflare DNS, GitHub Audit Logs, AWS VPC Flow Logs) is configured as a separate preset and typically a separate pipeline. Multi-source aggregation happens in the gold OCSF tables, not in a single preset.
 - **Lookups are static.** Bronze and silver lookups are batch/static (Delta, CSV, etc.). There is no streaming lookup or real-time enrichment from a changing reference table.
 - **Schema and preset changes.** When a source schema or OCSF mapping changes, preset YAML and possibly gold table DDL need to be updated; there is no automatic schema migration from the preset.
