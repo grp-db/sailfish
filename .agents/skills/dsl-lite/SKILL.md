@@ -224,24 +224,38 @@ See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full co
 | [references/2-bronze-patterns.md](references/2-bronze-patterns.md) | Timestamp patterns, multi-pass preTransform, lookup order of ops |
 | [references/3-silver-patterns.md](references/3-silver-patterns.md) | try_variant_get, REGEXP_EXTRACT, TRY_CAST rules, multiple transforms |
 | [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) | OCSF table catalog, required fields, enum values, endpoint patterns |
-| [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 22 OCSF tables |
+| [references/6-gold-expressions.md](references/6-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
+| [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/8-preset-patterns.md](references/8-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |
 | [references/9-data-policy.md](references/9-data-policy.md) | `data_policy` bronze postTransform template and gold OCSF mapping for enterprise deployments |
-| [references/6-gold-expressions.md](references/6-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
 
 ---
 
 ## Development Workflow
 
+**Load only the references you need for the task at hand:**
+
+| Task | Load |
+|------|------|
+| New full preset (any format) | refs 1, 2, 3, 4, 5, 6 |
+| Bronze only (ingest / timestamp fix) | ref 2 |
+| Silver only (field extraction / regex) | ref 3 |
+| Gold only (new OCSF table or field mapping) | refs 4, 5, 6 |
+| Lookup join (geolocation, threat intel, user map) | ref 7 |
+| Edge cases (DNS arrays, multi-pass, gateway logs) | ref 8 |
+| Enterprise deployment (data policy, org context) | refs 2, 9 |
+
+**Authoring sequence for a new preset:**
+
 1. **Understand the data** — inspect sample files in `raw_logs/` or vendor documentation
-2. **Choose OCSF tables** — determine which gold tables fit the event types
-3. **Read ocsf/** — get exact field names and types for target tables
+2. **Choose OCSF tables** — determine which gold tables fit the event types (ref 4)
+3. **Copy field lists** — use `ocsf/<category>/<table>.yaml` as a starting point (ref 5)
 4. **Study similar presets** — find existing presets in `pipelines/` for the same format (JSON/text)
-5. **Write autoloader + bronze** — configure ingest format and timestamp extraction
-6. **Write silver** — extract all fields needed for gold mapping
-7. **Write gold** — map silver columns to OCSF using dot-path notation
-8. **Add raw_data + unmapped** — preserve original payload and vendor-specific fields
+5. **Write autoloader + bronze** — configure ingest format and timestamp extraction (ref 2)
+6. **Write silver** — extract all fields needed for gold mapping (ref 3)
+7. **Write gold** — map silver columns to OCSF using dot-path notation and SQL templates (refs 4, 6)
+8. **Add raw_data + unmapped** — preserve original payload and vendor-specific fields (ref 6)
 9. **Test with preset_explorer** — use `notebooks/explorer/preset_explorer.py` to iterate without deploying
 
 ---
