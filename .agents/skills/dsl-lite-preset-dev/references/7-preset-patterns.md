@@ -375,6 +375,201 @@ For `dns_activity` gold tables:
     )
 ```
 
+### DNS Answer Mapping — Variant dnsRecords Array (3 Scenarios)
+
+A common source schema has a `dnsRecords` VARIANT array where each element contains fields like `dnsID`, `dnsNXDomain`, `dnsQName`, `dnsQRType`, `dnsRSection`, `dnsTTL`, and type-specific data fields (`A`, `AAAA`, `CNAME`, `MX`, `NS`, `PTR`, `TXT`, etc.).
+
+> **Important:** Source arrays often contain records from **multiple different query hostnames** mixed together in a single event. Taking only the first element produces incorrect results — handle all elements. Choose the scenario based on whether your source array is single-query or mixed-query.
+
+**Scenario 1 — Without explode:** one gold row per source event. Use when each event's `dnsRecords` array contains answers for a single query hostname (all records share the same `dnsQName`). Gold uses `TRANSFORM` to map the entire array to `answers` in one pass.
+
+```yaml
+- name: query.hostname
+  expr: try_variant_get(dnsRecords[0], '$.dnsQName', 'STRING')
+- name: query.type
+  expr: try_variant_get(dnsRecords[0], '$.dnsQRType', 'STRING')
+- name: answers
+  expr: |
+    TRANSFORM(
+      CAST(dnsRecords AS ARRAY<VARIANT>),
+      r -> NAMED_STRUCT(
+        'class',      'IN',
+        'flag_ids',   FILTER(ARRAY(CASE WHEN try_variant_get(r, '$.dnsAuthoritative', 'BOOLEAN') THEN 1 ELSE NULL END), x -> x IS NOT NULL),
+        'flags',      FILTER(ARRAY(CASE WHEN try_variant_get(r, '$.dnsAuthoritative', 'BOOLEAN') THEN 'Authoritative' ELSE NULL END), x -> x IS NOT NULL),
+        'packet_uid', try_variant_get(r, '$.dnsID', 'INT'),
+        'rdata',      COALESCE(
+                        try_variant_get(r, '$.A', 'STRING'),
+                        try_variant_get(r, '$.AAAA', 'STRING'),
+                        try_variant_get(r, '$.CNAME', 'STRING'),
+                        try_variant_get(r, '$.MX', 'STRING'),
+                        try_variant_get(r, '$.NS', 'STRING'),
+                        try_variant_get(r, '$.PTR', 'STRING'),
+                        try_variant_get(r, '$.TXT', 'STRING'),
+                        try_variant_get(r, '$.SOA', 'STRING'),
+                        try_variant_get(r, '$.dnsSOARName', 'STRING'),
+                        try_variant_get(r, '$.SRV', 'STRING'),
+                        try_variant_get(r, '$.CAA', 'STRING')
+                      ),
+        'ttl',        try_variant_get(r, '$.dnsTTL', 'INT'),
+        'type',       CASE CAST(try_variant_get(r, '$.dnsQRType', 'INT') AS INT)
+                        WHEN 1   THEN 'A'     WHEN 2   THEN 'NS'    WHEN 5   THEN 'CNAME'
+                        WHEN 6   THEN 'SOA'   WHEN 12  THEN 'PTR'   WHEN 15  THEN 'MX'
+                        WHEN 16  THEN 'TXT'   WHEN 28  THEN 'AAAA'  WHEN 33  THEN 'SRV'
+                        WHEN 43  THEN 'DS'    WHEN 46  THEN 'RRSIG' WHEN 48  THEN 'DNSKEY'
+                        WHEN 52  THEN 'TLSA'  WHEN 64  THEN 'SVCB'  WHEN 65  THEN 'HTTPS'
+                        WHEN 255 THEN 'ANY'   WHEN 257 THEN 'CAA'
+                        ELSE try_variant_get(r, '$.dnsQRType', 'STRING')
+                      END
+      )
+    )
+```
+
+**Scenario 2 — With explode (simple):** one gold row per DNS record. Use when the array contains records from multiple hostnames and you want the simplest streaming-safe approach. `answers` will be a single-element array per row.
+
+```yaml
+gold:
+  - name: dns_activity
+    input: your_silver_table
+    explode: dnsRecords        # one gold row per DNS record
+    fields:
+      - name: query.hostname
+        expr: try_variant_get(_exploded, '$.dnsQName', 'STRING')
+      - name: query.type
+        expr: try_variant_get(_exploded, '$.dnsQRType', 'STRING')
+      - name: query.class
+        literal: IN
+      - name: query.opcode
+        literal: Query
+      - name: query.opcode_id
+        expr: CAST(0 AS INT)
+      - name: answers
+        expr: |
+          ARRAY(NAMED_STRUCT(
+            'class',      'IN',
+            'flag_ids',   FILTER(ARRAY(CASE WHEN try_variant_get(_exploded, '$.dnsAuthoritative', 'BOOLEAN') THEN 1 ELSE NULL END), x -> x IS NOT NULL),
+            'flags',      FILTER(ARRAY(CASE WHEN try_variant_get(_exploded, '$.dnsAuthoritative', 'BOOLEAN') THEN 'Authoritative' ELSE NULL END), x -> x IS NOT NULL),
+            'packet_uid', try_variant_get(_exploded, '$.dnsID', 'INT'),
+            'rdata',      COALESCE(
+                            try_variant_get(_exploded, '$.A', 'STRING'),
+                            try_variant_get(_exploded, '$.AAAA', 'STRING'),
+                            try_variant_get(_exploded, '$.CNAME', 'STRING'),
+                            try_variant_get(_exploded, '$.MX', 'STRING'),
+                            try_variant_get(_exploded, '$.NS', 'STRING'),
+                            try_variant_get(_exploded, '$.PTR', 'STRING'),
+                            try_variant_get(_exploded, '$.TXT', 'STRING'),
+                            try_variant_get(_exploded, '$.SOA', 'STRING')
+                          ),
+            'ttl',        try_variant_get(_exploded, '$.dnsTTL', 'INT'),
+            'type',       CASE CAST(try_variant_get(_exploded, '$.dnsQRType', 'INT') AS INT)
+                            WHEN 1 THEN 'A' WHEN 2 THEN 'NS' WHEN 5 THEN 'CNAME'
+                            WHEN 6 THEN 'SOA' WHEN 12 THEN 'PTR' WHEN 15 THEN 'MX'
+                            WHEN 16 THEN 'TXT' WHEN 28 THEN 'AAAA' WHEN 33 THEN 'SRV'
+                            WHEN 255 THEN 'ANY' WHEN 257 THEN 'CAA'
+                            ELSE try_variant_get(_exploded, '$.dnsQRType', 'STRING')
+                          END
+          ))
+      - name: rcode_id
+        expr: |
+          CAST(CASE WHEN try_variant_get(_exploded, '$.dnsNXDomain', 'BOOLEAN') THEN 3 ELSE 0 END AS INT)
+```
+
+**Scenario 3 — Silver pre-grouping + gold explode (complete):** one gold row per unique query hostname, with a full `answers` array. Use when the source array is mixed-query **and** you need a proper `query → answers` structure. This is still streaming-safe — grouping uses higher-order functions within a single row, not `GROUP BY` across rows.
+
+Silver — add a `dns_queries` field that reshapes the flat array into one struct per unique `dnsQName`:
+
+```yaml
+silver:
+  transform:
+    - name: your_silver_table
+      fields:
+        - name: dns_queries
+          expr: |
+            TRANSFORM(
+              ARRAY_DISTINCT(
+                TRANSFORM(CAST(dnsRecords AS ARRAY<VARIANT>), r -> try_variant_get(r, '$.dnsQName', 'STRING'))
+              ),
+              qname -> NAMED_STRUCT(
+                'hostname', qname,
+                'rcode_id', CAST(try_variant_get(
+                              element_at(FILTER(CAST(dnsRecords AS ARRAY<VARIANT>),
+                                r -> try_variant_get(r, '$.dnsQName', 'STRING') = qname), 1),
+                              '$.dnsRCode', 'INT') AS INT),
+                'answers',  TRANSFORM(
+                              FILTER(CAST(dnsRecords AS ARRAY<VARIANT>),
+                                r -> try_variant_get(r, '$.dnsQName', 'STRING') = qname),
+                              r -> NAMED_STRUCT(
+                                'class',      'IN',
+                                'flag_ids',   FILTER(ARRAY(CASE WHEN try_variant_get(r, '$.dnsAuthoritative', 'BOOLEAN') THEN 1 ELSE NULL END), x -> x IS NOT NULL),
+                                'flags',      FILTER(ARRAY(CASE WHEN try_variant_get(r, '$.dnsAuthoritative', 'BOOLEAN') THEN 'Authoritative' ELSE NULL END), x -> x IS NOT NULL),
+                                'packet_uid', try_variant_get(r, '$.dnsID', 'INT'),
+                                'rdata',      COALESCE(
+                                                try_variant_get(r, '$.A', 'STRING'),
+                                                try_variant_get(r, '$.AAAA', 'STRING'),
+                                                try_variant_get(r, '$.CNAME', 'STRING'),
+                                                try_variant_get(r, '$.MX', 'STRING'),
+                                                try_variant_get(r, '$.NS', 'STRING'),
+                                                try_variant_get(r, '$.PTR', 'STRING'),
+                                                try_variant_get(r, '$.TXT', 'STRING'),
+                                                try_variant_get(r, '$.SOA', 'STRING')
+                                              ),
+                                'ttl',        try_variant_get(r, '$.dnsTTL', 'INT'),
+                                'type',       CASE CAST(try_variant_get(r, '$.dnsQRType', 'INT') AS INT)
+                                                WHEN 1 THEN 'A' WHEN 2 THEN 'NS' WHEN 5 THEN 'CNAME'
+                                                WHEN 6 THEN 'SOA' WHEN 12 THEN 'PTR' WHEN 15 THEN 'MX'
+                                                WHEN 16 THEN 'TXT' WHEN 28 THEN 'AAAA' WHEN 33 THEN 'SRV'
+                                                WHEN 255 THEN 'ANY' WHEN 257 THEN 'CAA'
+                                                ELSE try_variant_get(r, '$.dnsQRType', 'STRING')
+                                              END
+                              )
+                            )
+              )
+            )
+```
+
+Gold — explode `dns_queries`, one row per unique hostname:
+
+```yaml
+gold:
+  - name: dns_activity
+    input: your_silver_table
+    explode: dns_queries       # one gold row per unique dnsQName
+    fields:
+      - name: query.hostname
+        expr: _exploded.hostname
+      - name: query.type
+        expr: element_at(_exploded.answers, 1).type
+      - name: query.class
+        literal: IN
+      - name: query.opcode
+        literal: Query
+      - name: query.opcode_id
+        expr: CAST(0 AS INT)
+      - name: answers
+        expr: _exploded.answers
+      - name: rcode_id
+        expr: _exploded.rcode_id
+      - name: rcode
+        expr: |
+          CASE _exploded.rcode_id
+            WHEN 0 THEN 'NoError'  WHEN 1 THEN 'FormErr'   WHEN 2 THEN 'ServFail'
+            WHEN 3 THEN 'NXDomain' WHEN 4 THEN 'NotImp'    WHEN 5 THEN 'Refused'
+            WHEN 6 THEN 'YXDomain' WHEN 7 THEN 'YXRRSet'   WHEN 8 THEN 'NXRRSet'
+            WHEN 9 THEN 'NotAuth'  WHEN 10 THEN 'NotZone'
+            WHEN 16 THEN 'BADSIG'  WHEN 17 THEN 'BADKEY'   WHEN 18 THEN 'BADTIME'
+            ELSE 'Other'
+          END
+```
+
+**Scenario comparison:**
+
+| | Scenario 1 | Scenario 2 | Scenario 3 |
+|---|---|---|---|
+| Source array | Single query per event | Mixed queries | Mixed queries |
+| Gold rows per source event | 1 | N (one per record) | M (one per unique hostname) |
+| `answers` completeness | Full | Single element | Full, grouped by hostname |
+| Streaming safe | Yes | Yes | Yes |
+| Complexity | Low | Low | Medium |
+
 ---
 
 ## Gold: System Activity Fields
