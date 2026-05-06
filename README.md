@@ -99,8 +99,7 @@ dsl_lite/
 │   └── profiler/
 │       ├── profiler_helpers.py      # Profiler helper functions (loaded via %run)
 │       └── pipeline_profiler.py     # Schema diff, data profile, E2E sample run, OCSF coverage
-├── ocsf/                         # OCSF field templates (22 event classes + customer extensions)
-│   └── extensions/               #   customer DDL extension examples
+├── ocsf/                         # OCSF field templates (22 event classes)
 ├── docs/                         # Reference documentation
 │   ├── dsl_lite_features/        # Pipeline & framework guides
 │   │   ├── architecture.md       # Medallion architecture, data flow, OCSF metadata, performance
