@@ -71,11 +71,11 @@ bronze:
           'service',            'okta_system_log',
           'org_name',           'Org A',
           'org_id',             'ORG-A-001',
-          'org_type',           'enterprise',
+          'org_type',           'internal',
           'confidentiality',    'Confidential',
           'confidentiality_id', 2,
-          'category',           'Governmental',
-          'category_id',        2,
+          'category',           'Security',
+          'category_id',        6,
           'contains_pii',       true
         )
         WHEN _metadata.file_path RLIKE '/org-b/' THEN named_struct(
@@ -83,10 +83,10 @@ bronze:
           'org_name',           'Org B',
           'org_id',             'ORG-B-007',
           'org_type',           'partner',
-          'confidentiality',    'Unclassified',
-          'confidentiality_id', 1,
-          'category',           'Governmental',
-          'category_id',        2,
+          'confidentiality',    'Private',
+          'confidentiality_id', 5,
+          'category',           'Security',
+          'category_id',        6,
           'contains_pii',       false
         )
       END as data_policy
