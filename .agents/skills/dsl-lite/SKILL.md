@@ -212,7 +212,7 @@ bronze:
       broadcast: true
 ```
 
-See [references/5-lookup-joins.md](references/5-lookup-joins.md) for the full configuration reference.
+See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full configuration reference.
 
 ---
 
@@ -224,11 +224,11 @@ See [references/5-lookup-joins.md](references/5-lookup-joins.md) for the full co
 | [references/2-bronze-patterns.md](references/2-bronze-patterns.md) | Timestamp patterns, multi-pass preTransform, lookup order of ops |
 | [references/3-silver-patterns.md](references/3-silver-patterns.md) | try_variant_get, REGEXP_EXTRACT, TRY_CAST rules, multiple transforms |
 | [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) | OCSF table catalog, required fields, enum values, endpoint patterns |
-| [references/5-lookup-joins.md](references/5-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
-| [references/6-gold-tables.md](references/6-gold-tables.md) | Per-table field listings and struct schemas for all 22 OCSF tables |
-| [references/7-preset-patterns.md](references/7-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |
-| [references/8-data-policy.md](references/8-data-policy.md) | `data_policy` bronze postTransform template and gold OCSF mapping for enterprise deployments |
-| [references/9-gold-expressions.md](references/9-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
+| [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
+| [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 22 OCSF tables |
+| [references/8-preset-patterns.md](references/8-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |
+| [references/9-data-policy.md](references/9-data-policy.md) | `data_policy` bronze postTransform template and gold OCSF mapping for enterprise deployments |
+| [references/6-gold-expressions.md](references/6-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
 
 ---
 

@@ -269,7 +269,7 @@ The exploded column can be **ARRAY**, **MAP**, or **VARIANT**:
 
 In both cases use `try_variant_get(_exploded, '$.field', 'STRING')` in field expressions.
 
-See [references/7-preset-patterns.md](7-preset-patterns.md) §10 for DNS-specific explode scenarios.
+See [references/8-preset-patterns.md](8-preset-patterns.md) §10 for DNS-specific explode scenarios.
 
 ---
 

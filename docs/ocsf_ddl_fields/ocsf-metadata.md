@@ -140,7 +140,7 @@ STRUCT<
 - `metadata.processed_time` — always `expr: CURRENT_TIMESTAMP()`.
 - `metadata.logged_time` — always `from: time`.
 - `metadata.log_source`, `metadata.profiles`, `metadata.sequence` — optional; use `CAST(NULL AS ...)` if not populated.
-- `metadata.data_classifications` and `metadata.reporter` — optional; populate via the `data_policy` bronze postTransform block (see `references/8-data-policy.md`) or leave NULL.
+- `metadata.data_classifications` and `metadata.reporter` — optional; populate via the `data_policy` bronze postTransform block (see `references/9-data-policy.md`) or leave NULL.
 
 ---
 

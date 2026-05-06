@@ -90,7 +90,7 @@
 # MAGIC |---|---|---|
 # MAGIC | `output_path` | _(empty)_ | Where to write the final YAML. Must start with `/Workspace/` or `/Volumes/`. Blank = skip save. |
 # MAGIC | `overwrite` | `false` | Allow overwriting an existing file at `output_path`. |
-# MAGIC | `data_policy` | `false` | When `true`, instructs the model to add a `data_policy` bronze `postTransform` block and gold OCSF mapping fields (`metadata.reporter`, `metadata.data_classifications`) per `references/8-data-policy.md`. For enterprise deployments requiring org context and data classification. |
+# MAGIC | `data_policy` | `false` | When `true`, instructs the model to add a `data_policy` bronze `postTransform` block and gold OCSF mapping fields (`metadata.reporter`, `metadata.data_classifications`) per `references/9-data-policy.md`. For enterprise deployments requiring org context and data classification. |
 
 # COMMAND ----------
 
@@ -169,7 +169,7 @@ source_docs_block = (
 data_policy_block = (
     "\ndata_policy requirement: REQUIRED — include the bronze `postTransform` block and/or "
     "gold OCSF mapping fields (`metadata.reporter`, `metadata.data_classifications`) per "
-    "`references/8-data-policy.md`. Only include sections applicable to the layers being "
+    "`references/9-data-policy.md`. Only include sections applicable to the layers being "
     "generated. Fill all `<placeholders>` with realistic values.\n"
 ) if data_policy else ""
 overwrite            = dbutils.widgets.get("overwrite").strip().lower() == "true"

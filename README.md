@@ -343,7 +343,7 @@ DSL Lite provides starter templates in the `ocsf/` directory for common security
 | Medallion architecture, data flow, OCSF metadata, performance | [docs/dsl_lite_features/architecture.md](docs/dsl_lite_features/architecture.md) |
 | Skipping layers, per-table catalog/DB, fully qualified paths | [docs/dsl_lite_features/advanced-configuration.md](docs/dsl_lite_features/advanced-configuration.md) |
 | Checkpoint resets (SDP & SSS) + gold table cleanup | [docs/dsl_lite_features/advanced-configuration.md#checkpoint-resets-in-sdp-spark-declarative-pipeline](docs/dsl_lite_features/advanced-configuration.md#checkpoint-resets-in-sdp-spark-declarative-pipeline) |
-| Lookup joins (geolocation, user mapping, threat intel) | [.agents/skills/dsl-lite/references/5-lookup-joins.md](.agents/skills/dsl-lite/references/5-lookup-joins.md) |
+| Lookup joins (geolocation, user mapping, threat intel) | [.agents/skills/dsl-lite/references/7-lookup-joins.md](.agents/skills/dsl-lite/references/7-lookup-joins.md) |
 
 ---
 
