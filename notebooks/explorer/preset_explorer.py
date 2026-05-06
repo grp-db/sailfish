@@ -16,7 +16,7 @@
 # MAGIC 3. Click **Run All** — each layer displays its output below the cell
 # MAGIC 4. Tweak your YAML and re-run the affected cell to iterate
 # MAGIC
-# MAGIC See `tutorials/building-a-preset-end-to-end.md` for a full walkthrough.
+# MAGIC See `CONTRIBUTING.md` for the full development walkthrough.
 # MAGIC
 # MAGIC > **⚠️ Serverless environment version**
 # MAGIC > This notebook imports `pyyaml`, which is bundled in serverless environment **v2+**.
@@ -75,7 +75,7 @@
 # MAGIC    STRING workaround.
 # MAGIC
 # MAGIC **What to do instead**: deploy the preset directly to a small dev SDP target and validate there.
-# MAGIC See `bundles/aws/vpc_flowlogs/` for the bundle config and `tutorials/adding-a-bundle.md` for the
+# MAGIC See `bundles/examples/aws/vpc_flowlogs/` for the bundle config and `CONTRIBUTING.md` for the
 # MAGIC deploy workflow. The explorer remains useful for JSON-based presets and for plain text/syslog
 # MAGIC sources where `value: STRING` is the intended payload type.
 

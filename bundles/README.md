@@ -277,7 +277,7 @@ Then set `sss_checkpoints_base` in `databricks.yml` to point to it.
 
 ## Adding a New Bundle
 
-See **[tutorials/adding-a-bundle.md](../tutorials/adding-a-bundle.md)** for a step-by-step walkthrough.
+See **[CONTRIBUTING.md](../../CONTRIBUTING.md#step-3--add-a-bundle)** for a step-by-step walkthrough.
 
 Templates for all three bundle files live in `bundles/templates/` — copy and fill in placeholders rather than copying from an existing bundle.
 

@@ -1,5 +1,5 @@
 ---
-name: dsl-lite-preset-dev
+name: dsl-lite
 description: >
   Develop, modify, and improve DSL Lite data ingestion presets — YAML-based declarative ETL
   pipelines that transform raw security logs through Bronze/Silver/Gold layers into
