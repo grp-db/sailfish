@@ -60,28 +60,31 @@ author: "<initials>"                   # placeholder — fill in your initials b
 autoloader:
   inputs:
     - /Volumes/<catalog>/<schema>/raw/<source>/<source_type>/
-  format: text | json | csv | parquet
+  format: text                          # text | json | csv | parquet
   cloudFiles:                           # text/syslog only
     schemaHints: "value string"
+  # format: json                        # omit cloudFiles for JSON
 
 bronze:
   name: <source>_<source_type>_bronze
+  clusterBy: [time]                     # always required
   # loadAsSingleVariant: true           # JSON or CSV-with-header only
   preTransform:
     -
       - CAST('<source>' AS STRING) AS source
       - CAST('<source_type>' AS STRING) AS sourcetype
       - <timestamp_expr> as time
-      - "value"                         # or "data" for JSON/CSV-with-header (loadAsSingleVariant: true)
+      - "value"                         # or "data" for JSON (loadAsSingleVariant: true)
       # Engine auto-injects: _metadata, date, processed_time, dsl_id
-  lookups: []                           # optional enrichment joins
-  postTransform: []                     # optional — runs after lookups
-  drop: []                              # optional — remove columns by name
+  # lookups: []                         # optional enrichment joins
+  # postTransform: []                   # optional — runs after lookups
+  # drop: []                            # optional — remove columns by name
 
 silver:
   transform:
     - name: <source>_<source_type>_silver
-      filter: <optional predicate>
+      clusterBy: [time]                 # always required
+      # filter: <optional predicate>
       fields:
         - name: field_name
           expr: <Spark SQL expression>  # or `from: <column>` or `literal: <value>`
