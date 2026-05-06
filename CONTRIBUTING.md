@@ -26,7 +26,7 @@ git checkout -b feature/my-source-sourcetype
 
 ### Step 1 — Build the preset
 
-Follow [tutorials/building-a-preset-end-to-end.md](tutorials/building-a-preset-end-to-end.md).
+Throughout these steps, replace `<source>` and `<source_type>` with your actual values (e.g. `source=palo_alto`, `source_type=firewall`).
 
 **Option A — Agent-assisted (recommended for new sources)**
 
@@ -40,16 +40,41 @@ Use the **Preset Agent** notebook (`notebooks/agent/preset_agent.py`) in your Da
 **Option B — Manual (copy the template)**
 
 ```bash
-mkdir -p pipelines/examples/<source>/<source_type>
-cp pipelines/templates/preset.yaml pipelines/examples/<source>/<source_type>/preset.yaml
-# Edit the preset — replace all placeholders, add autoloader path, parse fields
+# Customer preset (most common):
+mkdir -p pipelines/customers/<source>/<source_type>
+cp pipelines/templates/preset.yaml pipelines/customers/<source>/<source_type>/preset.yaml
+
+# OR public example:
+# mkdir -p pipelines/examples/<source>/<source_type>
+# cp pipelines/templates/preset.yaml pipelines/examples/<source>/<source_type>/preset.yaml
 ```
 
-> Public contributions go under `pipelines/examples/`. Customer-private work belongs under `pipelines/customers/` (gitignored — see [pipelines/customers/README.md](pipelines/customers/README.md)) and isn't part of the public contribution flow.
+Replace every `<source>`, `<source_type>`, and other placeholder values. The template includes commented alternatives for text/syslog and JSON formats.
+
+> Public contributions go under `pipelines/examples/`. Customer-private work belongs under `pipelines/customers/` and isn't part of the public contribution flow.
 
 **Iterate with the Preset Explorer**
 
-Use the **Preset Explorer** notebook (`notebooks/explorer/preset_explorer.py`) in your Databricks workspace to run bronze, silver, and gold transforms interactively against real sample data and iterate on the YAML before committing.
+Use the **Preset Explorer** notebook (`notebooks/explorer/preset_explorer.py`) to run bronze, silver, and gold transforms interactively against real sample data before committing.
+
+| Widget | Value |
+|--------|-------|
+| `preset_file` | `/Workspace/Users/<you>/dsl_lite/pipelines/customers/<source>/<source_type>/preset.yaml` |
+| `sample_data_path` | `/Volumes/.../sample.log` (or leave blank to use `autoloader.inputs[0]`) |
+| `display_limit` | `50` (increase for edge-case validation) |
+
+Click **Run All** and verify each layer:
+
+- **Bronze** — `time`, `source`, `sourcetype` populated; engine-injected fields (`date`, `_metadata`, `processed_time`, `dsl_id`) present. If `time` is null, fix the timestamp regex/cast in `preTransform`.
+- **Silver** — parsed fields extracted with correct types. Empty strings → adjust `REGEXP_EXTRACT` pattern or JSON path. Wrong type → add an explicit `TRY_CAST`.
+- **Gold** — OCSF struct populated. Null `metadata` fields → check `source`/`sourcetype` flowed from bronze. Missing nested fields (e.g. `src_endpoint.ip`) → check dot-notation field name in YAML.
+
+**Tips:**
+- Start with `silver.utils.unreferencedColumns.preserve: true` — keeps all bronze columns available in gold while building the mapping.
+- Use `display_limit: 200+` when validating edge cases (multiline logs, null fields, rare event types).
+- Set `metadata.log_version` from the start (e.g. `my_source@my_type:version@1.0`) — incrementing it on breaking mapping changes enables targeted record cleanup.
+
+---
 
 ### Step 2 — Validate the preset
 
@@ -61,25 +86,124 @@ All checks must pass (no `✗` errors) before opening a PR. Warnings (`⚠`) are
 
 For migration scenarios (replacing a legacy table), also run the **Pipeline Profiler** (`notebooks/profiler/pipeline_profiler.py`) to compare schemas, null rates, and OCSF coverage against the legacy table before cutover.
 
+---
+
 ### Step 3 — Add a bundle
 
-Follow [tutorials/adding-a-bundle.md](tutorials/adding-a-bundle.md):
+Bundles live under `bundles/customers/<source>/<source_type>/` (customer-private) or `bundles/examples/<source>/<source_type>/` (public reference). Use `customers` for any real customer work.
+
+**Copy the templates:**
 
 ```bash
-mkdir -p bundles/examples/<source>/<source_type>/resources
-cp bundles/templates/databricks.yml bundles/examples/<source>/<source_type>/databricks.yml
-cp bundles/templates/sdp.yml        bundles/examples/<source>/<source_type>/resources/sdp.yml
-cp bundles/templates/sss.yml        bundles/examples/<source>/<source_type>/resources/sss.yml
-# Replace all <source>/<source_type> placeholders
-# Set the `collection` variable default to "examples" (default in template is "customers")
+DEST=bundles/customers/<source>/<source_type>
+mkdir -p $DEST/resources
+cp bundles/templates/databricks.yml $DEST/databricks.yml
+cp bundles/templates/sdp.yml        $DEST/resources/sdp.yml
+cp bundles/templates/sss.yml        $DEST/resources/sss.yml
 ```
 
-Validate the bundle locally (requires Databricks CLI configured):
+**Replace placeholders** — each template uses `<source>`, `<source_type>`, `<SOURCE>`, and `<SOURCE_TYPE>`:
+
+| Placeholder | Example |
+|---|---|
+| `<source>` | `palo_alto` |
+| `<source_type>` | `firewall` |
+| `<SOURCE>` | `Palo Alto` |
+| `<SOURCE_TYPE>` | `Firewall` |
+
+`databricks.yml` fields to update:
+
+| Find | Replace with |
+|---|---|
+| `dsl_lite_<source>_<source_type>` | `dsl_lite_palo_alto_firewall` |
+| `default: "<source>"` (bronze/silver database) | `default: "palo_alto"` |
+| `collection` default | already `customers` in template — change to `examples` only for public examples |
+
+`resources/sdp.yml` fields to update:
+
+| Find | Replace with |
+|---|---|
+| `<source>_<source_type>_sdp` | `palo_alto_firewall_sdp` |
+| `<SOURCE> <SOURCE_TYPE> (SDP)` | `Palo Alto Firewall (SDP)` |
+
+`resources/sss.yml` fields to update:
+
+| Find | Replace with |
+|---|---|
+| `<source>_<source_type>_sss` | `palo_alto_firewall_sss` |
+| `<SOURCE> <SOURCE_TYPE> (SSS)` | `Palo Alto Firewall (SSS)` |
+| `<source>_<source_type>` (checkpoint subdirectory) | `palo_alto_firewall` |
+
+**Set variables** — fill in the `targets` section of `databricks.yml`:
+
+```yaml
+targets:
+  dev:
+    workspace:
+      host: "https://<your-workspace>.azuredatabricks.net"
+      profile: DEFAULT
+    variables:
+      bronze_catalog: "cyber_lakehouse"
+      silver_catalog: "cyber_lakehouse"
+      gold_catalog:   "cyber_lakehouse"
+      # bronze/silver/gold_database default to ${workspace.current_user.short_name} in dev
+    presets:
+      pipelines_development: true
+      trigger_pause_status: PAUSED
+
+  stg:
+    workspace:
+      host: "https://<your-stg-workspace>.azuredatabricks.net"
+      profile: DEFAULT
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    variables:
+      bronze_catalog: "cyber_lakehouse"
+      silver_catalog: "cyber_lakehouse"
+      gold_catalog:   "cyber_lakehouse"
+      bronze_database: "palo_alto"
+      silver_database: "palo_alto"
+      gold_database:   "ocsf"
+    presets:
+      trigger_pause_status: PAUSED
+
+  prd:
+    workspace:
+      host: "https://<your-prd-workspace>.azuredatabricks.net"
+      profile: DEFAULT
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    variables:
+      bronze_catalog: "cyber_lakehouse"
+      silver_catalog: "cyber_lakehouse"
+      gold_catalog:   "cyber_lakehouse"
+      bronze_database: "palo_alto"
+      silver_database: "palo_alto"
+      gold_database:   "ocsf"
+    presets:
+      trigger_pause_status: UNPAUSED
+```
+
+**Select execution mode** — in `databricks.yml`, uncomment the mode you want:
+
+```yaml
+# SDP (recommended, serverless):
+include:
+  - resources/sdp.yml
+
+# SSS (classic compute):
+# include:
+#   - resources/sss.yml
+```
+
+**Validate and deploy:**
 
 ```bash
-cd bundles/examples/<source>/<source_type>
+cd bundles/customers/<source>/<source_type>
 databricks bundle validate -t dev
+databricks bundle deploy -t dev
+databricks bundle run <source>_<source_type>_sdp -t dev
 ```
+
+---
 
 ### Step 4 — Update the Available Bundles table
 
@@ -88,6 +212,8 @@ Add a row to the **Available Bundles** table in [bundles/README.md](bundles/READ
 ```markdown
 | `<source>/<source_type>` | `<source>_<source_type>_sdp` | `<source>_<source_type>_sss` | <ocsf_tables> |
 ```
+
+---
 
 ### Step 5 — Open a PR
 
