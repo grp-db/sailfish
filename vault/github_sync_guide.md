@@ -13,6 +13,17 @@ This guide covers syncing `grp-db/dsl_lite` to a customer-owned GitHub repo. Use
     (upstream)                                                            (origin)
 ```
 
+### Customer-only files (never exist in grp-db/dsl_lite)
+
+The following paths exist **only in the customer repo** and must never be overwritten by a sync:
+
+| Path | Purpose |
+|---|---|
+| `bundles/customers/<source>/<sourcetype>/` | Customer-specific DABs bundle configs |
+| `pipelines/customers/<source>/<sourcetype>/` | Customer-specific pipeline definitions |
+
+Because these paths do not exist in the internal repo, a standard `git push` (without `--force`) will preserve them automatically — git only updates files that are tracked in both histories.
+
 ---
 
 ## Setup (first time, or after a cluster restart)
@@ -39,8 +50,20 @@ Replace `<token>` with a GitHub PAT that has write access to the customer repo.
 ```bash
 cd dsl_lite
 git pull upstream main
-git push origin main --force
+git push origin main
 ```
+
+> **No `--force`.** Dropping `--force` preserves customer-only files that exist on the customer repo's `main` branch but not in the internal repo. Git merges both histories rather than replacing the customer branch entirely.
+
+If the push is rejected because the customer repo has diverged, pull it in first and resolve any conflicts:
+
+```bash
+git pull origin main --allow-unrelated-histories
+# resolve any conflicts, then:
+git push origin main
+```
+
+Conflicts will only occur if the **same file** was modified in both the internal repo and the customer repo. Customer-only files (listed above) will never conflict since they don't exist in the internal repo.
 
 ---
 
@@ -55,6 +78,6 @@ git push origin main --force
 
 ## Notes
 
-- `--force` is required because the customer repo may have diverged (e.g. local config changes). If the customer has made changes they want to preserve, merge manually instead of force-pushing.
 - If the customer repo doesn't exist yet, create it on GitHub first (empty, no README) before running setup.
 - For customers using DABs exclusively, the Repos sync step is optional — the bundle deploy reads source files from workspace paths directly.
+- If you need to add a new customer-specific file, commit it directly to the customer repo. It will survive future syncs as long as it doesn't share a path with any file in the internal repo.
