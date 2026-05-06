@@ -170,7 +170,7 @@ silver:
 
 
 # ── Gold (OCSF) ────────────────────────────────────────────────────────────────
-# One entry per OCSF table.  TIP: copy fields from ocsf_templates/<category>/<name>.yaml
+# One entry per OCSF table.  TIP: copy fields from ocsf/<category>/<name>.yaml
 # Available tables: network_activity, dns_activity, http_activity, ssh_activity,
 #   authentication, authorize_session, user_access, account_change, group_management,
 #   process_activity, file_activity, script_activity,

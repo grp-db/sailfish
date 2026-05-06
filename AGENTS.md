@@ -10,7 +10,7 @@ DSL Lite is a declarative data pipeline framework for ingesting and normalizing 
 - `pipelines/<source>/<source_type>/preset.yaml` — Data ingestion presets (one per log source)
 - `pipelines/templates/preset.yaml` — Annotated template for new presets
 - `bundles/` — Declarative Automation Bundle definitions for deployment
-- `ocsf_templates/` — Ready-made OCSF field lists for all 22 event classes; `extensions/` subfolder for customer DDL extensions
+- `ocsf/` — Ready-made OCSF field lists for all 22 event classes; `extensions/` subfolder for customer DDL extensions
 - `docs/dsl_lite_features/` — Architecture overview and advanced deployment configuration
 - `docs/ocsf_ddl_fields/` — DDL and field reference for common OCSF structs (metadata, endpoint, ids, cloud, connection_info, traffic, enrichments, IAM)
 - `notebooks/explorer/` — Interactive preset development and testing (`preset_explorer.py`)

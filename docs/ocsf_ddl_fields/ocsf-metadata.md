@@ -146,4 +146,4 @@ STRUCT<
 
 ## Where it's used
 
-Every OCSF table in this repo has a `metadata` column with this shape. The `ocsf_templates/` directory has a ready-made `metadata.*` field block for every event class.
+Every OCSF table in this repo has a `metadata` column with this shape. The `ocsf/` directory has a ready-made `metadata.*` field block for every event class.

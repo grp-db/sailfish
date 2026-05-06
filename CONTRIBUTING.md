@@ -242,7 +242,7 @@ make validate-presets
 ## Updating OCSF Templates
 
 If you add or change fields in `notebooks/ddl/create_ocsf_tables.py`, run the vault
-utilities to keep `ocsf_templates/` in sync:
+utilities to keep `ocsf/` in sync:
 
 ```bash
 # Check which templates are missing fields
@@ -268,7 +268,7 @@ python3 vault/add_missing_fields.py
 
 ### Gold field ordering
 
-Follow the ordering in `ocsf_templates/` — category/class/type first, then activity,
+Follow the ordering in `ocsf/` — category/class/type first, then activity,
 then action/status, then time fields, then metadata, then endpoint/object structs,
 then `raw_data` and `unmapped` last.
 

@@ -1,6 +1,6 @@
 # DSL Lite — Gold Layer SQL Expression Templates
 
-Blueprint for OCSF gold mappings: standard CASE WHEN patterns for IDs/names and named_struct for nested fields. Use in pipeline YAML `gold[].fields[]` with `name` + `expr`, `literal`, or `from`. Nested structs can be built from dotted names (e.g. `metadata.version`) or a single `expr` with `named_struct`. Class- or source-specific edge cases → see table templates in `ocsf_templates/` and preset YAML examples.
+Blueprint for OCSF gold mappings: standard CASE WHEN patterns for IDs/names and named_struct for nested fields. Use in pipeline YAML `gold[].fields[]` with `name` + `expr`, `literal`, or `from`. Nested structs can be built from dotted names (e.g. `metadata.version`) or a single `expr` with `named_struct`. Class- or source-specific edge cases → see table templates in `ocsf/` and preset YAML examples.
 
 ---
 
@@ -336,7 +336,7 @@ Quick reference — which templates to use for each OCSF category's common field
 | `category_uid` / `category_name` | `CAST(1 AS INT)` / `literal: System Activity` |
 | `class_uid` | `1007` (process), `1001` (file), `1002` (script) |
 | `device.*` | Dotted — use `device.*` not `src_endpoint.*` for host context |
-| `file.*` / `process.*` | Dotted; refer to ocsf_templates for struct shapes |
+| `file.*` / `process.*` | Dotted; refer to ocsf for struct shapes |
 | `metadata` | Dotted or §2 metadata named_struct |
 | `severity` / `severity_id` | §1 severity templates |
 | `status` / `status_id` | §1 status templates |

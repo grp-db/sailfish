@@ -147,7 +147,7 @@ def add_fields_to_yaml(yaml_file: Path, missing_fields: Set[str]):
 def main():
     base_dir = Path(__file__).parent.parent
     py_file = base_dir / 'notebooks' / 'ddl' / 'create_ocsf_tables.py'
-    templates_dir = base_dir / 'ocsf_templates'
+    templates_dir = base_dir / 'ocsf'
     
     table_to_yaml = {
         'account_change': 'identity_access_management/account_change.yaml',

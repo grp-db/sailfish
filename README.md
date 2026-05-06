@@ -99,7 +99,7 @@ dsl_lite/
 │   └── profiler/
 │       ├── profiler_helpers.py      # Profiler helper functions (loaded via %run)
 │       └── pipeline_profiler.py     # Schema diff, data profile, E2E sample run, OCSF coverage
-├── ocsf_templates/               # OCSF field templates (22 event classes + customer extensions)
+├── ocsf/               # OCSF field templates (22 event classes + customer extensions)
 │   └── extensions/               #   customer DDL extension examples
 ├── docs/                         # Reference documentation
 │   ├── dsl_lite_features/        # Pipeline & framework guides
@@ -110,9 +110,8 @@ dsl_lite/
 ├── .agents/                      # AI agent skills (Claude Code / Augment)
 │   └── skills/
 │       └── dsl-lite/  # Preset authoring skill (SKILL.md + 9 reference files)
-├── vault/                        # Operational scripts and internal guides
+├── vault/                        # Operational scripts, internal guides, and customer primer (HTML + PDF)
 ├── raw_logs/                     # Sample logs for local development (one per source/source_type)
-├── DSL_Lite_Primer.html          # One-page customer/partner primer (print to PDF)
 ├── .github/
 │   └── CODEOWNERS                # Requires maintainer approval for all PRs to main
 ├── requirements.txt              # Python dependencies
@@ -169,7 +168,7 @@ To deploy a new data streaming pipeline you need:
 - **Preset configuration**: YAML files defining data transformations for your log source (located in `pipelines/` directory)
 - **Input location(s)**: Configure data source paths in the preset's `autoloader.inputs` section (only required if not skipping bronze layer)
 
-DSL Lite provides starter templates in the `ocsf_templates/` directory for common security log sources.
+DSL Lite provides starter templates in the `ocsf/` directory for common security log sources.
 
 ---
 

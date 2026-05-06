@@ -115,7 +115,7 @@ def standardize_template(yaml_file: Path, category_name: str, category_uid: int,
 
 def main():
     base_dir = Path(__file__).parent.parent
-    templates_dir = base_dir / 'ocsf_templates'
+    templates_dir = base_dir / 'ocsf'
     
     # Map table names to YAML file paths
     table_to_yaml = {

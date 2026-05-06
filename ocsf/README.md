@@ -4,7 +4,7 @@ This directory contains starter templates for mapping your data to OCSF (Open Cy
 
 ## Available Templates
 
-All 21 OCSF gold table templates are organized by category:
+All 22 OCSF gold table templates are organized by category:
 
 ### Network Activity (Category 4) - `network_activity/`
 - **network_activity.yaml** - Network connections, flows, and traffic (Class UID: 4001)
@@ -42,7 +42,7 @@ All 21 OCSF gold table templates are organized by category:
 ### 1. Copy a Template
 
 ```bash
-cp ocsf_templates/network_activity/network_activity.yaml pipelines/my_source/network_activity/preset.yaml
+cp ocsf/network_activity/network_activity.yaml pipelines/my_source/network_activity/preset.yaml
 ```
 
 ### 2. Update the Configuration
@@ -87,7 +87,7 @@ Edit the copied file and:
 
 ### 4. Complete Example
 
-See `pipelines/zeek/conn/preset.yaml` for a fully implemented example of network_activity mapping from Zeek connection logs.
+See `pipelines/examples/zeek/conn/preset.yaml` for a fully implemented example of network_activity mapping from Zeek connection logs.
 
 ## Required vs Optional Fields
 
@@ -204,11 +204,11 @@ OCSF uses dot notation for nested fields:
 
 - [OCSF Schema Browser](https://schema.ocsf.io/)
 - [OCSF GitHub](https://github.com/ocsf)
-- Example: `pipelines/zeek/conn/preset.yaml`
-- Schema Definitions: `create_ocsf_tables.py`
+- Example: `pipelines/examples/zeek/conn/preset.yaml`
+- Schema Definitions: `notebooks/ddl/create_ocsf_tables.py`
 
 ## Need Help?
 
-1. Check the complete example in `pipelines/zeek/conn/preset.yaml`
-2. Review the field definitions in `create_ocsf_tables.py`
+1. Check the complete example in `pipelines/examples/zeek/conn/preset.yaml`
+2. Review the field definitions in `notebooks/ddl/create_ocsf_tables.py`
 3. Consult the OCSF schema documentation at https://schema.ocsf.io/

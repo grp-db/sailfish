@@ -23,7 +23,7 @@
 | `data_security_finding` | 2006 | 2 | Findings |
 | `api_activity` | 6003 | 6 | Application Activity |
 
-**Ready-made field lists** for each table: `ocsf_templates/<category>/<table_name>.yaml`
+**Ready-made field lists** for each table: `ocsf/<category>/<table_name>.yaml`
 
 ---
 

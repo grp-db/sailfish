@@ -39,7 +39,7 @@ Pipelines (SDP) — no Python changes required.
 
 1. **Existing presets** in `pipelines/` — study similar data sources for patterns
 2. **Sample data** in `raw_logs/<source>/<source_type>/` — understand the raw format
-3. **OCSF templates** in `ocsf_templates/` — ready-made field lists for all 22 event classes
+3. **OCSF templates** in `ocsf/` — ready-made field lists for all 22 event classes
 4. **Preset template** at `pipelines/templates/preset.yaml` — annotated starter template
 5. **Architecture doc** at `docs/dsl_lite_features/architecture.md` — layer schemas, data flow
 6. **Reference files** bundled with this skill (see below)
@@ -186,7 +186,7 @@ Every gold table requires:
 - Metadata block: `metadata.version`, `metadata.product.*`, `metadata.log_provider`, `metadata.log_name`
 - Data preservation: `raw_data`, `unmapped`
 
-**TIP**: Copy the fields block from `ocsf_templates/<category>/<table_name>.yaml` instead of writing from scratch — all 22 OCSF event classes have ready-made templates.
+**TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 22 OCSF event classes have ready-made templates.
 
 See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for the full OCSF table catalog, required fields, enum values, and common patterns.
 
@@ -236,7 +236,7 @@ See [references/5-lookup-joins.md](references/5-lookup-joins.md) for the full co
 
 1. **Understand the data** — inspect sample files in `raw_logs/` or vendor documentation
 2. **Choose OCSF tables** — determine which gold tables fit the event types
-3. **Read ocsf_templates/** — get exact field names and types for target tables
+3. **Read ocsf/** — get exact field names and types for target tables
 4. **Study similar presets** — find existing presets in `pipelines/` for the same format (JSON/text)
 5. **Write autoloader + bronze** — configure ingest format and timestamp extraction
 6. **Write silver** — extract all fields needed for gold mapping
@@ -260,4 +260,4 @@ See [references/5-lookup-joins.md](references/5-lookup-joins.md) for the full co
 - **`clusterBy` is SSS mode only** — in SDP mode, run `ALTER TABLE ... CLUSTER BY (time, field)` after pipeline creation
 - **`metadata.log_provider` must always be a `literal`** — never use `from: source`. Hardcode the vendor name (e.g. `literal: okta`, `literal: github`). The `source` column is the same value but using a literal makes the intent clear and avoids column dependency.
 - **`metadata.log_name` must always be a `literal`** — never use `from: sourcetype`. Hardcode the source type (e.g. `literal: system_log`, `literal: gateway_dns`).
-- **Gold table names must match OCSF class names** — check `ocsf_templates/` for the exact name
+- **Gold table names must match OCSF class names** — check `ocsf/` for the exact name

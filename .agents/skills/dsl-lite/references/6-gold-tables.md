@@ -6,7 +6,7 @@ Always set `metadata.version: "1.7.0"` in every gold table.
 
 Per-table field listings for all supported OCSF event classes. Each section shows the dot-path
 field names used in the gold `fields:` block (DSL Lite auto-builds nested structs from dot-paths).
-The OCSF templates at `ocsf_templates/<category>/<table>.yaml` are the authoritative copy-paste
+The OCSF templates at `ocsf/<category>/<table>.yaml` are the authoritative copy-paste
 source; use this file for quick field lookup and struct schema reference.
 
 ---
@@ -225,7 +225,7 @@ Core fields:
 Plus all fields from: `src_endpoint.*`, `dst_endpoint.*`, `connection_info.*`, `traffic.*`,
 `metadata.*`, `enrichments`, `observables`, `cloud.*`, `policy.*`.
 
-> Template: `ocsf_templates/network_activity/network_activity.yaml`
+> Template: `ocsf/network_activity/network_activity.yaml`
 
 ---
 
@@ -251,7 +251,7 @@ Core fields same as `network_activity` plus:
 | `http_response.content_type` | STRING | Content-Type header |
 | `app_name` | STRING | Application name |
 
-> Template: `ocsf_templates/network_activity/http_activity.yaml`
+> Template: `ocsf/network_activity/http_activity.yaml`
 
 ---
 
@@ -274,7 +274,7 @@ Core fields same as `network_activity` plus:
 | `answers` | ARRAY | DNS answer records — see patterns in ref 7 |
 | `app_name` | STRING | Application or resolver name |
 
-> Template: `ocsf_templates/network_activity/dns_activity.yaml`
+> Template: `ocsf/network_activity/dns_activity.yaml`
 
 ---
 
@@ -294,7 +294,7 @@ Core fields same as `network_activity` plus:
 
 > Note: ssh_activity uses `auth_type`/`auth_type_id` (not `auth_protocol`). User info is nested under `actor.user.*`.
 
-> Template: `ocsf_templates/network_activity/ssh_activity.yaml`
+> Template: `ocsf/network_activity/ssh_activity.yaml`
 
 ---
 
@@ -312,7 +312,7 @@ Core fields same as `network_activity` plus:
 | `lease_dur` | INT | Lease duration in seconds |
 | `transaction_uid` | STRING | DHCP transaction ID |
 
-> Template: `ocsf_templates/network_activity/dhcp_activity.yaml`
+> Template: `ocsf/network_activity/dhcp_activity.yaml`
 
 ---
 
@@ -347,7 +347,7 @@ Core fields same as `network_activity` plus:
 Plus: `user.*`, `session.*`, `src_endpoint.*`, `dst_endpoint.*`, `service.*`,
 `actor.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
-> Template: `ocsf_templates/identity_access_management/authentication.yaml`
+> Template: `ocsf/identity_access_management/authentication.yaml`
 
 ---
 
@@ -372,7 +372,7 @@ Plus: `user.*`, `session.*`, `src_endpoint.*`, `dst_endpoint.*`, `service.*`,
 Plus: `user.*`, `session.*`, `src_endpoint.*`, `dst_endpoint.*`, `service.*`,
 `actor.*`, `policy.*`, `metadata.*`, `enrichments`, `observables`.
 
-> Template: `ocsf_templates/identity_access_management/authorize_session.yaml`
+> Template: `ocsf/identity_access_management/authorize_session.yaml`
 
 ---
 
@@ -392,7 +392,7 @@ Plus: `user.*`, `session.*`, `src_endpoint.*`, `dst_endpoint.*`, `service.*`,
 
 Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
-> Template: `ocsf_templates/identity_access_management/account_change.yaml`
+> Template: `ocsf/identity_access_management/account_change.yaml`
 
 ---
 
@@ -410,7 +410,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `user.name` | STRING | User added/removed (if applicable) |
 | `actor.user.name` | STRING | User who performed the action |
 
-> Template: `ocsf_templates/identity_access_management/group_management.yaml`
+> Template: `ocsf/identity_access_management/group_management.yaml`
 
 ---
 
@@ -451,7 +451,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `injection_type_id` | INT | 0=Unknown, 1=Remote Thread, 2=Memory Mapped, 99=Other |
 | `status_id` | INT | 1=Success, 2=Failure |
 
-> Template: `ocsf_templates/system_activity/process_activity.yaml`
+> Template: `ocsf/system_activity/process_activity.yaml`
 
 ---
 
@@ -476,7 +476,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `device.uid` | STRING | Device unique ID |
 | `status_id` | INT | 1=Success, 2=Failure |
 
-> Template: `ocsf_templates/system_activity/file_activity.yaml`
+> Template: `ocsf/system_activity/file_activity.yaml`
 
 ---
 
@@ -501,7 +501,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `device.hostname` | STRING | Device hostname |
 | `device.ip` | STRING | Device IP |
 
-> Template: `ocsf_templates/system_activity/script_activity.yaml`
+> Template: `ocsf/system_activity/script_activity.yaml`
 
 ---
 
@@ -534,7 +534,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `start_time` | TIMESTAMP | Scan start time |
 | `end_time` | TIMESTAMP | Scan end time |
 
-> Template: `ocsf_templates/findings/vulnerability_finding.yaml`
+> Template: `ocsf/findings/vulnerability_finding.yaml`
 
 ---
 
@@ -555,7 +555,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `device.hostname` | STRING | Affected device |
 | `resources` | ARRAY | Affected resources |
 
-> Template: `ocsf_templates/findings/data_security_finding.yaml`
+> Template: `ocsf/findings/data_security_finding.yaml`
 
 ---
 
@@ -610,7 +610,7 @@ that have triggered an alert (e.g. GitHub Dependabot alerts, CrowdStrike detecti
 
 Plus: `metadata.*`, `enrichments`, `observables`, `cloud.*`, `unmapped`.
 
-> No template yet — copy fields from `ocsf_templates/findings/data_security_finding.yaml` and adjust class_uid/class_name.
+> No template yet — copy fields from `ocsf/findings/data_security_finding.yaml` and adjust class_uid/class_name.
 
 ---
 
@@ -643,7 +643,7 @@ Plus: `metadata.*`, `enrichments`, `observables`, `cloud.*`, `unmapped`.
 
 Plus: `cloud.*`, `metadata.*`, `enrichments`, `observables`.
 
-> Template: `ocsf_templates/application_activity/api_activity.yaml`
+> Template: `ocsf/application_activity/api_activity.yaml`
 
 ---
 
@@ -678,7 +678,7 @@ Plus: `cloud.*`, `metadata.*`, `enrichments`, `observables`.
 
 > Note: Template header comment incorrectly shows "Class UID: 4007 | Category: Network Activity" — the correct values are class_uid 6005, category_uid 6 (Application Activity) as shown by the CAST literals in the template body.
 
-> Template: `ocsf_templates/network_activity/datastore_activity.yaml`
+> Template: `ocsf/network_activity/datastore_activity.yaml`
 
 ---
 
