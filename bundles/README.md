@@ -11,14 +11,10 @@ bundles/
     okta/system_log/
     zeek/conn/
     aws/vpc_flowlogs/
-  customers/                 ← customer-private bundles (gitignored)
+  customers/                 ← customer-private bundles
     <source>/<source_type>/
   templates/                 ← starting scaffolds for new bundles
 ```
-
-`bundles/customers/` is gitignored except for its README — drop new
-customer bundles in there and they won't be pushed to the public repo. See
-[bundles/customers/README.md](customers/README.md) for the convention.
 
 Each bundle deploys and operates independently — changes to one pipeline never affect another.
 
@@ -109,6 +105,7 @@ Each bundle's `databricks.yml` defines the same set of variables. All root-level
 
 | Variable | Default | Used by | Notes |
 |---|---|---|---|
+| `collection` | `"examples"` | SDP + SSS | Selects which `pipelines/` subfolder the bundle points at — `examples` for reference presets, `customers` for private presets |
 | `repo_path` | auto (`/Workspace/Users/<current-user>/dsl_lite`) | SDP + SSS | Resolves to current user's workspace path by default; override for CI/CD or Repos checkouts |
 | `bronze_catalog` | `""` | SDP only | Leave empty to use database name only |
 | `silver_catalog` | `""` | SDP only | Leave empty to use database name only |
@@ -119,6 +116,21 @@ Each bundle's `databricks.yml` defines the same set of variables. All root-level
 | `sss_checkpoints_base` | placeholder | SSS only | Base Volume path for streaming checkpoints |
 | `spark_version` | `"16.4.x-scala2.12"` | SSS only | DBR version for classic job clusters |
 | `node_type_id` | `"i3.xlarge"` | SSS only | AWS default — Azure: `Standard_D4ds_v5`, GCP: `n2-highmem-4` |
+
+### `collection` — pipeline collection
+
+The `collection` variable controls which subfolder under `pipelines/` the bundle reads its preset from. It defaults to `examples` (reference presets shipped with the repo). For customer-private presets, set it to `customers`:
+
+```yaml
+# bundles/customers/okta/system_log/databricks.yml
+variables:
+  collection:
+    default: customers   # points to pipelines/customers/okta/system_log/preset.yaml
+```
+
+The bundle path (`bundles/examples/` or `bundles/customers/`) and the pipeline path (`pipelines/examples/` or `pipelines/customers/`) always mirror each other — the `collection` variable keeps them in sync at deploy time without duplicating any source code.
+
+---
 
 ### `repo_path` — workspace path to dsl_lite
 
