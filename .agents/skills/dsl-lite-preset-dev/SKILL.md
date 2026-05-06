@@ -19,12 +19,12 @@ two collections:
 
 ```
 pipelines/examples/<source>/<source_type>/preset.yaml   ← reference presets shipped with the repo (public)
-pipelines/customers/<source>/<source_type>/preset.yaml  ← customer-private (gitignored)
+pipelines/customers/<source>/<source_type>/preset.yaml  ← customer-private
 ```
 
 For example:
 - `pipelines/examples/cloudflare/gateway_dns/preset.yaml` (public reference)
-- `pipelines/customers/okta/system_log/preset.yaml` (customer, gitignored)
+- `pipelines/customers/okta/system_log/preset.yaml` (customer-private)
 
 The matching bundle lives at `bundles/<collection>/.../<source>/<source_type>/`,
 and its `collection` variable in `databricks.yml` controls which `pipelines/`
