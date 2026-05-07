@@ -25,10 +25,12 @@ INSERT INTO <catalog>.<schema>.data_policy VALUES (
 
 -- ── Upsert multiple feed records (idempotent) ───────────────────────────────
 MERGE INTO <catalog>.<schema>.data_policy AS target
-USING (VALUES
-  ('<feed-id-1>', CAST('' AS VARIANT)),
-  ('<feed-id-2>', CAST('' AS VARIANT))
-) AS source(feed_id, data_policy)
+USING (
+  SELECT feed_id, data_policy FROM VALUES
+    ('<feed-id-1>', CAST('' AS VARIANT)),
+    ('<feed-id-2>', CAST('' AS VARIANT))
+  AS t(feed_id, data_policy)
+) AS source
 ON target.feed_id = source.feed_id
 WHEN MATCHED THEN UPDATE SET data_policy = source.data_policy
 WHEN NOT MATCHED THEN INSERT (feed_id, data_policy) VALUES (source.feed_id, source.data_policy);
