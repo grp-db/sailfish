@@ -1,0 +1,420 @@
+# AWS GuardDuty Findings preset
+# Format: JSON exported to S3 via GuardDuty publishing destination
+# S3 path: s3://bucket/prefix/UUID.jsonl.gz
+# Also supports EventBridge delivery (finding is in detail.*)
+# Documentation: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-summary.html
+name: aws_guardduty
+title: "AWS GuardDuty"
+author: "grp"
+description: "AWS GuardDuty security findings exported as JSON"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/guardduty/   # CHANGE ME
+  format: json
+
+bronze:
+  name: aws_guardduty_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('guardduty' AS STRING) AS sourcetype
+      - coalesce(
+          TRY_CAST(try_variant_get(data, '$.updatedAt', 'string') AS TIMESTAMP),
+          TRY_CAST(try_variant_get(data, '$.createdAt', 'string') AS TIMESTAMP),
+          current_timestamp()) as time
+      - "data"
+
+silver:
+  transform:
+    - name: aws_guardduty_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Core finding fields ------------
+        - name: id
+          expr: try_variant_get(data, '$.id', 'string')
+        - name: arn
+          expr: try_variant_get(data, '$.arn', 'string')
+        - name: type
+          expr: try_variant_get(data, '$.type', 'string')
+        - name: title
+          expr: try_variant_get(data, '$.title', 'string')
+        - name: description
+          expr: try_variant_get(data, '$.description', 'string')
+        - name: severity
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.severity', 'double'),
+              TRY_CAST(try_variant_get(data, '$.severity', 'int') AS DOUBLE))
+        # Note: confidence is only available via API, not in S3 export
+        - name: confidence
+          expr: try_variant_get(data, '$.confidence', 'double')
+        - name: schemaVersion
+          expr: try_variant_get(data, '$.schemaVersion', 'string')
+        # ------------ Account / Region ------------
+        - name: accountId
+          expr: try_variant_get(data, '$.accountId', 'string')
+        - name: region
+          expr: try_variant_get(data, '$.region', 'string')
+        - name: partition
+          expr: try_variant_get(data, '$.partition', 'string')
+        # ------------ Timestamps ------------
+        - name: createdAt
+          expr: TRY_CAST(try_variant_get(data, '$.createdAt', 'string') AS TIMESTAMP)
+        - name: updatedAt
+          expr: TRY_CAST(try_variant_get(data, '$.updatedAt', 'string') AS TIMESTAMP)
+        # ------------ Resource info ------------
+        - name: resourceType
+          expr: try_variant_get(data, '$.resource.resourceType', 'string')
+        - name: resourceRole
+          expr: try_variant_get(data, '$.service.resourceRole', 'string')
+        # EC2 instance details
+        - name: instanceId
+          expr: try_variant_get(data, '$.resource.instanceDetails.instanceId', 'string')
+        - name: instanceType
+          expr: try_variant_get(data, '$.resource.instanceDetails.instanceType', 'string')
+        - name: imageId
+          expr: try_variant_get(data, '$.resource.instanceDetails.imageId', 'string')
+        - name: instanceState
+          expr: try_variant_get(data, '$.resource.instanceDetails.instanceState', 'string')
+        - name: availabilityZone
+          expr: try_variant_get(data, '$.resource.instanceDetails.availabilityZone', 'string')
+        # IAM access key details
+        - name: accessKeyId
+          expr: try_variant_get(data, '$.resource.accessKeyDetails.accessKeyId', 'string')
+        - name: principalId
+          expr: try_variant_get(data, '$.resource.accessKeyDetails.principalId', 'string')
+        - name: userName
+          expr: try_variant_get(data, '$.resource.accessKeyDetails.userName', 'string')
+        - name: userType
+          expr: try_variant_get(data, '$.resource.accessKeyDetails.userType', 'string')
+        # S3 bucket (first entry — leaf key 'name' clashes with eks/ecs cluster names)
+        - name: s3_bucket_name
+          expr: try_variant_get(data, '$.resource.s3BucketDetails[0].name', 'string')
+        - name: s3_bucket_arn
+          expr: try_variant_get(data, '$.resource.s3BucketDetails[0].arn', 'string')
+        # Lambda details
+        - name: functionName
+          expr: try_variant_get(data, '$.resource.lambdaDetails.functionName', 'string')
+        - name: functionArn
+          expr: try_variant_get(data, '$.resource.lambdaDetails.functionArn', 'string')
+        # EKS/ECS cluster (leaf key 'name' clashes between eks/ecs)
+        - name: eks_cluster_name
+          expr: try_variant_get(data, '$.resource.eksClusterDetails.name', 'string')
+        - name: ecs_cluster_name
+          expr: try_variant_get(data, '$.resource.ecsClusterDetails.name', 'string')
+        # RDS
+        - name: dbInstanceIdentifier
+          expr: try_variant_get(data, '$.resource.rdsDbInstanceDetails.dbInstanceIdentifier', 'string')
+        # ------------ Action details ------------
+        - name: actionType
+          expr: try_variant_get(data, '$.service.action.actionType', 'string')
+        # Network connection
+        - name: connectionDirection
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.connectionDirection', 'string')
+        - name: protocol
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.protocol', 'string')
+        - name: conn_blocked
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.blocked', 'boolean')
+        - name: local_ip
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.service.action.networkConnectionAction.localIpDetails.ipAddressV4', 'string'),
+              try_variant_get(data, '$.service.action.networkConnectionAction.localIpDetails.ipAddressV6', 'string'))
+        - name: local_port
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.localPortDetails.port', 'int')
+        - name: remote_ip
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.service.action.networkConnectionAction.remoteIpDetails.ipAddressV4', 'string'),
+              try_variant_get(data, '$.service.action.networkConnectionAction.remoteIpDetails.ipAddressV6', 'string'))
+        - name: remote_port
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.remotePortDetails.port', 'int')
+        - name: remote_country
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.remoteIpDetails.country.countryName', 'string')
+        - name: cityName
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.remoteIpDetails.city.cityName', 'string')
+        - name: remote_org
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.remoteIpDetails.organization.org', 'string')
+        - name: remote_isp
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.remoteIpDetails.organization.isp', 'string')
+        - name: asn
+          expr: try_variant_get(data, '$.service.action.networkConnectionAction.remoteIpDetails.organization.asn', 'string')
+        # DNS request
+        - name: domain
+          expr: try_variant_get(data, '$.service.action.dnsRequestAction.domain', 'string')
+        - name: dns_blocked
+          expr: try_variant_get(data, '$.service.action.dnsRequestAction.blocked', 'boolean')
+        # AWS API call
+        - name: api
+          expr: try_variant_get(data, '$.service.action.awsApiCallAction.api', 'string')
+        - name: callerType
+          expr: try_variant_get(data, '$.service.action.awsApiCallAction.callerType', 'string')
+        - name: serviceName
+          expr: try_variant_get(data, '$.service.action.awsApiCallAction.serviceName', 'string')
+        - name: userAgent
+          expr: try_variant_get(data, '$.service.action.awsApiCallAction.userAgent', 'string')
+        - name: errorCode
+          expr: try_variant_get(data, '$.service.action.awsApiCallAction.errorCode', 'string')
+        - name: api_remote_ip
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.service.action.awsApiCallAction.remoteIpDetails.ipAddressV4', 'string'),
+              try_variant_get(data, '$.service.action.awsApiCallAction.remoteIpDetails.ipAddressV6', 'string'))
+        - name: api_remote_country
+          expr: try_variant_get(data, '$.service.action.awsApiCallAction.remoteIpDetails.country.countryName', 'string')
+        # Port probe (blocked flag)
+        - name: port_probe_blocked
+          expr: try_variant_get(data, '$.service.action.portProbeAction.blocked', 'boolean')
+        # RDS login
+        - name: rds_user
+          expr: try_variant_get(data, '$.resource.rdsDbUserDetails.user', 'string')
+        - name: rds_database
+          expr: try_variant_get(data, '$.resource.rdsDbUserDetails.database', 'string')
+        # ------------ Service metadata ------------
+        - name: detectorId
+          expr: try_variant_get(data, '$.service.detectorId', 'string')
+        - name: eventFirstSeen
+          expr: TRY_CAST(try_variant_get(data, '$.service.eventFirstSeen', 'string') AS TIMESTAMP)
+        - name: eventLastSeen
+          expr: TRY_CAST(try_variant_get(data, '$.service.eventLastSeen', 'string') AS TIMESTAMP)
+        - name: archived
+          expr: try_variant_get(data, '$.service.archived', 'boolean')
+        - name: finding_count
+          expr: try_variant_get(data, '$.service.count', 'int')
+        - name: featureName
+          expr: try_variant_get(data, '$.service.featureName', 'string')
+        # ------------ Threat intelligence ------------
+        - name: threatIntelligenceDetails
+          expr: try_variant_get(data, '$.service.evidence.threatIntelligenceDetails', 'variant')
+        # ------------ User feedback ------------
+        - name: userFeedback
+          expr: try_variant_get(data, '$.service.userFeedback', 'string')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # DETECTION FINDING — all GuardDuty findings
+  # ==========================================================================
+  - name: detection_finding
+    input: aws_guardduty_silver
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: activity
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: is_alert
+        expr: TRUE
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity (numeric 0-10 → OCSF 0-5) ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN severity >= 9.0 THEN 5
+            WHEN severity >= 7.0 THEN 4
+            WHEN severity >= 4.0 THEN 3
+            WHEN severity >= 0.1 THEN 2
+            ELSE 0
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity >= 9.0 THEN 'Critical'
+            WHEN severity >= 7.0 THEN 'High'
+            WHEN severity >= 4.0 THEN 'Medium'
+            WHEN severity >= 0.1 THEN 'Low'
+            ELSE 'Unknown'
+          END
+      - name: confidence_score
+        expr: TRY_CAST(confidence AS INT)
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: message
+        from: description
+      # ------------ Finding info ------------
+      - name: finding_info.title
+        from: title
+      - name: finding_info.desc
+        from: description
+      - name: finding_info.uid
+        from: id
+      - name: finding_info.analytic.name
+        from: type
+      - name: finding_info.analytic.type
+        literal: Rule
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      - name: finding_info.analytic.category
+        expr: |
+          REGEXP_EXTRACT(type, '^([^:]+)', 1)
+      - name: finding_info.first_seen_time
+        from: eventFirstSeen
+      - name: finding_info.last_seen_time
+        from: eventLastSeen
+      - name: finding_info.created_time
+        from: createdAt
+      - name: finding_info.modified_time
+        from: updatedAt
+      - name: finding_info.src_url
+        expr: |
+          concat(
+            'https://',
+            CASE
+              WHEN partition = 'aws-cn' THEN 'console.amazonaws.cn'
+              WHEN partition = 'aws-us-gov' THEN 'console.amazonaws-us-gov.com'
+              ELSE 'console.aws.amazon.com'
+            END,
+            '/guardduty/home?region=',
+            COALESCE(region, ''), '#/findings?fId=', COALESCE(id, ''))
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN archived = true THEN 99
+            ELSE 1
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN archived = true THEN 'Other'
+            ELSE 'Success'
+          END
+      # ------------ Disposition (blocked or detected) ------------
+      - name: disposition_id
+        expr: |
+          CASE
+            WHEN conn_blocked = true OR dns_blocked = true
+              OR port_probe_blocked = true THEN 2
+            ELSE 10
+          END
+      - name: disposition
+        expr: |
+          CASE
+            WHEN conn_blocked = true OR dns_blocked = true
+              OR port_probe_blocked = true THEN 'Blocked'
+            ELSE 'Detected'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN conn_blocked = true OR dns_blocked = true
+              OR port_probe_blocked = true THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN conn_blocked = true OR dns_blocked = true
+              OR port_probe_blocked = true THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      # ------------ Device (affected resource) ------------
+      - name: device.name
+        expr: |
+          COALESCE(instanceId, s3_bucket_name, functionName,
+            eks_cluster_name, ecs_cluster_name, dbInstanceIdentifier)
+      - name: device.type
+        from: resourceType
+      - name: device.ip
+        from: local_ip
+      - name: device.uid
+        expr: |
+          COALESCE(instanceId, s3_bucket_arn, functionArn, arn)
+      - name: device.region
+        from: region
+      # ------------ Tenant (account context) ------------
+      - name: metadata.tenant_uid
+        from: accountId
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: GuardDuty
+      - name: metadata.product.vendor_name
+        literal: AWS
+      - name: metadata.uid
+        from: id
+      - name: metadata.log_provider
+        literal: aws
+      - name: metadata.log_name
+        literal: guardduty
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "aws@guardduty:version@1.0"
+      - name: metadata.event_code
+        from: type
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Unmapped (action-specific details) ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'region', region,
+            'partition', partition,
+            'actionType', actionType,
+            'connectionDirection', connectionDirection,
+            'protocol', protocol,
+            'remote_port', remote_port,
+            'local_port', local_port,
+            'remote_org', remote_org,
+            'remote_isp', remote_isp,
+            'asn', asn,
+            'domain', domain,
+            'api', api,
+            'callerType', callerType,
+            'serviceName', serviceName,
+            'userAgent', userAgent,
+            'errorCode', errorCode,
+            'resourceRole', resourceRole,
+            'featureName', featureName,
+            'finding_count', finding_count,
+            'detectorId', detectorId,
+            'instanceType', instanceType,
+            'availabilityZone', availabilityZone,
+            'userName', userName,
+            'userType', userType,
+            'rds_user', rds_user,
+            'rds_database', rds_database
+          ))
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'device.name', 'type', 'Resource UID', 'value',
+              COALESCE(instanceId, s3_bucket_name, functionName,
+                eks_cluster_name, ecs_cluster_name, dbInstanceIdentifier)),
+            named_struct('name', 'remote_ip', 'type', 'IP Address', 'value',
+              COALESCE(remote_ip, api_remote_ip)),
+            named_struct('name', 'local_ip', 'type', 'IP Address', 'value', local_ip),
+            named_struct('name', 'domain', 'type', 'Hostname', 'value', domain),
+            named_struct('name', 'accountId', 'type', 'Account Object: uid', 'value',
+              accountId),
+            named_struct('name', 'userName', 'type', 'User Name', 'value', userName),
+            named_struct('name', 'type', 'type', 'Resource UID', 'value', type)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
