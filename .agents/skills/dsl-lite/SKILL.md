@@ -229,7 +229,7 @@ See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full co
 | [references/6-gold-expressions.md](references/6-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
 | [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/8-preset-patterns.md](references/8-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |
-| [references/9-data-policy.md](references/9-data-policy.md) | `data_policy` bronze postTransform template and gold OCSF mapping for enterprise deployments |
+| [references/9-data-policy.md](references/9-data-policy.md) | `data_policy` patterns (inline postTransform vs. lookup table), gold OCSF mapping, field reference, enums |
 
 ---
 
@@ -280,7 +280,7 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Any d
 | Gold only (new OCSF table or field mapping) | refs 4, 5, 6 |
 | Lookup join (geolocation, threat intel, user map) | ref 7 |
 | Edge cases (DNS arrays, multi-pass, gateway logs) | ref 8 |
-| Enterprise deployment (data policy, org context) | refs 2, 9 |
+| Enterprise deployment (data policy, org context) | refs 7, 9 |
 
 **Authoring sequence for a new preset:**
 

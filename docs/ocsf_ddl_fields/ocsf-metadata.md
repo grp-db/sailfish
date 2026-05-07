@@ -133,11 +133,6 @@ STRUCT<
 | `processed_time` | When the pipeline or normalizer handled the event. |
 | `modified_time` | Last update to the record (e.g. enrichment). |
 
-<<<<<<< HEAD
-## Where it’s used
-
-Every OCSF table in this repo has a **`metadata`** column with this shape. It is a [common field](../ocsf_event_categories/network_activity/network_activity.md) for YAML mappings across categories.
-=======
 ---
 
 ## Preset mapping notes
@@ -146,11 +141,10 @@ Every OCSF table in this repo has a **`metadata`** column with this shape. It is
 - `metadata.processed_time` — always `expr: CURRENT_TIMESTAMP()`.
 - `metadata.logged_time` — always `from: time`.
 - `metadata.log_source`, `metadata.profiles`, `metadata.sequence` — optional; use `CAST(NULL AS ...)` if not populated.
-- `metadata.data_classifications` and `metadata.reporter` — optional; populate via the `data_policy` bronze postTransform block (see `references/9-data-policy.md`) or leave NULL.
+- `metadata.data_classifications` and `metadata.reporter` — optional; populate via the inline `data_policy` postTransform block or a lookup table join (see `references/9-data-policy.md`), or leave NULL.
 
 ---
 
-## Where it's used
+## Where it’s used
 
 Every OCSF table in this repo has a `metadata` column with this shape. The `ocsf/` directory has a ready-made `metadata.*` field block for every event class.
->>>>>>> main

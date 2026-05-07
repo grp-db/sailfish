@@ -1,8 +1,14 @@
 # DSL Lite — Data Policy
 
-`data_policy` is an optional bronze-layer STRUCT declared in `postTransform` that carries organization context and data classification through Silver to Gold, where it fans out to native OCSF metadata fields.
+`data_policy` carries organization context and data classification through Silver to Gold, where it fans out to `metadata.reporter` and `metadata.data_classifications` in OCSF.
 
-Designed for enterprise deployments where every record must be tagged with the owning organization, classification level, and PII flags.
+Two patterns exist — choose based on whether the preset ships with or without hardcoded org data:
+
+| | Pattern A: Inline | Pattern B: Lookup Table |
+|---|---|---|
+| Org data location | Hardcoded in `postTransform` | Lookup table (`feed_id → data_policy VARIANT`) |
+| Best for | Single-org, fixed-policy presets | Multi-org or deployable presets |
+| Gold access | `data_policy.field` | `try_variant_get(data_policy, '$.field', 'TYPE')` |
 
 ---
 
@@ -10,15 +16,19 @@ Designed for enterprise deployments where every record must be tagged with the o
 
 When building or modifying a preset, ask the user:
 
-> "Does this preset require a `data_policy` block for organization context and data classification (org name/ID/type, confidentiality level, PII flags)?"
+> "Does this preset require a `data_policy` block for organization context and data classification? If so, use **Pattern A** (inline, single-org) or **Pattern B** (lookup table, multi-org or no hardcoded org data)?"
 
 Only add `data_policy` if the user confirms. It is **off by default**.
 
 ---
 
-## Bronze postTransform Block
+## Pattern A: Inline postTransform
 
-Add to `bronze:` in `preset.yaml`. Fill in all `<placeholders>` — do not leave angle brackets in a committed preset.
+Hardcode org and classification directly in `bronze.postTransform`. Best when the policy is fixed and the preset is not shared across orgs.
+
+### Bronze block
+
+Add to `bronze:` in `preset.yaml`. Fill all `<placeholders>` — do not leave angle brackets in a committed preset.
 
 ```yaml
 bronze:
@@ -34,28 +44,15 @@ bronze:
         'confidentiality',    '<Unclassified|Confidential|Secret|Top Secret|Private|Restricted|Other>',
         'confidentiality_id', <1|2|3|4|5|6|99>,
         'category',           '<Personal|Governmental|Financial|Business|Military and Law Enforcement|Security|Other>',
-        'category_id',        <1|2|3|4|5|6|99>,
+        'category_id',        <1|2|3|4|5|6|99>
       ) as data_policy"
 ```
 
-**The leading `"*"` is required** — `postTransform` runs as a single `selectExpr`
-that replaces the dataframe with the listed expressions. Without `"*"`, the
-output would contain only `data_policy`, dropping `dsl_id`, `time`, `data`, and
-all other bronze columns.
+**The leading `"*"` is required** — `postTransform` replaces the dataframe with the listed expressions. Without `"*"`, all bronze columns are dropped.
 
----
+### Multi-input: CASE on file_path
 
-## Multi-input ingestion
-
-When `autoloader.inputs` lists multiple paths and they belong to **different**
-organizations or have different classifications (e.g. multi-org, multi-tenant),
-a single hardcoded `data_policy` doesn't fit — it would tag every row with the
-same policy regardless of source.
-
-**Pattern A: Path-aware `data_policy` via CASE on `_metadata.file_path`**
-
-Branch on the source path inside the postTransform expression so each input
-path emits a different `data_policy` struct:
+When `autoloader.inputs` lists multiple paths belonging to **different** orgs, branch on `_metadata.file_path`. **All branches must emit the same struct shape** — identical field names and types in every `named_struct`.
 
 ```yaml
 autoloader:
@@ -73,6 +70,8 @@ bronze:
           'org_name',           'Org A',
           'org_id',             'ORG-A-001',
           'org_type',           'internal',
+          'ou_name',            CAST(NULL AS STRING),
+          'ou_uid',             CAST(NULL AS STRING),
           'confidentiality',    'Confidential',
           'confidentiality_id', 2,
           'category',           'Security',
@@ -83,6 +82,8 @@ bronze:
           'org_name',           'Org B',
           'org_id',             'ORG-B-007',
           'org_type',           'partner',
+          'ou_name',            CAST(NULL AS STRING),
+          'ou_uid',             CAST(NULL AS STRING),
           'confidentiality',    'Private',
           'confidentiality_id', 5,
           'category',           'Security',
@@ -91,33 +92,20 @@ bronze:
       END as data_policy
 ```
 
-**All branches must emit the same struct shape** — every `named_struct` in the
-CASE must have identical field names and types so Spark can resolve a single
-output schema. Mixing struct shapes across branches will fail at analysis time.
+### Multi-input: One preset per org
 
-**Pattern B: One preset per policy**
+When policies diverge meaningfully (different retention, different audit boundaries), split into separate presets — `okta/system_log_org_a/`, `okta/system_log_org_b/` — each with a single input path and its own hardcoded `data_policy`. Both presets can write to the same OCSF gold table.
 
-When the policies differ enough that a CASE is unwieldy (different consent
-flags, different regulated categories, different reporters), split into separate
-presets — `okta/system_log_org_a/`, `okta/system_log_org_b/` — each with
-a single input path and its own hardcoded `data_policy`. Both presets can write
-to the same OCSF gold table (gold is shaped by the OCSF class, not the source).
+### Gold OCSF mapping (Pattern A)
 
-Choose A when the only thing varying is org context. Choose B when policies
-diverge meaningfully (different ingestion schedules, different retention,
-different audit boundaries).
-
----
-
-## Gold OCSF Mapping Block
-
-Add this block to **every gold table** in the preset. It is identical across all gold tables — copy-paste once per table.
+Struct fields are accessed with dot notation. Copy-paste into every gold table's `fields:` block.
 
 ```yaml
     # ── data_policy → OCSF metadata ─────────────────────────────────────────
     - name: metadata.reporter
       expr: "named_struct(
         'name', data_policy.service,
+        'uid',  CAST(NULL AS STRING),
         'org',  named_struct(
           'name',    data_policy.org_name,
           'uid',     data_policy.org_id,
@@ -137,6 +125,69 @@ Add this block to **every gold table** in the preset. It is identical across all
         'status_id',          CAST(NULL AS INT),
         'uid',                CAST(NULL AS STRING)
       )"
+```
+
+---
+
+## Pattern B: Lookup Table
+
+Stores policy in a Delta lookup table keyed by `feed_id` (a prefix in the S3/volume path). The preset ships with no hardcoded org data; policy is managed in the lookup table instead.
+
+**Lookup table schema:** `feed_id STRING, data_policy VARIANT`
+
+DDL + INSERT example: `vault/lookups/data_policy_lookup.sql`
+
+### Bronze lookup join
+
+```yaml
+bronze:
+  lookups:
+    - name: data_policy
+      source:
+        type: table
+        path: <catalog>.<schema>.data_policy   # CHANGE ME
+      join:
+        type: left
+        "on":
+          - REGEXP_EXTRACT(main._metadata.file_path, '(feed-[A-Za-z0-9_-]+)', 1) = lookup.feed_id
+      select:
+        - data_policy
+      broadcast: true
+```
+
+No `prefix` — the column arrives as `data_policy` VARIANT and is carried forward via `preserve: true`.
+
+### Gold OCSF mapping (Pattern B)
+
+VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold table's `fields:` block.
+
+```yaml
+    # ── data_policy → OCSF metadata ─────────────────────────────────────────
+    - name: metadata.reporter
+      expr: |
+        named_struct(
+          'name', try_variant_get(data_policy, '$.service', 'STRING'),
+          'uid',  CAST(NULL AS STRING),
+          'org',  named_struct(
+            'name',    try_variant_get(data_policy, '$.org_name', 'STRING'),
+            'uid',     try_variant_get(data_policy, '$.org_id', 'STRING'),
+            'ou_name', try_variant_get(data_policy, '$.ou_name', 'STRING'),
+            'ou_uid',  try_variant_get(data_policy, '$.ou_uid', 'STRING'),
+            'type',    try_variant_get(data_policy, '$.org_type', 'STRING')
+          )
+        )
+
+    - name: metadata.data_classifications
+      expr: |
+        named_struct(
+          'confidentiality',    try_variant_get(data_policy, '$.confidentiality', 'STRING'),
+          'confidentiality_id', TRY_CAST(try_variant_get(data_policy, '$.confidentiality_id', 'STRING') AS INT),
+          'category',           try_variant_get(data_policy, '$.category', 'STRING'),
+          'category_id',        TRY_CAST(try_variant_get(data_policy, '$.category_id', 'STRING') AS INT),
+          'status',             CAST(NULL AS STRING),
+          'status_id',          CAST(NULL AS INT),
+          'uid',                CAST(NULL AS STRING)
+        )
 ```
 
 ---
@@ -200,10 +251,12 @@ Add this block to **every gold table** in the preset. It is identical across all
 
 ## Critical Rules
 
-- **`postTransform` is the right place** — `data_policy` is static per preset, declared once at bronze and carried forward automatically via `utils.unreferencedColumns.preserve: true` in silver
-- **Do NOT re-declare `data_policy` in silver `fields:`** — `preserve: true` carries it automatically
+- **Pattern A: `postTransform` is the right place** — `data_policy` is static per preset, declared once at bronze and carried forward via `utils.unreferencedColumns.preserve: true` in silver
+- **Pattern B: no `prefix`** — the lookup column arrives as `data_policy` VARIANT; carried forward automatically via `preserve: true`
+- **Do NOT re-declare `data_policy` in silver `fields:`** — `preserve: true` carries it automatically in both patterns
 - **Gold mapping block is identical across all gold tables** — copy-paste into every table's `fields:` block
-- **All `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
+- **Pattern A: all `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
+- **Pattern A: all CASE branches must emit the same struct shape** — identical field names and types or Spark fails at analysis time
 - **`metadata.reporter.org.type` is a non-OCSF extension** — bundled with org for logical grouping
 - **`metadata.data_classifications` is a typed STRUCT in the DDL** — write the struct directly, do not wrap in `array()`
-- **`confidentiality: "Unclassified"` uses `confidentiality_id: 1`** — `confidentiality_id: 1` is the closest OCSF enum value
+- **Pattern B: use `TRY_CAST` for integer fields** — `try_variant_get` returns STRING; wrap with `TRY_CAST(... AS INT)` for `confidentiality_id` and `category_id`

@@ -1,0 +1,160 @@
+# Example: Bronze lookup join using the data_policy Delta table (Pattern B)
+# Attaches per-feed org context and data classification without hardcoding org data in the preset.
+# Join key: feed_id extracted from the S3/volume path prefix via REGEXP_EXTRACT.
+#
+# Lookup table DDL:  vault/lookups/data_policy_lookup.sql
+# Sample rows:       vault/lookups/data_policy_sample.json
+# Full reference:    .agents/skills/dsl-lite/references/9-data-policy.md (Pattern B)
+
+name: zeek_conn
+title: "Zeek Conn"
+description: "Zeek conn.log → OCSF Network Activity with data policy lookup"
+author: "<initials>"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/zeek/conn/   # CHANGE ME
+  format: json
+
+bronze:
+  name: zeek_conn_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('zeek' AS STRING) AS source
+      - CAST('conn' AS STRING) AS sourcetype
+      - timestamp_seconds(try_variant_get(data, '$.ts', 'DOUBLE')) as time
+      - "data"
+  lookups:
+    - name: data_policy
+      source:
+        type: table
+        path: <catalog>.<schema>.data_policy   # CHANGE ME
+      join:
+        type: left
+        "on":
+          - REGEXP_EXTRACT(main._metadata.file_path, '(feed-[A-Za-z0-9_-]+)', 1) = lookup.feed_id
+      select:
+        - data_policy
+      broadcast: true
+
+silver:
+  transform:
+    - name: zeek_conn_silver
+      clusterBy: [time]
+      fields:
+        - name: id_origin_host
+          expr: try_variant_get(data, "$['id.orig_h']", 'STRING')
+        - name: id_origin_port
+          expr: try_variant_get(data, "$['id.orig_p']", 'INT')
+        - name: id_response_host
+          expr: try_variant_get(data, "$['id.resp_h']", 'STRING')
+        - name: id_response_port
+          expr: try_variant_get(data, "$['id.resp_p']", 'INT')
+        - name: conn_state
+          expr: try_variant_get(data, '$.conn_state', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  - name: network_activity
+    input: zeek_conn_silver
+    fields:
+      - name: time
+        from: time
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Network Activity: ', activity_name)"
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: activity
+        literal: Traffic
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zeek
+      - name: metadata.product.vendor_name
+        literal: Zeek
+      - name: metadata.log_provider
+        literal: zeek
+      - name: metadata.log_name
+        literal: conn
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zeek@conn:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      # ── data_policy → OCSF metadata ─────────────────────────────────────────
+      # data_policy is a VARIANT column joined from the lookup table.
+      # Use try_variant_get to access fields — returns NULL if feed has no policy row.
+      - name: metadata.reporter
+        expr: |
+          named_struct(
+            'name', try_variant_get(data_policy, '$.service', 'STRING'),
+            'uid',  CAST(NULL AS STRING),
+            'org',  named_struct(
+              'name',    try_variant_get(data_policy, '$.org_name', 'STRING'),
+              'uid',     try_variant_get(data_policy, '$.org_id', 'STRING'),
+              'ou_name', try_variant_get(data_policy, '$.ou_name', 'STRING'),
+              'ou_uid',  try_variant_get(data_policy, '$.ou_uid', 'STRING'),
+              'type',    try_variant_get(data_policy, '$.org_type', 'STRING')
+            )
+          )
+      - name: metadata.data_classifications
+        expr: |
+          named_struct(
+            'confidentiality',    try_variant_get(data_policy, '$.confidentiality', 'STRING'),
+            'confidentiality_id', TRY_CAST(try_variant_get(data_policy, '$.confidentiality_id', 'STRING') AS INT),
+            'category',           try_variant_get(data_policy, '$.category', 'STRING'),
+            'category_id',        TRY_CAST(try_variant_get(data_policy, '$.category_id', 'STRING') AS INT),
+            'status',             CAST(NULL AS STRING),
+            'status_id',          CAST(NULL AS INT),
+            'uid',                CAST(NULL AS STRING)
+          )
+      - name: src_endpoint.ip
+        from: id_origin_host
+      - name: dst_endpoint.ip
+        from: id_response_host
+      - name: src_endpoint.port
+        from: id_origin_port
+      - name: dst_endpoint.port
+        from: id_response_port
+      - name: connection_info.uid
+        expr: try_variant_get(data, '$.uid', 'STRING')
+      - name: connection_info.protocol_name
+        expr: lower(try_variant_get(data, '$.proto', 'STRING'))
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'uid',        try_variant_get(data, '$.uid', 'STRING'),
+            'conn_state', conn_state,
+            'duration',   try_variant_get(data, '$.duration', 'DOUBLE')
+          ))
