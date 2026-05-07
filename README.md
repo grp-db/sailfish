@@ -99,7 +99,8 @@ dsl_lite/
 │   └── profiler/
 │       ├── profiler_helpers.py      # Profiler helper functions (loaded via %run)
 │       └── pipeline_profiler.py     # Schema diff, data profile, E2E sample run, OCSF coverage
-├── ocsf/                         # OCSF field templates (22 event classes)
+├── ocsf/                         # OCSF field templates (22 event classes + customer extensions)
+│   └── extensions/               #   customer DDL extension example (ocsf_extensions_example.yaml)
 ├── docs/                         # Reference documentation
 │   ├── dsl_lite_features/        # Pipeline & framework guides
 │   │   ├── architecture.md       # Medallion architecture, data flow, OCSF metadata, performance
@@ -163,7 +164,7 @@ databricks bundle run cisco_ios_sdp -t dev
 
 To deploy a new data streaming pipeline you need:
 
-- **Databases**: Bronze, silver, and gold layers with OCSF-compliant tables (create using `notebooks/ddl/create_ocsf_tables.py`)
+- **Databases**: Bronze, silver, and gold layers with OCSF-compliant tables (create using `notebooks/ddl/create_ocsf_tables.py`). Customer-specific column additions — including fields nested inside existing STRUCTs — are supported via the `customer_extensions_path` widget; see `ocsf_templates/extensions/ocsf_extensions_example.yaml` for the full format.
 - **Preset configuration**: YAML files defining data transformations for your log source (located in `pipelines/` directory)
 - **Input location(s)**: Configure data source paths in the preset's `autoloader.inputs` section (only required if not skipping bronze layer)
 

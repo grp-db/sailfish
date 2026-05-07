@@ -169,6 +169,12 @@ gold:
         expr: CURRENT_TIMESTAMP()
       - name: metadata.logged_time
         from: time
+      - name: metadata.log_source
+        expr: # Optional: component/path where log originated (e.g. 'Security', '/var/log/auth.log')
+      - name: metadata.profiles
+        expr: # Optional: OCSF profiles — CAST(NULL AS ARRAY<STRING>) if unused
+      - name: metadata.sequence
+        expr: # Optional: event sequence number — CAST(NULL AS INT) if unused
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped

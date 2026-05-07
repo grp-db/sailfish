@@ -29,11 +29,12 @@ bronze:
         'org_name',           '<Organization Full Name>',
         'org_id',             '<ORG-ID>',
         'org_type',           '<internal|external|partner|vendor>',
+        'ou_name',            '<Org Unit Name or CAST(NULL AS STRING)>',
+        'ou_uid',             '<Org Unit ID or CAST(NULL AS STRING)>',
         'confidentiality',    '<Unclassified|Confidential|Secret|Top Secret|Private|Restricted|Other>',
         'confidentiality_id', <1|2|3|4|5|6|99>,
         'category',           '<Personal|Governmental|Financial|Business|Military and Law Enforcement|Security|Other>',
         'category_id',        <1|2|3|4|5|6|99>,
-        'contains_pii',       <true|false>
       ) as data_policy"
 ```
 
@@ -75,8 +76,7 @@ bronze:
           'confidentiality',    'Confidential',
           'confidentiality_id', 2,
           'category',           'Security',
-          'category_id',        6,
-          'contains_pii',       true
+          'category_id',        6
         )
         WHEN _metadata.file_path RLIKE '/org-b/' THEN named_struct(
           'service',            'okta_system_log',
@@ -86,8 +86,7 @@ bronze:
           'confidentiality',    'Private',
           'confidentiality_id', 5,
           'category',           'Security',
-          'category_id',        6,
-          'contains_pii',       false
+          'category_id',        6
         )
       END as data_policy
 ```
@@ -120,9 +119,11 @@ Add this block to **every gold table** in the preset. It is identical across all
       expr: "named_struct(
         'name', data_policy.service,
         'org',  named_struct(
-          'name', data_policy.org_name,
-          'uid',  data_policy.org_id,
-          'type', data_policy.org_type
+          'name',    data_policy.org_name,
+          'uid',     data_policy.org_id,
+          'ou_name', data_policy.ou_name,
+          'ou_uid',  data_policy.ou_uid,
+          'type',    data_policy.org_type
         )
       )"
 
@@ -132,7 +133,9 @@ Add this block to **every gold table** in the preset. It is identical across all
         'confidentiality_id', data_policy.confidentiality_id,
         'category',           data_policy.category,
         'category_id',        data_policy.category_id,
-        'contains_pii',       data_policy.contains_pii
+        'status',             CAST(NULL AS STRING),
+        'status_id',          CAST(NULL AS INT),
+        'uid',                CAST(NULL AS STRING)
       )"
 ```
 
@@ -145,12 +148,16 @@ Add this block to **every gold table** in the preset. It is identical across all
 | `service` | `metadata.reporter.name` | STRING | e.g. `"okta_system_log"` |
 | `org_name` | `metadata.reporter.org.name` | STRING | Full organization name |
 | `org_id` | `metadata.reporter.org.uid` | STRING | Organization identifier |
+| `ou_name` | `metadata.reporter.org.ou_name` | STRING | Org unit name — `CAST(NULL AS STRING)` if unknown |
+| `ou_uid` | `metadata.reporter.org.ou_uid` | STRING | Org unit identifier — `CAST(NULL AS STRING)` if unknown |
 | `org_type` | `metadata.reporter.org.type` | STRING | Extended field — bundled with org |
 | `confidentiality` | `metadata.data_classifications.confidentiality` | STRING | Human-readable label |
 | `confidentiality_id` | `metadata.data_classifications.confidentiality_id` | INT | OCSF enum 1–6, 99 |
 | `category` | `metadata.data_classifications.category` | STRING | Human-readable label |
 | `category_id` | `metadata.data_classifications.category_id` | INT | OCSF enum 1–6, 99 |
-| `contains_pii` | `metadata.data_classifications.contains_pii` | BOOLEAN | Extended — no native OCSF equivalent |
+| *(hardcoded NULL)* | `metadata.data_classifications.status` | STRING | Classification job status — `CAST(NULL AS STRING)` in streaming presets |
+| *(hardcoded NULL)* | `metadata.data_classifications.status_id` | INT | Classification job status ID — `CAST(NULL AS INT)` in streaming presets |
+| *(hardcoded NULL)* | `metadata.data_classifications.uid` | STRING | Classification job UID — `CAST(NULL AS STRING)` in streaming presets |
 
 ---
 
@@ -198,6 +205,5 @@ Add this block to **every gold table** in the preset. It is identical across all
 - **Gold mapping block is identical across all gold tables** — copy-paste into every table's `fields:` block
 - **All `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
 - **`metadata.reporter.org.type` is a non-OCSF extension** — bundled with org for logical grouping
-- **`contains_pii` is a non-OCSF extension** — extended into `metadata.data_classifications` for logical grouping
 - **`metadata.data_classifications` is a typed STRUCT in the DDL** — write the struct directly, do not wrap in `array()`
 - **`confidentiality: "Unclassified"` uses `confidentiality_id: 1`** — `confidentiality_id: 1` is the closest OCSF enum value
