@@ -191,6 +191,65 @@ bronze:
 
 ---
 
+## Data Policy Lookup (VARIANT)
+
+Attach per-feed org context and data classification from a lookup table. The join key (`feed_id`) is extracted from the S3/volume path prefix using `REGEXP_EXTRACT` — no extra bronze column needed. See `vault/lookups/data_policy_lookup.sql` for the DDL and `vault/lookups/data_policy_sample.json` for sample rows.
+
+**Lookup table schema:** `feed_id STRING, data_policy VARIANT`
+
+### Bronze join
+
+```yaml
+bronze:
+  lookups:
+    - name: data_policy
+      source:
+        type: table
+        path: <catalog>.<schema>.data_policy   # CHANGE ME
+      join:
+        type: left
+        "on":
+          - REGEXP_EXTRACT(main._metadata.file_path, '(feed-[A-Za-z0-9_-]+)', 1) = lookup.feed_id
+      select:
+        - data_policy
+      broadcast: true
+```
+
+No `prefix` — the column arrives in bronze as `data_policy` and is carried forward via `preserve: true`.
+
+### Gold OCSF mapping
+
+```yaml
+      - name: metadata.reporter
+        expr: |
+          named_struct(
+            'name', try_variant_get(data_policy, '$.service', 'STRING'),
+            'uid',  CAST(NULL AS STRING),
+            'org',  named_struct(
+              'name',    try_variant_get(data_policy, '$.org_name', 'STRING'),
+              'uid',     try_variant_get(data_policy, '$.org_id', 'STRING'),
+              'ou_name', try_variant_get(data_policy, '$.ou_name', 'STRING'),
+              'ou_uid',  try_variant_get(data_policy, '$.ou_uid', 'STRING'),
+              'type',    try_variant_get(data_policy, '$.org_type', 'STRING')
+            )
+          )
+      - name: metadata.data_classifications
+        expr: |
+          named_struct(
+            'confidentiality',    try_variant_get(data_policy, '$.confidentiality', 'STRING'),
+            'confidentiality_id', TRY_CAST(try_variant_get(data_policy, '$.confidentiality_id', 'STRING') AS INT),
+            'category',           try_variant_get(data_policy, '$.category', 'STRING'),
+            'category_id',        TRY_CAST(try_variant_get(data_policy, '$.category_id', 'STRING') AS INT),
+            'status',             CAST(NULL AS STRING),
+            'status_id',          CAST(NULL AS INT),
+            'uid',                CAST(NULL AS STRING)
+          )
+```
+
+See [references/9-data-policy.md](references/9-data-policy.md) for the field reference and OCSF enum values.
+
+---
+
 ## Best Practices
 
 1. **Always use `prefix`** — prevents name conflicts between main DataFrame and lookup tables
