@@ -8,9 +8,6 @@ Reference data for stream-static lookup joins in DSL Lite presets.
 
 | File | Purpose |
 |------|---------|
-| `create_source_lookup_table.sql` | DDL for the source metadata lookup table |
-| `source_lookup.csv` | Sample source lookup rows |
-| `source_lookup_example.yaml` | Example preset snippet showing a source lookup join |
 | `data_policy_lookup.sql` | DDL + INSERT example for the data policy lookup table (`feed_id STRING, data_policy VARIANT`) |
 | `data_policy_sample.json` | Sample NDJSON rows for the data policy lookup table |
 | `data_policy_lookup_example.yaml` | Full preset example showing the data policy lookup join and gold OCSF mapping |
