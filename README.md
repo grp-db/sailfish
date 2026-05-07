@@ -81,6 +81,7 @@ dsl_lite/
 │   └── sss_medallion.py         # Combined Bronze→Silver→Gold task (SSS mode)
 ├── pipelines/                    # Preset YAML configurations
 │   ├── examples/                 #   reference presets (Cisco, Zeek, Cloudflare, GitHub, Okta, AWS)
+│   ├── starters/                 #   starter kit presets for customer deployments
 │   ├── customers/                #   customer-private presets
 │   └── templates/                #   starting scaffold for new presets
 ├── bundles/                      # Declarative Automation Bundles (see bundles/README.md)
