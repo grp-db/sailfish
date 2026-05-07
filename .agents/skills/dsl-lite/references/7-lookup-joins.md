@@ -252,7 +252,7 @@ See [references/9-data-policy.md](references/9-data-policy.md) for the field ref
 
 ## Best Practices
 
-1. **Always use `prefix`** — prevents name conflicts between main DataFrame and lookup tables
+1. **Use `prefix` to prevent name conflicts** — optional, but recommended when lookup column names could collide with existing columns
 2. **Set `broadcast: true` for small lookups** (< 2GB) — significant performance improvement for stream-static joins
 3. **Bronze lookups are more efficient** when enrichment is needed in multiple downstream layers
 4. **Silver lookups** when the enrichment key is only available after silver parsing (e.g., after REGEXP_EXTRACT)
