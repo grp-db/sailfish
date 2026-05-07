@@ -34,7 +34,7 @@ bronze:
         'confidentiality',    'Unclassified',
         'confidentiality_id', 1,
         'category',           'Security',
-        'category_id',        6,
+        'category_id',        6
       ) as data_policy"
 
 silver:
