@@ -22,3 +22,13 @@ INSERT INTO <catalog>.<schema>.data_policy VALUES (
   '<feed-id>',
   CAST('{"service":"<source>_<source_type>","org_name":"<Org Name>","org_id":"<ORG-ID>","org_type":"<internal|external|partner|vendor>","ou_name":null,"ou_uid":null,"confidentiality":"<confidentiality>","confidentiality_id":<1|2|3|4|5|6|99>,"category":"<category>","category_id":<1|2|3|4|5|6|99>}' AS VARIANT)
 );
+
+-- ── Upsert multiple feed records (idempotent) ───────────────────────────────
+MERGE INTO <catalog>.<schema>.data_policy AS target
+USING (VALUES
+  ('<feed-id-1>', CAST('' AS VARIANT)),
+  ('<feed-id-2>', CAST('' AS VARIANT))
+) AS source(feed_id, data_policy)
+ON target.feed_id = source.feed_id
+WHEN MATCHED THEN UPDATE SET data_policy = source.data_policy
+WHEN NOT MATCHED THEN INSERT (feed_id, data_policy) VALUES (source.feed_id, source.data_policy);
