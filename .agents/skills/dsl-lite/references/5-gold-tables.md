@@ -90,6 +90,11 @@ Required on every OCSF table.
 | `metadata.tenant_uid` | STRING | Multi-tenant account ID |
 | `metadata.original_time` | STRING | Raw timestamp string from source |
 | `metadata.tags` | VARIANT | Arbitrary tags — `CAST(NULL AS VARIANT)` if unused |
+| `metadata.profiles` | ARRAY\<STRING\> | OCSF profiles applied — `CAST(NULL AS ARRAY<STRING>)` if unused |
+| `metadata.log_source` | STRING | Specific component/path where log originated (e.g. `Security`, `/var/log/auth.log`) |
+| `metadata.sequence` | INT | Event sequence number — `CAST(NULL AS INT)` if unused |
+| `metadata.reporter` | STRUCT | Populated via `data_policy` — see reference 9 |
+| `metadata.data_classifications` | STRUCT | Populated via `data_policy` — see reference 9 |
 
 ### connection_info
 Network Activity tables only.

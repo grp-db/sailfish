@@ -21,6 +21,9 @@ The **metadata** top-level field appears on all OCSF event tables. It holds even
 | `original_time` | STRING | Original event time as reported by the source (often string); preserve for audit. |
 | `processed_time` | TIMESTAMP | When the pipeline or normalizer handled the event. Set with `CURRENT_TIMESTAMP()`. |
 | **`product`** | STRUCT | Product/vendor info (see below). |
+| `profiles` | ARRAY\<STRING\> | OCSF profiles applied to this event (e.g. `["security_control"]`). |
+| `log_source` | STRING | System component or path where the log originated (e.g. `/var/log/auth.log`, `Security`). |
+| `sequence` | INT | Event sequence number for ordering within a session or batch. |
 | **`data_classifications`** | STRUCT | Data classification and handling metadata (see below). |
 | **`reporter`** | STRUCT | Identity of the system or process that reported the event (see below). |
 | `tags` | VARIANT | Arbitrary tags or labels (array or map). |
@@ -50,7 +53,6 @@ Holds data handling and classification policy metadata for the event.
 | `confidentiality_id` | INT | Confidentiality enum ID. |
 | `category` | STRING | Data category label (e.g. `PII`, `PHI`, `Financial`). |
 | `category_id` | INT | Data category enum ID. |
-| `contains_pii` | BOOLEAN | Whether the event contains personally identifiable information. |
 | `status` | STRING | Classification status (e.g. `Active`, `Pending`, `Expired`). |
 | `status_id` | INT | Classification status enum ID. |
 | `uid` | STRING | Unique ID for this classification record. |
@@ -103,7 +105,6 @@ STRUCT<
     confidentiality_id: INT,
     category: STRING,
     category_id: INT,
-    contains_pii: BOOLEAN,
     status: STRING,
     status_id: INT,
     uid: STRING
@@ -132,6 +133,11 @@ STRUCT<
 | `processed_time` | When the pipeline or normalizer handled the event. |
 | `modified_time` | Last update to the record (e.g. enrichment). |
 
+<<<<<<< HEAD
+## Where it’s used
+
+Every OCSF table in this repo has a **`metadata`** column with this shape. It is a [common field](../ocsf_event_categories/network_activity/network_activity.md) for YAML mappings across categories.
+=======
 ---
 
 ## Preset mapping notes
@@ -147,3 +153,4 @@ STRUCT<
 ## Where it's used
 
 Every OCSF table in this repo has a `metadata` column with this shape. The `ocsf/` directory has a ready-made `metadata.*` field block for every event class.
+>>>>>>> main

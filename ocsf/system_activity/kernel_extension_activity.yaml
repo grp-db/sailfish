@@ -64,6 +64,12 @@ gold:
         expr: CURRENT_TIMESTAMP()  # When processed by pipeline
       - name: metadata.logged_time
         from: time  # When the event was logged (REQUIRED: map to your time field)
+      - name: metadata.log_source
+        expr: # Optional: specific component/path where log originated (e.g. 'Security', '/var/log/auth.log')
+      - name: metadata.profiles
+        expr: # Optional: OCSF profiles applied — CAST(NULL AS ARRAY<STRING>) if unused
+      - name: metadata.sequence
+        expr: # Optional: event sequence number — CAST(NULL AS INT) if unused
       # Raw data
       - name: raw_data
         from: 

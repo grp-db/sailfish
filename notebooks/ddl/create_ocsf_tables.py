@@ -43,6 +43,49 @@ Common OCSF Field Patterns:
 # COMMAND ----------
 
 dbutils.widgets.dropdown("confirm_recreate_tables", "NO", ["YES", "NO"], "⚠️ Confirm: Recreate all OCSF tables (will DROP existing data)")
+dbutils.widgets.text("customer_extensions_path", "", "Customer Extensions YAML — UC Volume path or notebooks/ddl/customers/<name>.yaml (blank = skip)")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Customer Extensions (Optional)
+# MAGIC
+# MAGIC Use `customer_extensions_path` to add customer-specific columns to OCSF tables without modifying this notebook.
+# MAGIC Extensions run **after** all base tables are created via `ALTER TABLE ADD COLUMNS` — idempotent, safe to re-run.
+# MAGIC
+# MAGIC **Where to store the YAML:**
+# MAGIC - **UC Volume**: `/Volumes/<catalog>/<schema>/<volume>/ocsf_extensions.yaml`
+# MAGIC - **Repo-side** (private fork or local clone): `notebooks/ddl/customers/<customer>.yaml` — this folder is gitignored so the file stays out of the public repo
+# MAGIC
+# MAGIC **YAML format** (see `ocsf_templates/extensions/ocsf_extensions_example.yaml` for the full annotated version):
+# MAGIC ```yaml
+# MAGIC # Fan out a field to every gold table at once — dot notation works at any depth
+# MAGIC extend_all_tables:
+# MAGIC   add_fields:
+# MAGIC     - {name: tenant_uid, type: STRING, comment: "Customer tenant identifier"}
+# MAGIC     - {name: metadata.reporter.cost_center, type: STRING, comment: "Nested field on every table"}
+# MAGIC
+# MAGIC # Per-table additions
+# MAGIC extend_tables:
+# MAGIC   authentication:
+# MAGIC     add_fields:
+# MAGIC       - {name: employee_id,                             type: STRING, comment: "PII: Employee ID"}
+# MAGIC       - {name: metadata.tenant_id,                     type: STRING, comment: "Depth 2: inside metadata"}
+# MAGIC       - {name: metadata.data_classifications.category, type: STRING, comment: "Depth 3"}
+# MAGIC       - {name: metadata.reporter.org.cost_center,      type: STRING, comment: "Depth 4"}
+# MAGIC     update_comments:
+# MAGIC       severity_id: "Customer severity scale: 1=Low 2=Medium 3=High"
+# MAGIC
+# MAGIC # Stand up entirely new customer tables
+# MAGIC new_tables:
+# MAGIC   endpoint_inventory:
+# MAGIC     fields:
+# MAGIC       - {name: dsl_id, type: STRING, comment: "DSL Lite lineage ID"}
+# MAGIC       - {name: hostname, type: STRING}
+# MAGIC     using: delta
+# MAGIC ```
+# MAGIC
+# MAGIC **Set the widget** to the full file path before running, then leave blank if no extensions are needed.
 
 # COMMAND ----------
 
@@ -75,6 +118,9 @@ spark.sql(f"CREATE DATABASE if not EXISTS `{catalog_name}`.`{silver_database}`")
 
 # COMMAND ----------
 
+
+# COMMAND ----------
+
 # Account Change (Class UID: 3001, Category: Identity & Access Management)
 # Tracks user account lifecycle events (create, modify, delete, lock, unlock, password changes)
 # Commonly used for: Active Directory logs, IAM account management, user provisioning/deprovisioning
@@ -98,7 +144,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.account
   disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 99=Other',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from risk scoring or threat intelligence',
   message STRING COMMENT 'Human-readable description of the account change event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: account names, admin usernames, source IPs - critical for insider threat detection',
   policies ARRAY<STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING>> COMMENT 'IAM policies attached or detached from the account',
   raw_data VARIANT COMMENT 'The original raw account change log in its native format',
@@ -154,7 +200,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.api_act
   http_request STRUCT<args: STRING, body_length: INT, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, http_method: STRING, length: INT, referrer: STRING, url: STRING, user_agent: STRING, version: STRING>,
   http_response STRUCT<body_length: INT, code: INT, content_type: STRING, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, latency: INT, length: INT, message: STRING, status: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   resources ARRAY<STRUCT<hostname: STRING, ip: STRING, name: STRING, uid: STRING>>,
@@ -213,7 +259,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authent
   logon_type STRING COMMENT 'The logon type name (e.g., Interactive, Network, Service)',
   logon_type_id INT COMMENT 'The Windows logon type ID: 0=Unknown, 2=Interactive, 3=Network, 4=Batch, 5=Service, 7=Unlock, 8=NetworkCleartext, 9=NewCredentials, 10=RemoteInteractive, 11=CachedInteractive, 99=Other',
   message STRING COMMENT 'Human-readable description of the event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the event (e.g., IP addresses, usernames, domains) for threat hunting',
   raw_data VARIANT COMMENT 'The original raw event data in its native format (JSON, XML, text, etc.)',
   service STRUCT<name: STRING, uid: STRING> COMMENT 'The service or application being authenticated to',
@@ -266,7 +312,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authori
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel or risk scoring',
   http_request STRUCT<http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, http_method: STRING, referrer: STRING, url: STRUCT<hostname: STRING, path: STRING, port: INT, query_string: STRING, scheme: STRING, subdomain: STRING, text: STRING, url_string: STRING>, user_agent: STRING, version: STRING, x_forwarded_for: ARRAY<STRING>> COMMENT 'HTTP request details for web/API authorization requests',
   message STRING COMMENT 'Human-readable description of the authorization event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: usernames, resource names, IP addresses - critical for access pattern analysis',
   policy STRUCT<desc: STRING, group: STRUCT<desc: STRING, name: STRING, privileges: ARRAY<STRING>, type: STRING, uid: STRING>, name: STRING, uid: STRING, version: STRING> COMMENT 'The IAM policy that was evaluated for this authorization decision',
   privileges ARRAY<STRING> COMMENT 'The specific privileges/permissions requested (e.g., read, write, execute, admin)',
@@ -339,7 +385,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.data_se
   impact_score INT,
   is_alert BOOLEAN,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   risk_details STRING,
@@ -403,7 +449,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.detecti
   impact_score INT COMMENT 'Numerical impact score from the detection source',
   is_alert BOOLEAN COMMENT 'Indicates whether this detection was promoted to an alert',
   message STRING COMMENT 'Human-readable description of the detection',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the detection (IPs, domains, hashes) for threat hunting',
   raw_data VARIANT COMMENT 'The original raw detection event in its native format',
   remediations ARRAY<STRUCT<desc: STRING, kb_articles: ARRAY<STRING>>> COMMENT 'Recommended remediation steps and knowledge base references',
@@ -466,7 +512,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.datasto
   http_request STRUCT<args: STRING, body_length: INT, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, http_method: STRING, length: INT, referrer: STRING, url: STRING, user_agent: STRING, version: STRING>,
   http_response STRUCT<body_length: INT, code: INT, content_type: STRING, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, latency: INT, length: INT, message: STRING, status: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   severity STRING,
@@ -523,7 +569,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dhcp_ac
   is_renewal BOOLEAN,
   lease_dur INT,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   severity STRING,
@@ -577,7 +623,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.dns_act
   dst_endpoint STRUCT<domain: STRING, hostname: STRING, instance_uid: STRING, interface_name: STRING, interface_uid: STRING, ip: STRING, name: STRING, port: INT, svc_name: STRING, type: STRING, type_id: INT, uid: STRING, location: STRUCT<city: STRING, continent: STRING, country: STRING, lat: FLOAT, long: FLOAT, postal_code: STRING, region: STRING>, mac: STRING, vpc_uid: STRING, zone: STRING> COMMENT 'The DNS server (resolver) that handled the query. Includes IP, port (typically 53), hostname.',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel (e.g., malicious domain indicators), GeoIP, or DNS reputation services',
   message STRING COMMENT 'Human-readable description of the DNS event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the event: queried domains, resolved IPs, DNS servers - critical for threat hunting and IOC matching',
   policy STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING> COMMENT 'DNS security policy or filtering rule that was applied (e.g., Cloudflare Gateway policy, Pi-hole blocklist)',
   query STRUCT<class: STRING, packet_uid: INT, type: STRING, hostname: STRING, opcode: STRING, opcode_id: INT> COMMENT 'DNS query details: hostname (FQDN queried), type (A/AAAA/CNAME/MX/TXT/etc), class (usually IN), opcode (QUERY/IQUERY/STATUS)',
@@ -635,7 +681,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.email_a
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   message STRING,
   message_trace_uid STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   protocol_name STRING,
   raw_data VARIANT,
@@ -692,7 +738,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.entity_
   entity STRUCT<name: STRING, uid: STRING, data: VARIANT, email: STRUCT<to: STRING>, group: STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>, location: STRUCT<city: STRING, continent: STRING, country: STRING, lat: FLOAT, long: FLOAT, postal_code: STRING, region: STRING>, policies: ARRAY<STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING>>, type: STRING, type_id: INT, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>, version: STRING>,
   entity_result STRUCT<name: STRING, uid: STRING, data: VARIANT, email: STRUCT<to: STRING>, group: STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>, location: STRUCT<city: STRING, continent: STRING, country: STRING, lat: FLOAT, long: FLOAT, postal_code: STRING, region: STRING>, policies: ARRAY<STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING>>, type: STRING, type_id: INT, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>, version: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   severity STRING,
@@ -746,7 +792,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.file_ac
   file STRUCT<name: STRING, path: STRING> COMMENT 'The file details: filename, full path, extension, size, hashes (MD5/SHA1/SHA256)',
   file_diff STRING COMMENT 'The file content changes (diff) for file integrity monitoring',
   message STRING COMMENT 'Human-readable description of the file event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: file paths, hashes, process names - critical for threat hunting and IOC matching',
   raw_data VARIANT COMMENT 'The original raw file activity log in its native format',
   severity STRING COMMENT 'The event severity name (e.g., Informational, Low, Medium, High, Critical)',
@@ -798,7 +844,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.group_m
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   group STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   privileges ARRAY<STRING>,
   raw_data VARIANT,
@@ -857,7 +903,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.http_ac
   http_request STRUCT<args: STRING, body_length: INT, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, http_method: STRING, length: INT, referrer: STRING, url: STRING, user_agent: STRING, version: STRING> COMMENT 'HTTP request details: method (GET/POST/PUT/DELETE), URL, headers, user-agent, referrer, query args',
   http_response STRUCT<body_length: INT, code: INT, content_type: STRING, http_headers: ARRAY<STRUCT<name: STRING, value: STRING>>, latency: INT, length: INT, message: STRING, status: STRING> COMMENT 'HTTP response details: status code (200/404/500), content-type, response size, latency in ms',
   message STRING COMMENT 'Human-readable description of the HTTP event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: URLs, domains, IPs, user-agents - critical for threat hunting and IOC matching',
   policy STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING> COMMENT 'Web security policy or WAF rule that was applied',
   raw_data VARIANT COMMENT 'The original raw HTTP log in its native format',
@@ -898,7 +944,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.kernel_
   class_name STRING,
   type_uid BIGINT,
   category_name STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   severity STRING,
   severity_id INT,
   class_uid INT,
@@ -946,7 +992,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.network
   end_time TIMESTAMP COMMENT 'The connection end/close time',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel, GeoIP, or other sources',
   message STRING COMMENT 'Human-readable description of the network event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the event (IPs, domains, ports, protocols) for threat hunting',
   policy STRUCT<is_applied: BOOLEAN, name: STRING, uid: STRING, version: STRING> COMMENT 'Network policy or firewall rule that was applied to this connection',
   raw_data VARIANT COMMENT 'The original raw event data in its native format',
@@ -1005,7 +1051,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.process
   injection_type STRING COMMENT 'The type of code injection technique used (e.g., DLL Injection, Process Hollowing, Thread Execution Hijacking)',
   injection_type_id INT COMMENT 'The injection type ID: 0=Unknown, 1=CreateRemoteThread, 2=QueueUserAPC, 3=SetWindowsHookEx, 4=Process Hollowing, 5=AppInit DLLs, 99=Other',
   message STRING COMMENT 'Human-readable description of the process event',
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
   module STRUCT<base_address: STRING, file: STRUCT<name: STRING, path: STRING>, function_name: STRING, load_type: STRING, load_type_id: INT, start_address: STRING, type: STRING> COMMENT 'Module/DLL loaded by the process. Includes file path, load address, load type.',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts: process names, file hashes, command lines, parent processes - critical for threat hunting',
   process STRUCT<cmd_line: STRING, cpid: STRING, name: STRING, pid: INT, session: STRUCT<created_time: TIMESTAMP, credential_uid: STRING, expiration_reason: STRING, expiration_time: TIMESTAMP, is_mfa: BOOLEAN, is_remote: BOOLEAN, is_vpn: BOOLEAN, issuer: STRING, terminal: STRING, uid: STRING, uid_alt: STRING, uuid: STRING>, uid: STRING, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>> COMMENT 'The process details: name, PID, command line, parent PID, user, session info',
@@ -1058,7 +1104,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.schedul
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   job STRUCT<cmd_line: STRING, created_time: TIMESTAMP, desc: STRING, file: STRUCT<name: STRING, path: STRING>, last_run_time: TIMESTAMP, name: STRING, next_run_time: TIMESTAMP, run_state: STRING, run_state_id: INT, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   risk_details STRING,
@@ -1112,7 +1158,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.script_
   disposition_id INT,
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   script STRUCT<file: STRUCT<name: STRING, path: STRING>, hashes: ARRAY<STRUCT<algorithm: STRING, algorithm_id: INT, value: STRING>>, name: STRING, parent_uid: STRING, script_content: STRUCT<is_truncated: BOOLEAN, untruncated_size: INT, value: STRING>, type: STRING, type_id: INT, uid: STRING>,
@@ -1165,7 +1211,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.ssh_act
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   file STRUCT<name: STRING, path: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   protocol_ver STRING,
   raw_data VARIANT,
@@ -1217,7 +1263,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.user_ac
   disposition_id INT,
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   privileges ARRAY<STRING>,
   raw_data VARIANT,
@@ -1271,7 +1317,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.vulnera
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>>,
   finding_info STRUCT<analytic: STRUCT<name: STRING, uid: STRING, category: STRING, desc: STRING, related_analytics: ARRAY<VARIANT>, type: STRING, type_id: INT, version: STRING>, attacks: ARRAY<STRUCT<sub_technique: STRUCT<name: STRING, uid: STRING, src_url: STRING>, tactic: STRUCT<name: STRING, uid: STRING, src_url: STRING>, tactics: ARRAY<STRUCT<name: STRING, uid: STRING, src_url: STRING>>, technique: STRUCT<name: STRING, uid: STRING, src_url: STRING>, version: STRING>>, created_time: TIMESTAMP, data_sources: STRING, desc: STRING, first_seen_time: TIMESTAMP, last_seen_time: TIMESTAMP, modified_time: TIMESTAMP, src_url: STRING, title: STRING, uid: STRING>,
   message STRING,
-  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, contains_pii: BOOLEAN>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING>,
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>,
   raw_data VARIANT,
   resources ARRAY<STRUCT<hostname: STRING, ip: STRING, name: STRING, uid: STRING>>,
@@ -1296,3 +1342,98 @@ TBLPROPERTIES (
   'delta.minReaderVersion' = '3',
   'delta.minWriterVersion' = '7')
 """)
+# COMMAND ----------
+
+# Customer DDL extensions — applied after all base tables are created.
+# Uses ALTER TABLE ADD COLUMNS (idempotent) and Delta's native dot-notation
+# for nested STRUCT fields (e.g. metadata.tenant_id).
+
+from yaml import safe_load as _yaml_load
+
+_ext_path = dbutils.widgets.get("customer_extensions_path").strip()
+if not _ext_path:
+    print("ℹ️  customer_extensions_path not set — skipping customer DDL extensions.")
+else:
+    try:
+        with open(_ext_path) as _f:
+            _ext = _yaml_load(_f) or {}
+        print(f"✅ Loaded customer extensions from {_ext_path}")
+    except Exception as _e:
+        raise Exception(f"❌ Failed to load customer extensions from {_ext_path}: {_e}")
+
+    def _q(s):
+        return str(s).replace("'", "''")
+
+    def _add_field(fq, field, table=None):
+        col = f"{field['name']} {field['type']}"
+        if field.get("comment"):
+            col += f" COMMENT '{_q(field['comment'])}'"
+        try:
+            spark.sql(f"ALTER TABLE {fq} ADD COLUMNS ({col})")
+            print(f"  + {table or fq}.{field['name']}")
+        except Exception as _e:
+            if "FIELD_ALREADY_EXISTS" in str(_e) or "already exists" in str(_e).lower():
+                print(f"  SKIP {table or fq}.{field['name']} (already exists)")
+            else:
+                raise
+
+    def _update_comment(fq, fname, comment, table=None):
+        try:
+            spark.sql(f"ALTER TABLE {fq} ALTER COLUMN {fname} COMMENT '{_q(comment)}'")
+            print(f"  comment {table or fq}.{fname}")
+        except Exception as _e:
+            print(f"  SKIP {table or fq}.{fname} comment update: {_e}")
+
+    _OCSF_BASE_TABLES = {
+        'account_change', 'api_activity', 'authentication', 'authorize_session',
+        'data_security_finding', 'datastore_activity', 'detection_finding',
+        'dhcp_activity', 'dns_activity', 'email_activity', 'entity_management',
+        'file_activity', 'group_management', 'http_activity', 'kernel_extension_activity',
+        'network_activity', 'process_activity', 'scheduled_job_activity', 'script_activity',
+        'ssh_activity', 'user_access', 'vulnerability_finding',
+    }
+
+    def _list_gold_tables():
+        all_ocsf = _OCSF_BASE_TABLES | set((_ext.get("new_tables") or {}).keys())
+        in_list = ", ".join(f"'{t}'" for t in sorted(all_ocsf))
+        return [r.table_name for r in spark.sql(
+            f"SELECT table_name FROM `{catalog_name}`.information_schema.tables "
+            f"WHERE table_schema = '{_q(gold_database)}' AND table_type = 'MANAGED' "
+            f"AND table_name IN ({in_list})"
+        ).collect()]
+
+    # 1. new_tables first so extend_all_tables can fan out to them too
+    for _tbl, _defn in (_ext.get("new_tables") or {}).items():
+        _db = _defn.get("database", gold_database)
+        _cols = ", ".join(
+            f"{_f['name']} {_f['type']}" + (f" COMMENT '{_q(_f['comment'])}'" if _f.get("comment") else "")
+            for _f in (_defn.get("fields") or [])
+        )
+        _using = _defn.get("using", "delta")
+        _props = ""
+        if _defn.get("tblproperties"):
+            _props = " TBLPROPERTIES (" + ", ".join(f"'{k}' = '{v}'" for k, v in _defn["tblproperties"].items()) + ")"
+        spark.sql(f"CREATE OR REPLACE TABLE `{catalog_name}`.`{_db}`.`{_tbl}` ({_cols}) USING {_using}{_props}")
+        print(f"  CREATE {_tbl}")
+
+    # 2. extend_all_tables — fan out to every managed table in the gold database
+    _universal = _ext.get("extend_all_tables") or {}
+    if _universal:
+        _gold_tbls = _list_gold_tables()
+        print(f"  extend_all_tables → {len(_gold_tbls)} table(s)")
+        for _tbl in _gold_tbls:
+            _fq = f"`{catalog_name}`.`{gold_database}`.`{_tbl}`"
+            for _field in (_universal.get("add_fields") or []):
+                _add_field(_fq, _field, table=_tbl)
+            for _fname, _cmt in (_universal.get("update_comments") or {}).items():
+                _update_comment(_fq, _fname, _cmt, table=_tbl)
+
+    # 3. extend_tables — per-table additions layered on top of universal
+    for _tbl, _changes in (_ext.get("extend_tables") or {}).items():
+        _fq = f"`{catalog_name}`.`{gold_database}`.`{_tbl}`"
+        for _field in (_changes.get("add_fields") or []):
+            _add_field(_fq, _field, table=_tbl)
+        for _fname, _cmt in (_changes.get("update_comments") or {}).items():
+            _update_comment(_fq, _fname, _cmt, table=_tbl)
+
+    print("✅ Customer DDL extensions applied.")

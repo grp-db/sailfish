@@ -80,7 +80,7 @@
 - name: timezone_offset
   expr: CAST(NULL AS INT)
 
-# ── Metadata (required) ──────────────────────────────────────────────────────
+# ── Metadata (9 standard fields — always include all 9) ──────────────────────
 - name: metadata.version
   literal: "1.7.0"
 - name: metadata.product.name
@@ -99,6 +99,32 @@
   expr: CURRENT_TIMESTAMP()
 - name: metadata.logged_time
   from: time
+# ── Metadata (optional — only include if source logs have a value to map) ─────
+# - name: metadata.correlation_uid  # links related events (same session/request)
+#   expr: <source_field>
+# - name: metadata.event_code    # vendor or product event code (e.g. 4624, LOGIN_SUCCESS)
+#   expr: <source_field>
+# - name: metadata.log_level     # log level string (e.g. INFO, WARN, ERROR)
+#   expr: <source_field>
+# - name: metadata.log_source    # specific component/path within source system (e.g. Security, /var/log/auth.log)
+#   expr: <source_field>
+# - name: metadata.modified_time  # when the record was last modified or enriched
+#   expr: CURRENT_TIMESTAMP()
+# - name: metadata.original_time  # raw timestamp string from source before casting
+#   expr: CAST(<ts_field> AS STRING)
+# - name: metadata.product.version  # product or agent version
+#   expr: <source_field>
+# - name: metadata.profiles      # OCSF profiles applied (ARRAY<STRING>)
+#   expr: <source_field>
+# - name: metadata.sequence      # event sequence number within a session or batch
+#   expr: <source_field>
+# - name: metadata.tags          # arbitrary tags or labels (VARIANT — array or map)
+#   expr: <source_field>
+# - name: metadata.tenant_uid    # tenant or org identifier for multi-tenant deployments
+#   expr: <source_field>
+# - name: metadata.uid           # source event unique identifier
+#   expr: <source_field>
+# metadata.data_classifications and metadata.reporter — see ref 9 (data policy)
 
 # ── Data preservation ────────────────────────────────────────────────────────
 - name: raw_data

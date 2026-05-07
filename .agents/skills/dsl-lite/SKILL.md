@@ -183,7 +183,8 @@ Every gold table requires:
 - Severity: `severity_id`, `severity`
 - Status: `status_id`, `status`
 - Timestamp: `time`, `timezone_offset`
-- Metadata block: `metadata.version`, `metadata.product.*`, `metadata.log_provider`, `metadata.log_name`
+- **Metadata block (9 standard — always include all 9):** `metadata.version`, `metadata.product.name`, `metadata.product.vendor_name`, `metadata.log_provider`, `metadata.log_name`, `metadata.log_format`, `metadata.log_version`, `metadata.processed_time`, `metadata.logged_time`
+- **Metadata (optional — only if source has a value to map):** `metadata.correlation_uid`, `metadata.event_code`, `metadata.log_level`, `metadata.log_source`, `metadata.modified_time`, `metadata.original_time`, `metadata.product.version`, `metadata.profiles`, `metadata.sequence`, `metadata.tags`, `metadata.tenant_uid`, `metadata.uid` — see refs 1 and 4 for expressions; `metadata.data_classifications` and `metadata.reporter` via ref 9
 - Data preservation: `raw_data`, `unmapped`
 
 **TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 22 OCSF event classes have ready-made templates.
@@ -229,6 +230,41 @@ See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full co
 | [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/8-preset-patterns.md](references/8-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |
 | [references/9-data-policy.md](references/9-data-policy.md) | `data_policy` bronze postTransform template and gold OCSF mapping for enterprise deployments |
+
+---
+
+## Customer-Specific OCSF Columns
+
+Some customer deployments extend the standard OCSF tables with private columns (e.g. PII fields, org identifiers) using a customer extensions YAML file. These columns exist only in the customer's tables — never in the public repo.
+
+When building a preset for a customer with extensions:
+
+1. **Ask the user** for the path to their extensions YAML file (e.g. `/Volumes/catalog/schema/volume/ocsf_extensions.yaml`)
+2. **Read the file** — the format uses dot-notation for the `name` field to target any depth:
+   ```yaml
+   extend_tables:
+     authentication:
+       add_fields:
+         # Top-level column
+         - {name: employee_id, type: STRING, comment: "PII: employee ID"}
+         # Field injected into the metadata STRUCT
+         - {name: metadata.tenant_id, type: STRING, comment: "tenant ID in metadata"}
+         # Field injected into metadata.data_classifications (depth 3)
+         - {name: metadata.data_classifications.customer_category, type: STRING}
+         # Field injected into metadata.reporter.org (depth 4)
+         - {name: metadata.reporter.org.cost_center, type: STRING}
+   ```
+3. **Map source fields** to the custom columns in the gold `fields:` block using the same dot-path — the DSL engine treats them like any other field:
+   ```yaml
+   - name: employee_id
+     expr: try_variant_get(data, '$.employeeId', 'STRING')
+   - name: metadata.tenant_id
+     expr: try_variant_get(data, '$.tenantId', 'STRING')
+   - name: metadata.data_classifications.customer_category
+     expr: try_variant_get(data, '$.dataCategory', 'STRING')
+   ```
+
+Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Any dot-depth is supported — Delta handles nested STRUCT traversal natively. The `customer_extensions_path` widget in `notebooks/ddl/create_ocsf_tables.py` is for table creation — not for this skill. See `ocsf/extensions/ocsf_extensions_example.yaml` for the full annotated format.
 
 ---
 
