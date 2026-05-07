@@ -1387,7 +1387,8 @@ else:
     def _list_gold_tables():
         return [r.table_name for r in spark.sql(
             f"SELECT table_name FROM `{catalog_name}`.information_schema.tables "
-            f"WHERE table_schema = '{_q(gold_database)}' AND table_type = 'MANAGED'"
+            f"WHERE table_schema = '{_q(gold_database)}' AND table_type = 'MANAGED' "
+            f"AND table_name NOT LIKE '%_bronze' AND table_name NOT LIKE '%_silver'"
         ).collect()]
 
     # 1. new_tables first so extend_all_tables can fan out to them too
