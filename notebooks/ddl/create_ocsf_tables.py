@@ -1384,11 +1384,22 @@ else:
         except Exception as _e:
             print(f"  SKIP {table or fq}.{fname} comment update: {_e}")
 
+    _OCSF_BASE_TABLES = {
+        'account_change', 'api_activity', 'authentication', 'authorize_session',
+        'data_security_finding', 'datastore_activity', 'detection_finding',
+        'dhcp_activity', 'dns_activity', 'email_activity', 'entity_management',
+        'file_activity', 'group_management', 'http_activity', 'kernel_extension_activity',
+        'network_activity', 'process_activity', 'scheduled_job_activity', 'script_activity',
+        'ssh_activity', 'user_access', 'vulnerability_finding',
+    }
+
     def _list_gold_tables():
+        all_ocsf = _OCSF_BASE_TABLES | set((_ext.get("new_tables") or {}).keys())
+        in_list = ", ".join(f"'{t}'" for t in sorted(all_ocsf))
         return [r.table_name for r in spark.sql(
             f"SELECT table_name FROM `{catalog_name}`.information_schema.tables "
             f"WHERE table_schema = '{_q(gold_database)}' AND table_type = 'MANAGED' "
-            f"AND table_name NOT LIKE '%_bronze' AND table_name NOT LIKE '%_silver'"
+            f"AND table_name IN ({in_list})"
         ).collect()]
 
     # 1. new_tables first so extend_all_tables can fan out to them too
