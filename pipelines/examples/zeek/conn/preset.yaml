@@ -22,21 +22,6 @@ bronze:
       - CAST('conn' AS STRING) AS sourcetype
       - timestamp_seconds(try_variant_get(data, '$.ts', 'DOUBLE')) as time
       - "data"
-  postTransform:
-    - "*"
-    - "named_struct(
-        'service',            'zeek_conn',
-        'org_name',           'Acme Corp',
-        'org_id',             'ACME-001',
-        'org_type',           'enterprise',
-        'ou_name',            CAST(NULL AS STRING),
-        'ou_uid',             CAST(NULL AS STRING),
-        'confidentiality',    'Unclassified',
-        'confidentiality_id', 1,
-        'category',           'Security',
-        'category_id',        6
-      ) as data_policy"
-
 silver:
   transform:
     - name: zeek_conn_silver
@@ -158,30 +143,6 @@ gold:
         expr: current_timestamp()
       - name: metadata.logged_time
         from: time
-      # ── data_policy → OCSF metadata ─────────────────────────────────────────
-      - name: metadata.reporter
-        expr: |
-          named_struct(
-            'name', data_policy.service,
-            'org', named_struct(
-              'name',    data_policy.org_name,
-              'uid',     data_policy.org_id,
-              'ou_name', data_policy.ou_name,
-              'ou_uid',  data_policy.ou_uid,
-              'type',    data_policy.org_type
-            )
-          )
-      - name: metadata.data_classifications
-        expr: |
-          named_struct(
-            'confidentiality',    data_policy.confidentiality,
-            'confidentiality_id', data_policy.confidentiality_id,
-            'category',           data_policy.category,
-            'category_id',        data_policy.category_id,
-            'status',             CAST(NULL AS STRING),
-            'status_id',          CAST(NULL AS INT),
-            'uid',                CAST(NULL AS STRING)
-          )
       - name: src_endpoint.ip
         from: id_origin_host
       - name: dst_endpoint.ip
