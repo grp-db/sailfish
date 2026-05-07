@@ -107,7 +107,7 @@ gold:
       - name: metadata.log_name
         literal: ios
       - name: metadata.log_format
-        from: log_format        # from source_metadata lookup
+        literal: syslog
       - name: metadata.log_version
         literal: "cisco@ios:version@1.0"
       - name: metadata.processed_time
