@@ -1,2 +1,0 @@
-{"feed_id": "feed-abc123", "data_policy": {"service": "zeek_conn", "org_name": "Acme Corp", "org_id": "ACME-001", "org_type": "enterprise", "ou_name": null, "ou_uid": null, "confidentiality": "Internal", "confidentiality_id": 2, "category": "Security", "category_id": 6}}
-{"feed_id": "feed-def456", "data_policy": {"service": "zeek_conn", "org_name": "Globex Inc", "org_id": "GLOBEX-007", "org_type": "enterprise", "ou_name": "SOC", "ou_uid": "soc-01", "confidentiality": "Confidential", "confidentiality_id": 3, "category": "Security", "category_id": 6}}

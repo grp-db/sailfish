@@ -135,7 +135,7 @@ Stores policy in a Delta lookup table keyed by `feed_id` (a prefix in the S3/vol
 
 **Lookup table schema:** `feed_id STRING, data_policy VARIANT`
 
-DDL: `vault/lookups/data_policy_lookup.sql` — Sample rows: `vault/lookups/data_policy_sample.json`
+DDL + INSERT example: `vault/lookups/data_policy_lookup.sql`
 
 ### Bronze lookup join
 
