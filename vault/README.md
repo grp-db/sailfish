@@ -1,6 +1,22 @@
 # Vault - OCSF Template Utilities
 
-This folder contains utility scripts for maintaining and validating OCSF YAML templates.
+This folder contains utility scripts for maintaining and validating OCSF YAML templates, plus lookup table artifacts for enterprise deployments.
+
+## lookups/
+
+Reference data for stream-static lookup joins in DSL Lite presets.
+
+| File | Purpose |
+|------|---------|
+| `create_source_lookup_table.sql` | DDL for the source metadata lookup table |
+| `source_lookup.csv` | Sample source lookup rows |
+| `source_lookup_example.yaml` | Example preset snippet showing a source lookup join |
+| `data_policy_lookup.sql` | DDL for the data policy lookup table (`feed_id STRING, data_policy VARIANT`) |
+| `data_policy_sample.json` | Sample NDJSON rows for the data policy lookup table |
+
+The data policy lookup is the preferred approach for attaching org context and data classification to presets without hardcoding org data. See `.agents/skills/dsl-lite/references/9-data-policy.md` (Pattern B) for the full join configuration and gold mapping.
+
+---
 
 ## Scripts
 
