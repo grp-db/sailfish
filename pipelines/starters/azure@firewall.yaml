@@ -1,0 +1,637 @@
+# Azure Firewall Logs preset
+# Format: JSONL from Azure Monitor diagnostic settings
+# Supports both structured (AZFWxxx) and legacy (AzureFirewallxxx) log categories
+# Documentation: https://learn.microsoft.com/en-us/azure/firewall/monitor-firewall-reference
+name: azure_firewall
+title: "Azure Firewall"
+author: "grp"
+description: "Azure Firewall logs from Azure Monitor diagnostic settings"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/azure/firewall/   # CHANGE ME
+  format: json
+
+bronze:
+  name: azure_firewall_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('firewall' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) as time
+      - "data"
+
+silver:
+  transform:
+    - name: azure_firewall_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Envelope fields ------------
+        - name: category
+          expr: try_variant_get(data, '$.category', 'string')
+        - name: operation_name
+          expr: try_variant_get(data, '$.operationName', 'string')
+        - name: resource_id
+          expr: try_variant_get(data, '$.resourceId', 'string')
+        # ------------ Structured fields (AZFWxxx categories) ------------
+        - name: action
+          expr: try_variant_get(data, '$.properties.Action', 'string')
+        - name: src_ip
+          expr: try_variant_get(data, '$.properties.SourceIp', 'string')
+        - name: src_port
+          expr: try_variant_get(data, '$.properties.SourcePort', 'int')
+        - name: dst_ip
+          expr: try_variant_get(data, '$.properties.DestinationIp', 'string')
+        - name: dst_port
+          expr: try_variant_get(data, '$.properties.DestinationPort', 'int')
+        - name: protocol
+          expr: UPPER(try_variant_get(data, '$.properties.Protocol', 'string'))
+        - name: fqdn
+          expr: NULLIF(try_variant_get(data, '$.properties.Fqdn', 'string'), '')
+        - name: policy_name
+          expr: try_variant_get(data, '$.properties.PolicyName', 'string')
+        - name: rule_name
+          expr: try_variant_get(data, '$.properties.RuleName', 'string')
+        - name: rule_collection_name
+          expr: try_variant_get(data, '$.properties.RuleCollectionName', 'string')
+        - name: rule_collection_group_name
+          expr: try_variant_get(data, '$.properties.RuleCollectionGroupName', 'string')
+        # ------------ DNS query fields (AZFWDnsQuery + legacy AzureFirewallDnsProxy) ------------
+        - name: query_name
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.properties.QueryName', 'string'),
+              NULLIF(REGEXP_EXTRACT(
+                try_variant_get(data, '$.properties.msg', 'string'),
+                'DNS Request: .+? \\w+ IN ([^ .]+\\.[^ ]+)\\.', 1), ''),
+              NULLIF(REGEXP_EXTRACT(
+                try_variant_get(data, '$.properties.msg', 'string'),
+                'Error: \\d+ ([^ .]+\\.[^ ]+)\\.', 1), ''))
+        - name: query_type
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.properties.QueryType', 'string'),
+              NULLIF(REGEXP_EXTRACT(
+                try_variant_get(data, '$.properties.msg', 'string'),
+                'DNS Request: .+? \\d+ (\\w+) IN', 1), ''),
+              NULLIF(REGEXP_EXTRACT(
+                try_variant_get(data, '$.properties.msg', 'string'),
+                'Error: \\d+ [^ ]+\\. (\\w+):', 1), ''))
+        - name: response_code
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.properties.ResponseCode', 'string'),
+              NULLIF(REGEXP_EXTRACT(
+                try_variant_get(data, '$.properties.msg', 'string'),
+                '(?:true|false) \\d+ (\\w+) ', 1), ''))
+        - name: response_flags
+          expr: try_variant_get(data, '$.properties.ResponseFlags', 'string')
+        - name: request_size
+          expr: try_variant_get(data, '$.properties.RequestSize', 'int')
+        - name: response_size
+          expr: try_variant_get(data, '$.properties.ResponseSize', 'int')
+        - name: dns_server_ip
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.properties.DnsServerIp', 'string'),
+              NULLIF(REGEXP_EXTRACT(
+                try_variant_get(data, '$.properties.msg', 'string'),
+                '->(\\d+\\.\\d+\\.\\d+\\.\\d+):', 1), ''))
+        - name: dns_src_ip
+          expr: |
+            coalesce(
+              try_variant_get(data, '$.properties.SourceIp', 'string'),
+              NULLIF(REGEXP_EXTRACT(
+                try_variant_get(data, '$.properties.msg', 'string'),
+                'DNS Request: (\\d+\\.\\d+\\.\\d+\\.\\d+):', 1), ''),
+              NULLIF(REGEXP_EXTRACT(
+                try_variant_get(data, '$.properties.msg', 'string'),
+                'read \\w+ (\\d+\\.\\d+\\.\\d+\\.\\d+):', 1), ''))
+        - name: dns_error
+          expr: |
+            NULLIF(REGEXP_EXTRACT(
+              try_variant_get(data, '$.properties.msg', 'string'),
+              'Error: (.*)', 1), '')
+        # ------------ NAT fields (AZFWNatRule) ------------
+        - name: translated_ip
+          expr: try_variant_get(data, '$.properties.TranslatedIp', 'string')
+        - name: translated_port
+          expr: try_variant_get(data, '$.properties.TranslatedPort', 'int')
+        # ------------ Threat Intel fields (AZFWThreatIntel) ------------
+        - name: threat_description
+          expr: try_variant_get(data, '$.properties.ThreatDescription', 'string')
+        # ------------ IDPS fields (AZFWIdpsSignature) ------------
+        - name: signature_id
+          expr: try_variant_get(data, '$.properties.SignatureId', 'string')
+        - name: idps_description
+          expr: try_variant_get(data, '$.properties.Description', 'string')
+        - name: idps_severity
+          expr: try_variant_get(data, '$.properties.Severity', 'int')
+        # ------------ Legacy msg field (AzureFirewallxxx categories) ------------
+        - name: msg
+          expr: try_variant_get(data, '$.properties.msg', 'string')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # NETWORK ACTIVITY — AZFWNetworkRule, AZFWApplicationRule, AZFWNatRule,
+  #   and legacy AzureFirewallNetworkRule, AzureFirewallApplicationRule
+  # ==========================================================================
+  - name: network_activity
+    input: azure_firewall_silver
+    filter: |
+      category IN (
+        'AZFWNetworkRule', 'AZFWApplicationRule', 'AZFWNatRule',
+        'AzureFirewallNetworkRule', 'AzureFirewallApplicationRule')
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: activity
+        literal: Traffic
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN COALESCE(action, '') = 'Deny'
+              OR msg LIKE '%Action: Deny%' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: message
+        expr: |
+          CASE
+            WHEN msg IS NOT NULL THEN msg
+            ELSE concat(
+              COALESCE(action, ''), ' ',
+              COALESCE(protocol, ''), ' ',
+              COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+              ' -> ',
+              COALESCE(COALESCE(fqdn, dst_ip), ''), ':', COALESCE(CAST(dst_port AS STRING), ''),
+              ' rule=', COALESCE(rule_name, ''))
+          END
+      # ------------ Status / Action / Disposition ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'Allow' OR msg LIKE '%Action: Allow%' THEN 1
+            WHEN action = 'Deny' OR msg LIKE '%Action: Deny%' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN status_id = 1 THEN 'Success'
+            WHEN status_id = 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'Allow' OR msg LIKE '%Action: Allow%' THEN 1
+            WHEN action = 'Deny' OR msg LIKE '%Action: Deny%' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 1 THEN 'Allowed'
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CASE
+            WHEN action_id = 1 THEN 1
+            WHEN action_id = 2 THEN 2
+            ELSE 0
+          END
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 1 THEN 'Allowed'
+            WHEN disposition_id = 2 THEN 'Blocked'
+            ELSE 'Unknown'
+          END
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        expr: |
+          COALESCE(src_ip,
+            NULLIF(REGEXP_EXTRACT(msg, 'from (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))
+      - name: src_endpoint.port
+        expr: |
+          COALESCE(src_port,
+            TRY_CAST(NULLIF(REGEXP_EXTRACT(msg, 'from \\d+\\.\\d+\\.\\d+\\.\\d+:(\\d+)', 1), '') AS INT))
+      - name: dst_endpoint.ip
+        expr: |
+          COALESCE(dst_ip,
+            NULLIF(REGEXP_EXTRACT(msg, 'to (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))
+      - name: dst_endpoint.port
+        expr: |
+          COALESCE(dst_port,
+            TRY_CAST(NULLIF(REGEXP_EXTRACT(msg, 'to \\d+\\.\\d+\\.\\d+\\.\\d+:(\\d+)', 1), '') AS INT))
+      - name: dst_endpoint.domain
+        expr: |
+          COALESCE(fqdn,
+            NULLIF(REGEXP_EXTRACT(msg, 'to ([a-zA-Z][a-zA-Z0-9.-]+):', 1), ''))
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: |
+          LOWER(COALESCE(protocol,
+            NULLIF(REGEXP_EXTRACT(msg, '^(\\w+) request', 1), '')))
+      - name: connection_info.direction_id
+        expr: CAST(1 AS INT)
+      - name: connection_info.direction
+        literal: Inbound
+      # ------------ Policy ------------
+      - name: policy.name
+        expr: |
+          COALESCE(rule_name,
+            NULLIF(REGEXP_EXTRACT(msg, 'Rule: (\\S+)', 1), ''))
+      # ------------ Cloud context ------------
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        expr: REGEXP_EXTRACT(resource_id, '(?i)/subscriptions/([^/]+)', 1)
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Azure Firewall
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: firewall
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "azure@firewall:version@1.0"
+      - name: metadata.event_code
+        from: category
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
+              COALESCE(src_ip,
+                NULLIF(REGEXP_EXTRACT(msg, 'from (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value',
+              COALESCE(dst_ip,
+                NULLIF(REGEXP_EXTRACT(msg, 'to (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))),
+            named_struct('name', 'dst_endpoint.domain', 'type', 'Hostname', 'value',
+              COALESCE(fqdn,
+                NULLIF(REGEXP_EXTRACT(msg, 'to ([a-zA-Z][a-zA-Z0-9.-]+):', 1), ''))),
+            named_struct('name', 'policy.name', 'type', 'Resource UID', 'value',
+              COALESCE(rule_name,
+                NULLIF(REGEXP_EXTRACT(msg, 'Rule: (\\S+)', 1), '')))
+          ), x -> x.value IS NOT NULL)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'category', category,
+            'operation_name', operation_name,
+            'resource_id', resource_id,
+            'rule_collection_name', rule_collection_name,
+            'rule_collection_group_name', rule_collection_group_name,
+            'translated_ip', translated_ip,
+            'translated_port', translated_port
+          ))
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ==========================================================================
+  # DNS ACTIVITY — AZFWDnsQuery and legacy AzureFirewallDnsProxy
+  # ==========================================================================
+  - name: dns_activity
+    input: azure_firewall_silver
+    filter: category IN ('AZFWDnsQuery', 'AzureFirewallDnsProxy')
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Query
+      - name: activity
+        literal: Query
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4003 AS INT)
+      - name: class_name
+        literal: DNS Activity
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: message
+        expr: |
+          CASE
+            WHEN msg IS NOT NULL THEN msg
+            ELSE concat(
+              'DNS ', COALESCE(query_type, ''), ' ',
+              COALESCE(query_name, ''),
+              ' -> ', COALESCE(response_code, ''))
+          END
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN response_code = 'NOERROR' THEN 1
+            WHEN response_code IS NOT NULL THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN status_id = 1 THEN 'Success'
+            WHEN status_id = 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        from: response_code
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'Allow' THEN 1
+            WHEN action = 'Deny' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 1 THEN 'Allowed'
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: status_detail
+        from: dns_error
+      # ------------ DNS fields ------------
+      - name: query.hostname
+        from: query_name
+      - name: query.type
+        from: query_type
+      - name: rcode
+        from: response_code
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        expr: COALESCE(src_ip, dns_src_ip)
+      - name: dst_endpoint.ip
+        from: dns_server_ip
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Azure Firewall
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: firewall
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "azure@firewall:version@1.0"
+      - name: metadata.event_code
+        from: category
+      - name: metadata.tenant_uid
+        expr: REGEXP_EXTRACT(resource_id, '(?i)/subscriptions/([^/]+)', 1)
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'query.hostname', 'type', 'Hostname', 'value', query_name),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
+              COALESCE(src_ip, dns_src_ip)),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dns_server_ip)
+          ), x -> x.value IS NOT NULL)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'category', category,
+            'resource_id', resource_id,
+            'request_size', request_size,
+            'response_size', response_size,
+            'response_flags', response_flags
+          ))
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ==========================================================================
+  # DETECTION FINDING — AZFWThreatIntel and AZFWIdpsSignature
+  # ==========================================================================
+  - name: detection_finding
+    input: azure_firewall_silver
+    filter: category IN ('AZFWThreatIntel', 'AZFWIdpsSignature')
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: activity
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: is_alert
+        expr: CAST(TRUE AS BOOLEAN)
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN category = 'AZFWThreatIntel' THEN 4
+            WHEN idps_severity = 1 THEN 5
+            WHEN idps_severity = 2 THEN 4
+            WHEN idps_severity = 3 THEN 3
+            ELSE 3
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 5 THEN 'Critical'
+            WHEN severity_id = 4 THEN 'High'
+            WHEN severity_id = 3 THEN 'Medium'
+            ELSE 'Unknown'
+          END
+      - name: confidence_id
+        expr: CAST(3 AS INT)
+      - name: confidence
+        literal: High
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      - name: message
+        expr: |
+          CASE
+            WHEN category = 'AZFWThreatIntel' THEN
+              concat('Threat Intelligence: ',
+                COALESCE(threat_description, ''),
+                ' from ', COALESCE(src_ip, ''),
+                ' to ', COALESCE(COALESCE(fqdn, dst_ip), ''))
+            ELSE
+              concat('IDPS Signature: ',
+                COALESCE(idps_description, ''),
+                ' (SID:', COALESCE(signature_id, ''), ')')
+          END
+      # ------------ Finding info ------------
+      - name: finding_info.title
+        expr: |
+          CASE
+            WHEN category = 'AZFWThreatIntel' THEN
+              COALESCE(threat_description, 'Threat Intelligence Match')
+            ELSE
+              COALESCE(idps_description, 'IDPS Signature Match')
+          END
+      - name: finding_info.uid
+        expr: |
+          CASE
+            WHEN category = 'AZFWIdpsSignature' THEN signature_id
+          END
+      - name: finding_info.desc
+        expr: COALESCE(threat_description, idps_description)
+      - name: finding_info.analytic.name
+        expr: |
+          CASE
+            WHEN category = 'AZFWThreatIntel' THEN 'Azure Firewall Threat Intelligence'
+            ELSE 'Azure Firewall IDPS'
+          END
+      - name: finding_info.analytic.type
+        literal: Rule
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      - name: finding_info.analytic.category
+        expr: |
+          CASE
+            WHEN category = 'AZFWThreatIntel' THEN 'Threat Intelligence'
+            ELSE 'Intrusion Detection'
+          END
+      # ------------ Disposition ------------
+      - name: disposition_id
+        expr: |
+          CASE
+            WHEN action = 'Deny' THEN 2
+            ELSE 10
+          END
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 2 THEN 'Blocked'
+            ELSE 'Detected'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'Deny' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      # ------------ Device ------------
+      - name: device.name
+        expr: REGEXP_EXTRACT(resource_id, '(?i)/azurefirewalls/([^/]+)', 1)
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Azure Firewall
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: firewall
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "azure@firewall:version@1.0"
+      - name: metadata.event_code
+        from: category
+      - name: metadata.tenant_uid
+        expr: REGEXP_EXTRACT(resource_id, '(?i)/subscriptions/([^/]+)', 1)
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dst_ip),
+            named_struct('name', 'dst_endpoint.domain', 'type', 'Hostname', 'value', fqdn),
+            named_struct('name', 'finding_info.title', 'type', 'Resource UID', 'value',
+              COALESCE(threat_description, idps_description))
+          ), x -> x.value IS NOT NULL)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'category', category,
+            'operation_name', operation_name,
+            'signature_id', signature_id,
+            'idps_severity', idps_severity,
+            'threat_description', threat_description
+          ))
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)

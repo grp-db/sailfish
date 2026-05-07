@@ -1,0 +1,574 @@
+# Cloudflare HTTP Requests Logpush preset
+# Format: JSONL delivered via Logpush to cloud storage
+# Documentation: https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/zone/http_requests/
+name: cloudflare_httpreq
+title: "Cloudflare HTTP Requests"
+author: "grp"
+description: "Cloudflare HTTP Requests logs from Logpush"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/cloudflare/httpreq/   # CHANGE ME
+  format: json
+
+bronze:
+  name: cloudflare_httpreq_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('cloudflare' AS STRING) AS source
+      - CAST('httpreq' AS STRING) AS sourcetype
+      - COALESCE(TRY_CAST(try_variant_get(data, '$.EdgeStartTimestamp', 'STRING') AS TIMESTAMP), CAST(try_variant_get(data, '$.EdgeStartTimestamp', 'LONG') / 1000000000.0 AS TIMESTAMP), CURRENT_TIMESTAMP()) as time
+      - "data"
+
+silver:
+  transform:
+    - name: cloudflare_httpreq_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Client info ------------
+        - name: client_ip
+          expr: try_variant_get(data, '$.ClientIP', 'string')
+        - name: client_src_port
+          expr: try_variant_get(data, '$.ClientSrcPort', 'int')
+        - name: client_country
+          expr: try_variant_get(data, '$.ClientCountry', 'string')
+        - name: client_region_code
+          expr: try_variant_get(data, '$.ClientRegionCode', 'string')
+        - name: client_asn
+          expr: try_variant_get(data, '$.ClientASN', 'int')
+        - name: client_device_type
+          expr: try_variant_get(data, '$.ClientDeviceType', 'string')
+        - name: client_ip_class
+          expr: try_variant_get(data, '$.ClientIPClass', 'string')
+        # ------------ Request info ------------
+        - name: request_method
+          expr: try_variant_get(data, '$.ClientRequestMethod', 'string')
+        - name: request_host
+          expr: try_variant_get(data, '$.ClientRequestHost', 'string')
+        - name: request_path
+          expr: try_variant_get(data, '$.ClientRequestPath', 'string')
+        - name: request_uri
+          expr: try_variant_get(data, '$.ClientRequestURI', 'string')
+        - name: request_scheme
+          expr: try_variant_get(data, '$.ClientRequestScheme', 'string')
+        - name: request_protocol
+          expr: try_variant_get(data, '$.ClientRequestProtocol', 'string')
+        - name: request_bytes
+          expr: try_variant_get(data, '$.ClientRequestBytes', 'long')
+        - name: request_referer
+          expr: NULLIF(try_variant_get(data, '$.ClientRequestReferer', 'string'), '')
+        - name: request_user_agent
+          expr: NULLIF(try_variant_get(data, '$.ClientRequestUserAgent', 'string'), '')
+        - name: request_source
+          expr: try_variant_get(data, '$.ClientRequestSource', 'string')
+        # ------------ SSL/TLS info ------------
+        - name: client_ssl_protocol
+          expr: try_variant_get(data, '$.ClientSSLProtocol', 'string')
+        - name: client_ssl_cipher
+          expr: try_variant_get(data, '$.ClientSSLCipher', 'string')
+        - name: client_mtls_status
+          expr: try_variant_get(data, '$.ClientMTLSAuthStatus', 'string')
+        - name: client_mtls_fingerprint
+          expr: NULLIF(try_variant_get(data, '$.ClientMTLSAuthCertFingerprint', 'string'), '')
+        # ------------ Edge response info ------------
+        - name: edge_response_status
+          expr: try_variant_get(data, '$.EdgeResponseStatus', 'int')
+        - name: edge_response_bytes
+          expr: try_variant_get(data, '$.EdgeResponseBytes', 'long')
+        - name: edge_response_content_type
+          expr: try_variant_get(data, '$.EdgeResponseContentType', 'string')
+        - name: edge_colo_code
+          expr: try_variant_get(data, '$.EdgeColoCode', 'string')
+        - name: edge_server_ip
+          expr: NULLIF(try_variant_get(data, '$.EdgeServerIP', 'string'), '')
+        - name: edge_start_timestamp
+          expr: try_variant_get(data, '$.EdgeStartTimestamp', 'string')
+        - name: edge_end_timestamp
+          expr: try_variant_get(data, '$.EdgeEndTimestamp', 'string')
+        - name: edge_time_to_first_byte_ms
+          expr: try_variant_get(data, '$.EdgeTimeToFirstByteMs', 'int')
+        # ------------ Origin info ------------
+        - name: origin_ip
+          expr: NULLIF(try_variant_get(data, '$.OriginIP', 'string'), '')
+        - name: origin_response_status
+          expr: try_variant_get(data, '$.OriginResponseStatus', 'int')
+        - name: origin_response_duration_ms
+          expr: try_variant_get(data, '$.OriginResponseDurationMs', 'int')
+        # ------------ Cache info ------------
+        - name: cache_status
+          expr: try_variant_get(data, '$.CacheCacheStatus', 'string')
+        - name: cache_response_bytes
+          expr: try_variant_get(data, '$.CacheResponseBytes', 'long')
+        # ------------ Security info ------------
+        - name: security_action
+          expr: NULLIF(try_variant_get(data, '$.SecurityAction', 'string'), '')
+        - name: security_actions
+          expr: try_variant_get(data, '$.SecurityActions', 'variant')
+        - name: security_rule_id
+          expr: NULLIF(try_variant_get(data, '$.SecurityRuleID', 'string'), '')
+        - name: security_rule_description
+          expr: NULLIF(try_variant_get(data, '$.SecurityRuleDescription', 'string'), '')
+        - name: security_rule_ids
+          expr: try_variant_get(data, '$.SecurityRuleIDs', 'variant')
+        - name: security_sources
+          expr: try_variant_get(data, '$.SecuritySources', 'variant')
+        # ------------ WAF scores ------------
+        - name: waf_attack_score
+          expr: try_variant_get(data, '$.WAFAttackScore', 'int')
+        - name: waf_sqli_score
+          expr: try_variant_get(data, '$.WAFSQLiAttackScore', 'int')
+        - name: waf_xss_score
+          expr: try_variant_get(data, '$.WAFXSSAttackScore', 'int')
+        - name: waf_rce_score
+          expr: try_variant_get(data, '$.WAFRCEAttackScore', 'int')
+        # ------------ Bot info ------------
+        - name: bot_score
+          expr: try_variant_get(data, '$.BotScore', 'int')
+        - name: bot_score_src
+          expr: try_variant_get(data, '$.BotScoreSrc', 'string')
+        - name: ja3_hash
+          expr: NULLIF(try_variant_get(data, '$.JA3Hash', 'string'), '')
+        - name: ja4
+          expr: NULLIF(try_variant_get(data, '$.JA4', 'string'), '')
+        - name: verified_bot_category
+          expr: NULLIF(try_variant_get(data, '$.VerifiedBotCategory', 'string'), '')
+        # ------------ Identifiers ------------
+        - name: ray_id
+          expr: try_variant_get(data, '$.RayID', 'string')
+        - name: parent_ray_id
+          expr: NULLIF(try_variant_get(data, '$.ParentRayID', 'string'), '00')
+        - name: zone_name
+          expr: try_variant_get(data, '$.ZoneName', 'string')
+        # ------------ Worker info ------------
+        - name: worker_status
+          expr: try_variant_get(data, '$.WorkerStatus', 'string')
+        - name: worker_subrequest
+          expr: try_variant_get(data, '$.WorkerSubrequest', 'boolean')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # HTTP ACTIVITY
+  # ==========================================================================
+  - name: http_activity
+    input: cloudflare_httpreq_silver
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN request_method = 'CONNECT' THEN 1
+            WHEN request_method = 'DELETE' THEN 2
+            WHEN request_method = 'GET' THEN 3
+            WHEN request_method = 'HEAD' THEN 4
+            WHEN request_method = 'OPTIONS' THEN 5
+            WHEN request_method = 'POST' THEN 6
+            WHEN request_method = 'PUT' THEN 7
+            WHEN request_method = 'TRACE' THEN 8
+            WHEN request_method = 'PATCH' THEN 99
+            ELSE 0
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN request_method IS NULL THEN 'Unknown'
+            ELSE CONCAT(UPPER(SUBSTRING(request_method, 1, 1)),
+              LOWER(SUBSTRING(request_method, 2)))
+          END
+      - name: activity
+        expr: |
+          CASE
+            WHEN request_method IS NULL THEN 'Unknown'
+            ELSE CONCAT(UPPER(SUBSTRING(request_method, 1, 1)),
+              LOWER(SUBSTRING(request_method, 2)))
+          END
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4002 AS INT)
+      - name: class_name
+        literal: HTTP Activity
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN security_action IN ('block', 'managed_challenge', 'challenge') THEN 3
+            WHEN security_action IN ('jschallenge') THEN 2
+            WHEN edge_response_status >= 500 THEN 3
+            WHEN edge_response_status >= 400 THEN 2
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            WHEN severity_id = 2 THEN 'Low'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: message
+        expr: |
+          concat(
+            request_method, ' ',
+            COALESCE(request_scheme, 'https'), '://',
+            COALESCE(request_host, ''), request_uri,
+            ' -> ', CAST(edge_response_status AS STRING))
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN edge_response_status BETWEEN 100 AND 399 THEN 1
+            WHEN edge_response_status >= 400 THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN edge_response_status BETWEEN 100 AND 399 THEN 'Success'
+            WHEN edge_response_status >= 400 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        expr: CAST(edge_response_status AS STRING)
+      - name: status_detail
+        from: cache_status
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN security_action IN ('block') THEN 2
+            WHEN security_action IN ('jschallenge', 'challenge', 'managed_challenge') THEN 99
+            WHEN security_action IN ('skip', 'allow') OR security_action IS NULL THEN 1
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 2 THEN 'Denied'
+            WHEN action_id = 99 THEN 'Other'
+            WHEN action_id = 1 THEN 'Allowed'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CASE
+            WHEN security_action = 'block' THEN 2
+            WHEN security_action IN ('jschallenge', 'challenge', 'managed_challenge') THEN 14
+            WHEN security_action IS NULL OR security_action IN ('skip', 'allow') THEN 1
+            ELSE 0
+          END
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 2 THEN 'Blocked'
+            WHEN disposition_id = 14 THEN 'Delayed'
+            WHEN disposition_id = 1 THEN 'Allowed'
+            ELSE 'Unknown'
+          END
+      # ------------ HTTP request ------------
+      - name: http_request.http_method
+        from: request_method
+      - name: http_request.url
+        expr: |
+          concat(COALESCE(request_scheme, 'https'), '://',
+            COALESCE(request_host, ''), request_uri)
+      - name: http_request.version
+        from: request_protocol
+      - name: http_request.referrer
+        from: request_referer
+      - name: http_request.user_agent
+        from: request_user_agent
+      - name: http_request.length
+        from: request_bytes
+      # ------------ HTTP response ------------
+      - name: http_response.code
+        from: edge_response_status
+      - name: http_response.length
+        from: edge_response_bytes
+      - name: http_response.content_type
+        from: edge_response_content_type
+      - name: http_response.latency
+        from: edge_time_to_first_byte_ms
+      # ------------ Source endpoint (client) ------------
+      - name: src_endpoint.ip
+        from: client_ip
+      - name: src_endpoint.port
+        from: client_src_port
+      - name: src_endpoint.location.country
+        from: client_country
+      - name: src_endpoint.location.city
+        expr: try_variant_get(data, '$.ClientCity', 'string')
+      # ------------ Destination endpoint (Cloudflare edge) ------------
+      - name: dst_endpoint.ip
+        from: edge_server_ip
+      - name: dst_endpoint.hostname
+        from: request_host
+      - name: dst_endpoint.domain
+        from: zone_name
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        literal: tcp
+      - name: connection_info.protocol_num
+        expr: CAST(6 AS INT)
+      - name: connection_info.direction_id
+        expr: CAST(1 AS INT)
+      - name: connection_info.direction
+        literal: Inbound
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Cloudflare CDN
+      - name: metadata.product.vendor_name
+        literal: Cloudflare
+      - name: metadata.log_provider
+        literal: cloudflare
+      - name: metadata.log_name
+        literal: httpreq
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "cloudflare@httpreq:version@1.0"
+      - name: metadata.uid
+        from: ray_id
+      - name: metadata.correlation_uid
+        from: ray_id
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', client_ip),
+            named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname', 'value', request_host),
+            named_struct('name', 'http_request.url', 'type', 'URL String', 'value',
+              concat(COALESCE(request_scheme, 'https'), '://',
+                COALESCE(request_host, ''), request_uri)),
+            named_struct('name', 'http_request.user_agent', 'type', 'HTTP User-Agent', 'value',
+              request_user_agent),
+            named_struct('name', 'metadata.uid', 'type', 'Resource UID', 'value', ray_id),
+            named_struct('name', 'ja3_hash', 'type', 'Hash', 'value', ja3_hash)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'tls_version', client_ssl_protocol,
+            'tls_cipher', client_ssl_cipher,
+            'client_asn', client_asn,
+            'edge_colo_code', edge_colo_code,
+            'cache_status', cache_status,
+            'cache_response_bytes', cache_response_bytes,
+            'origin_ip', origin_ip,
+            'origin_response_status', origin_response_status,
+            'origin_response_duration_ms', origin_response_duration_ms,
+            'security_action', security_action,
+            'security_rule_id', security_rule_id,
+            'security_rule_description', security_rule_description,
+            'waf_attack_score', waf_attack_score,
+            'waf_sqli_score', waf_sqli_score,
+            'waf_xss_score', waf_xss_score,
+            'waf_rce_score', waf_rce_score,
+            'bot_score', bot_score,
+            'bot_score_src', bot_score_src,
+            'ja3_hash', ja3_hash,
+            'client_device_type', client_device_type,
+            'client_ip_class', client_ip_class,
+            'worker_status', worker_status
+          ))
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ==========================================================================
+  # DETECTION FINDING — Cloudflare security actions (WAF, rate limit, firewall)
+  # Only events where a security product triggered an action
+  # ==========================================================================
+  - name: detection_finding
+    input: cloudflare_httpreq_silver
+    filter: security_action IN ('block', 'challenge', 'managed_challenge')
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: activity
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: is_alert
+        expr: |
+          CASE
+            WHEN security_action IN ('block', 'managed_challenge', 'challenge') THEN TRUE
+            ELSE FALSE
+          END
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN security_action = 'block' THEN 4
+            WHEN security_action IN ('managed_challenge', 'challenge') THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 4 THEN 'High'
+            WHEN severity_id = 3 THEN 'Medium'
+            WHEN severity_id = 2 THEN 'Low'
+            ELSE 'Informational'
+          END
+      - name: confidence_id
+        expr: |
+          CAST(CASE
+            WHEN waf_attack_score > 0 OR waf_sqli_score > 0
+              OR waf_xss_score > 0 OR waf_rce_score > 0 THEN 3
+            ELSE 2
+          END AS INT)
+      - name: confidence
+        expr: |
+          CASE
+            WHEN confidence_id = 3 THEN 'High'
+            ELSE 'Medium'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      - name: message
+        expr: |
+          concat(
+            'Cloudflare ', security_action, ' from ',
+            COALESCE(CAST(security_sources AS STRING), 'unknown'),
+            ': ', request_method, ' ',
+            COALESCE(request_host, ''), request_uri,
+            ' from ', client_ip)
+      # ------------ Finding info ------------
+      - name: finding_info.title
+        expr: |
+          concat('Cloudflare ', security_action,
+            ' (', COALESCE(CAST(security_sources AS STRING), ''), ')')
+      - name: finding_info.uid
+        from: security_rule_id
+      - name: finding_info.desc
+        from: security_rule_description
+      - name: finding_info.analytic.name
+        literal: Cloudflare Security
+      - name: finding_info.analytic.type
+        literal: Rule
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      - name: finding_info.analytic.category
+        expr: COALESCE(CAST(security_sources AS STRING), 'unknown')
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN security_action = 'block' THEN 2
+            WHEN security_action IN ('challenge', 'managed_challenge') THEN 99
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 2 THEN 'Denied'
+            WHEN action_id = 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CASE
+            WHEN security_action = 'block' THEN 2
+            WHEN security_action IN ('challenge', 'managed_challenge') THEN 14
+            ELSE 10
+          END
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 2 THEN 'Blocked'
+            WHEN disposition_id = 14 THEN 'Delayed'
+            ELSE 'Detected'
+          END
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Cloudflare CDN
+      - name: metadata.product.vendor_name
+        literal: Cloudflare
+      - name: metadata.log_provider
+        literal: cloudflare
+      - name: metadata.log_name
+        literal: httpreq
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "cloudflare@httpreq:version@1.0"
+      - name: metadata.uid
+        from: ray_id
+      - name: metadata.correlation_uid
+        from: ray_id
+      - name: metadata.event_code
+        from: security_action
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', client_ip),
+            named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname', 'value', request_host),
+            named_struct('name', 'http_request.url', 'type', 'URL String', 'value',
+              concat(COALESCE(request_scheme, 'https'), '://',
+                COALESCE(request_host, ''), request_uri)),
+            named_struct('name', 'security_rule_id', 'type', 'Resource UID', 'value',
+              security_rule_id),
+            named_struct('name', 'http_request.user_agent', 'type', 'HTTP User-Agent', 'value',
+              request_user_agent),
+            named_struct('name', 'ja3_hash', 'type', 'Hash', 'value', ja3_hash)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'waf_attack_score', waf_attack_score,
+            'waf_sqli_score', waf_sqli_score,
+            'waf_xss_score', waf_xss_score,
+            'waf_rce_score', waf_rce_score,
+            'bot_score', bot_score,
+            'bot_score_src', bot_score_src,
+            'security_rule_ids', security_rule_ids,
+            'security_sources', security_sources,
+            'ja3_hash', ja3_hash,
+            'ja4', ja4
+          ))
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
