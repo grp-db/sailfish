@@ -162,6 +162,14 @@ bronze:
 
 No `prefix` — the column arrives as `data_policy` VARIANT and is carried forward via `preserve: true`.
 
+To also store `feed_id` as a bronze column (useful for debugging and simplifying the join), add to `preTransform`:
+
+```yaml
+      - REGEXP_EXTRACT(_metadata.file_path, '(feed-[A-Za-z0-9_-]+)', 1) AS feed_id
+```
+
+Then simplify the join condition to `main.feed_id = lookup.feed_id`.
+
 ### Gold OCSF mapping (Pattern B)
 
 VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold table's `fields:` block.
