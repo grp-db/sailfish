@@ -1,9 +1,8 @@
 # Example: Bronze lookup join using the data_policy Delta table (Pattern B)
-# Attaches per-feed org context and data classification without hardcoding org data in the preset.
+# Attaches per-feed org context without hardcoding org data in the preset.
 # Join key: feed_id extracted from the S3/volume path prefix via REGEXP_EXTRACT.
 #
 # Lookup table DDL:  vault/lookups/data_policy_lookup.sql
-# Sample rows:       vault/lookups/data_policy_sample.json
 # Full reference:    .agents/skills/dsl-lite/references/9-data-policy.md (Pattern B)
 
 name: zeek_conn
@@ -111,32 +110,43 @@ gold:
       - name: metadata.logged_time
         from: time
       # ── data_policy → OCSF metadata ─────────────────────────────────────────
-      # data_policy is a VARIANT column joined from the lookup table.
-      # Use try_variant_get to access fields — returns NULL if feed has no policy row.
+      - name: metadata.log_source
+        expr: try_variant_get(data_policy, '$.service', 'STRING')
       - name: metadata.reporter
         expr: |
           named_struct(
-            'name', try_variant_get(data_policy, '$.service', 'STRING'),
+            'name', try_variant_get(data_policy, '$.org_abbr', 'STRING'),
             'uid',  CAST(NULL AS STRING),
             'org',  named_struct(
               'name',    try_variant_get(data_policy, '$.org_name', 'STRING'),
               'uid',     try_variant_get(data_policy, '$.org_id', 'STRING'),
-              'ou_name', try_variant_get(data_policy, '$.ou_name', 'STRING'),
-              'ou_uid',  try_variant_get(data_policy, '$.ou_uid', 'STRING'),
+              'ou_name', try_variant_get(data_policy, '$.org_unit', 'STRING'),
+              'ou_uid',  CAST(NULL AS STRING),
               'type',    try_variant_get(data_policy, '$.org_type', 'STRING')
             )
           )
       - name: metadata.data_classifications
         expr: |
-          named_struct(
-            'confidentiality',    try_variant_get(data_policy, '$.confidentiality', 'STRING'),
-            'confidentiality_id', TRY_CAST(try_variant_get(data_policy, '$.confidentiality_id', 'STRING') AS INT),
-            'category',           try_variant_get(data_policy, '$.category', 'STRING'),
-            'category_id',        TRY_CAST(try_variant_get(data_policy, '$.category_id', 'STRING') AS INT),
+          array(named_struct(
+            'confidentiality',    'Unknown',
+            'confidentiality_id', CAST(0 AS INT),
+            'category',           'Unknown',
+            'category_id',        CAST(0 AS INT),
             'status',             CAST(NULL AS STRING),
             'status_id',          CAST(NULL AS INT),
-            'uid',                CAST(NULL AS STRING)
-          )
+            'uid',                CAST(NULL AS STRING),
+            'labels',             CAST(NULL AS ARRAY<VARIANT>)
+          ))
+      - name: osint
+        expr: |
+          array(named_struct(
+            'tlp',           CAST(NULL AS STRING),
+            'labels',        CAST(NULL AS ARRAY<STRING>),
+            'confidence',    CAST(NULL AS STRING),
+            'confidence_id', CAST(NULL AS INT),
+            'uid',           CAST(NULL AS STRING),
+            'name',          CAST(NULL AS STRING)
+          ))
       - name: src_endpoint.ip
         from: id_origin_host
       - name: dst_endpoint.ip

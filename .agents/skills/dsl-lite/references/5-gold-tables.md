@@ -94,7 +94,8 @@ Required on every OCSF table.
 | `metadata.log_source` | STRING | Specific component/path where log originated (e.g. `Security`, `/var/log/auth.log`) |
 | `metadata.sequence` | INT | Event sequence number — `CAST(NULL AS INT)` if unused |
 | `metadata.reporter` | STRUCT | Populated via `data_policy` — see reference 9 |
-| `metadata.data_classifications` | STRUCT | Populated via `data_policy` — see reference 9 |
+| `metadata.data_classifications` | ARRAY\<STRUCT\> | Populated via `data_policy` — see reference 9 |
+| `osint` | ARRAY\<STRUCT\> | Top-level OCSF OSINT field — see reference 9 |
 
 ### connection_info
 Network Activity tables only.

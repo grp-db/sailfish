@@ -193,9 +193,11 @@ bronze:
 
 ## Data Policy Lookup (VARIANT)
 
-Attach per-feed org context and data classification from a lookup table. The join key (`feed_id`) is extracted from the S3/volume path prefix using `REGEXP_EXTRACT` — no extra bronze column needed. See `vault/lookups/data_policy_lookup.sql` for the DDL and `vault/lookups/data_policy_sample.json` for sample rows.
+Attach per-feed org context from a lookup table. The join key (`feed_id`) is extracted from the S3/volume path prefix using `REGEXP_EXTRACT` — no extra bronze column needed. See `vault/lookups/data_policy_lookup.sql` for the DDL and INSERT/MERGE patterns.
 
 **Lookup table schema:** `feed_id STRING, data_policy VARIANT`
+
+**Variant fields:** `service`, `org_name`, `org_unit`, `org_abbr`, `org_id`, `org_type`
 
 ### Bronze join
 
@@ -220,33 +222,49 @@ No `prefix` — the column arrives in bronze as `data_policy` and is carried for
 ### Gold OCSF mapping
 
 ```yaml
-      - name: metadata.reporter
-        expr: |
-          named_struct(
-            'name', try_variant_get(data_policy, '$.service', 'STRING'),
-            'uid',  CAST(NULL AS STRING),
-            'org',  named_struct(
-              'name',    try_variant_get(data_policy, '$.org_name', 'STRING'),
-              'uid',     try_variant_get(data_policy, '$.org_id', 'STRING'),
-              'ou_name', try_variant_get(data_policy, '$.ou_name', 'STRING'),
-              'ou_uid',  try_variant_get(data_policy, '$.ou_uid', 'STRING'),
-              'type',    try_variant_get(data_policy, '$.org_type', 'STRING')
-            )
+    - name: metadata.log_source
+      expr: try_variant_get(data_policy, '$.service', 'STRING')
+
+    - name: metadata.reporter
+      expr: |
+        named_struct(
+          'name', try_variant_get(data_policy, '$.org_abbr', 'STRING'),
+          'uid',  CAST(NULL AS STRING),
+          'org',  named_struct(
+            'name',    try_variant_get(data_policy, '$.org_name', 'STRING'),
+            'uid',     try_variant_get(data_policy, '$.org_id', 'STRING'),
+            'ou_name', try_variant_get(data_policy, '$.org_unit', 'STRING'),
+            'ou_uid',  CAST(NULL AS STRING),
+            'type',    try_variant_get(data_policy, '$.org_type', 'STRING')
           )
-      - name: metadata.data_classifications
-        expr: |
-          named_struct(
-            'confidentiality',    try_variant_get(data_policy, '$.confidentiality', 'STRING'),
-            'confidentiality_id', TRY_CAST(try_variant_get(data_policy, '$.confidentiality_id', 'STRING') AS INT),
-            'category',           try_variant_get(data_policy, '$.category', 'STRING'),
-            'category_id',        TRY_CAST(try_variant_get(data_policy, '$.category_id', 'STRING') AS INT),
-            'status',             CAST(NULL AS STRING),
-            'status_id',          CAST(NULL AS INT),
-            'uid',                CAST(NULL AS STRING)
-          )
+        )
+
+    - name: metadata.data_classifications
+      expr: |
+        array(named_struct(
+          'confidentiality',    'Unknown',
+          'confidentiality_id', CAST(0 AS INT),
+          'category',           'Unknown',
+          'category_id',        CAST(0 AS INT),
+          'status',             CAST(NULL AS STRING),
+          'status_id',          CAST(NULL AS INT),
+          'uid',                CAST(NULL AS STRING),
+          'labels',             CAST(NULL AS ARRAY<VARIANT>)
+        ))
+
+    - name: osint
+      expr: |
+        array(named_struct(
+          'tlp',           CAST(NULL AS STRING),
+          'labels',        CAST(NULL AS ARRAY<STRING>),
+          'confidence',    CAST(NULL AS STRING),
+          'confidence_id', CAST(NULL AS INT),
+          'uid',           CAST(NULL AS STRING),
+          'name',          CAST(NULL AS STRING)
+        ))
 ```
 
-See [references/9-data-policy.md](references/9-data-policy.md) for the field reference and OCSF enum values.
+See [references/9-data-policy.md](references/9-data-policy.md) for field reference, enum values, and Pattern A (inline postTransform).
 
 ---
 

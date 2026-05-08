@@ -18,8 +18,12 @@
 #     name: metadata.tenant_id          ← adds tenant_id to the metadata STRUCT
 #
 #   Depth 3 — field inside a nested STRUCT:
-#     name: metadata.data_classifications.customer_category
-#                                        ← adds to metadata.data_classifications
+#     name: metadata.reporter.org.cost_center
+#                                        ← adds to metadata.reporter.org
+#
+#   NOTE: metadata.data_classifications is ARRAY<STRUCT> — ALTER TABLE cannot add
+#   sub-fields inside a struct that is nested within an array. Extend via labels
+#   (ARRAY<VARIANT>) instead, or add a top-level column.
 #
 #   Depth 4 — field inside a doubly-nested STRUCT:
 #     name: metadata.reporter.org.cost_center
@@ -86,19 +90,7 @@ extend_tables:
         type: STRING
         comment: "Customer: tenant ID — added to the metadata STRUCT"
 
-      # ── Depth 3: field inside metadata.data_classifications ────────────────
-      # metadata.data_classifications is a STRUCT in the base DDL.
-      # This adds a new sub-field to it.
-      # Accessible in SQL as: metadata.data_classifications.customer_category
-      - name: metadata.data_classifications.customer_category
-        type: STRING
-        comment: "Customer: internal data category label (e.g. PII, PHI, FINANCIAL)"
-
-      - name: metadata.data_classifications.retention_days
-        type: INT
-        comment: "Customer: required retention period in days per data classification policy"
-
-      # ── Depth 4: field inside metadata.reporter.org ────────────────────────
+      # ── Depth 3 / Depth 4: field inside metadata.reporter.org ────────────────
       # metadata.reporter.org is a nested STRUCT two levels inside metadata.
       # Accessible in SQL as: metadata.reporter.org.cost_center
       - name: metadata.reporter.org.cost_center

@@ -20,15 +20,15 @@ CREATE TABLE IF NOT EXISTS <catalog>.<schema>.data_policy (
 -- ── Insert a feed record ────────────────────────────────────────────────────
 INSERT INTO <catalog>.<schema>.data_policy VALUES (
   '<feed-id>',
-  CAST('{"service":"<Service>","org_name":"<Org Name>","org_unit":"<Org Unit>","org_abbr":"<Org-Unit Abbreviation>","org_id":"<Org ID>","org_type":"<internal|external|partner|vendor>"}' AS VARIANT)
+  CAST('{"service":"<Service>","org_name":"<Org Name>","org_unit":"<Org Unit>","org_abbr":"<Org-Unit Abbreviation>","org_id":"<Org ID>","org_type":"<Org Type>"}' AS VARIANT)
 );
 
 -- ── Upsert multiple feed records (idempotent) ───────────────────────────────
 MERGE INTO <catalog>.<schema>.data_policy AS target
 USING (
   SELECT feed_id, data_policy FROM VALUES
-    ('<feed-id-1>', CAST('{"service":"<Service>","org_name":"<Org Name>","org_unit":"<Org Unit>","org_abbr":"<Org-Unit Abbreviation>","org_id":"<Org ID>","org_type":"<internal|external|partner|vendor>"}' AS VARIANT)),
-    ('<feed-id-2>', CAST('{"service":"<Service>","org_name":"<Org Name>","org_unit":"<Org Unit>","org_abbr":"<Org-Unit Abbreviation>","org_id":"<Org ID>","org_type":"<internal|external|partner|vendor>"}' AS VARIANT))
+    ('<feed-id-1>', CAST('{"service":"<Service>","org_name":"<Org Name>","org_unit":"<Org Unit>","org_abbr":"<Org-Unit Abbreviation>","org_id":"<Org ID>","org_type":"<Org Type>"}' AS VARIANT)),
+    ('<feed-id-2>', CAST('{"service":"<Service>","org_name":"<Org Name>","org_unit":"<Org Unit>","org_abbr":"<Org-Unit Abbreviation>","org_id":"<Org ID>","org_type":"<Org Type>"}' AS VARIANT))
   AS t(feed_id, data_policy)
 ) AS source
 ON target.feed_id = source.feed_id

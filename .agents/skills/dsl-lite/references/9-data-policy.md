@@ -40,7 +40,7 @@ bronze:
         'org_unit', '<Org Unit>',
         'org_abbr', '<Org-Unit Abbreviation>',
         'org_id',   '<Org ID>',
-        'org_type', '<internal|external|partner|vendor>'
+        'org_type', '<Org Type>'
       ) as data_policy"
 ```
 
@@ -121,14 +121,14 @@ Struct fields are accessed with dot notation. Copy-paste into every gold table's
 
     - name: osint
       expr: |
-        named_struct(
+        array(named_struct(
           'tlp',           CAST(NULL AS STRING),
           'labels',        CAST(NULL AS ARRAY<STRING>),
           'confidence',    CAST(NULL AS STRING),
           'confidence_id', CAST(NULL AS INT),
           'uid',           CAST(NULL AS STRING),
           'name',          CAST(NULL AS STRING)
-        )
+        ))
 ```
 
 ---
@@ -199,14 +199,14 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
 
     - name: osint
       expr: |
-        named_struct(
+        array(named_struct(
           'tlp',           CAST(NULL AS STRING),
           'labels',        CAST(NULL AS ARRAY<STRING>),
           'confidence',    CAST(NULL AS STRING),
           'confidence_id', CAST(NULL AS INT),
           'uid',           CAST(NULL AS STRING),
           'name',          CAST(NULL AS STRING)
-        )
+        ))
 ```
 
 ---
