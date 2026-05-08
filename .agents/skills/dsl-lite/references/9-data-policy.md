@@ -122,7 +122,7 @@ Struct fields are accessed with dot notation. Copy-paste into every gold table's
     - name: osint
       expr: |
         named_struct(
-          'tlp',           CAST(NULL AS STRING),
+          'tlp',           CAST(NULL AS STRING), -- TLP:CLEAR | TLP:GREEN | TLP:AMBER | TLP:AMBER+STRICT | TLP:RED
           'labels',        CAST(NULL AS ARRAY<STRING>),
           'confidence',    CAST(NULL AS STRING),
           'confidence_id', CAST(NULL AS INT),
@@ -200,7 +200,7 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
     - name: osint
       expr: |
         named_struct(
-          'tlp',           CAST(NULL AS STRING),
+          'tlp',           CAST(NULL AS STRING), -- TLP:CLEAR | TLP:GREEN | TLP:AMBER | TLP:AMBER+STRICT | TLP:RED
           'labels',        CAST(NULL AS ARRAY<STRING>),
           'confidence',    CAST(NULL AS STRING),
           'confidence_id', CAST(NULL AS INT),
@@ -234,6 +234,18 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
 | `external` | External organization |
 | `partner` | Partner organization |
 | `vendor` | Third-party vendor |
+
+---
+
+## TLP Reference
+
+| Value | Description |
+|---|---|
+| `TLP:CLEAR` | No restriction — information may be shared publicly |
+| `TLP:GREEN` | Community-wide — share within the cybersecurity/defense community, not publicly |
+| `TLP:AMBER` | Limited — share on a need-to-know basis within the organization and its clients |
+| `TLP:AMBER+STRICT` | Organization only — do not share with clients |
+| `TLP:RED` | Recipients only — no further disclosure permitted |
 
 ---
 
