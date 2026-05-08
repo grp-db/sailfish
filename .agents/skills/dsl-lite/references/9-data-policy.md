@@ -274,6 +274,48 @@ Fill all `<placeholders>` — do not leave angle brackets in a committed preset.
 
 `metadata.data_classifications` and `osint` are optional — omit them if the customer does not need those columns populated (they will remain NULL in the table). If included, the `array(named_struct(...))` shape is required to match the DDL regardless of whether the values are meaningful.
 
+### Multi-feed variant (Pattern C)
+
+When ingesting multiple feeds with different org data, `feed_id` must be captured in `preTransform` (see Pattern B note above) and carried through silver via `preserve: true`. Gold then branches on `feed_id` using CASE. **All CASE branches must emit the same struct shape.**
+
+```yaml
+    - name: metadata.log_source
+      expr: |
+        CASE feed_id
+          WHEN 'feed-abc' THEN 'service-a'
+          WHEN 'feed-def' THEN 'service-b'
+        END
+
+    - name: metadata.reporter
+      expr: |
+        CASE feed_id
+          WHEN 'feed-abc' THEN named_struct(
+            'name', '<Org A Abbr>',
+            'uid',  CAST(NULL AS STRING),
+            'org',  named_struct(
+              'name',    '<Org A Name>',
+              'uid',     '<Org A ID>',
+              'ou_name', '<Org A Unit>',
+              'ou_uid',  CAST(NULL AS STRING),
+              'type',    '<Org A Type>'
+            )
+          )
+          WHEN 'feed-def' THEN named_struct(
+            'name', '<Org B Abbr>',
+            'uid',  CAST(NULL AS STRING),
+            'org',  named_struct(
+              'name',    '<Org B Name>',
+              'uid',     '<Org B ID>',
+              'ou_name', '<Org B Unit>',
+              'ou_uid',  CAST(NULL AS STRING),
+              'type',    '<Org B Type>'
+            )
+          )
+        END
+```
+
+For more than 2-3 feeds this becomes verbose — Pattern B (lookup table) is significantly cleaner at scale.
+
 ---
 
 ## Field Reference
