@@ -312,6 +312,52 @@ When ingesting multiple feeds with different org data, `feed_id` must be capture
             )
           )
         END
+
+    - name: metadata.data_classifications
+      expr: |
+        CASE feed_id
+          WHEN 'feed-abc' THEN array(named_struct(
+            'confidentiality',    'Confidential',
+            'confidentiality_id', CAST(2 AS INT),
+            'category',           'Unknown',
+            'category_id',        CAST(0 AS INT),
+            'status',             CAST(NULL AS STRING),
+            'status_id',          CAST(NULL AS INT),
+            'uid',                CAST(NULL AS STRING),
+            'labels',             CAST(NULL AS ARRAY<VARIANT>)
+          ))
+          WHEN 'feed-def' THEN array(named_struct(
+            'confidentiality',    'Unknown',
+            'confidentiality_id', CAST(0 AS INT),
+            'category',           'Unknown',
+            'category_id',        CAST(0 AS INT),
+            'status',             CAST(NULL AS STRING),
+            'status_id',          CAST(NULL AS INT),
+            'uid',                CAST(NULL AS STRING),
+            'labels',             CAST(NULL AS ARRAY<VARIANT>)
+          ))
+        END
+
+    - name: osint
+      expr: |
+        CASE feed_id
+          WHEN 'feed-abc' THEN array(named_struct(
+            'tlp',           'TLP:AMBER',
+            'labels',        CAST(NULL AS ARRAY<STRING>),
+            'confidence',    CAST(NULL AS STRING),
+            'confidence_id', CAST(NULL AS INT),
+            'uid',           CAST(NULL AS STRING),
+            'name',          CAST(NULL AS STRING)
+          ))
+          WHEN 'feed-def' THEN array(named_struct(
+            'tlp',           'TLP:RED',
+            'labels',        CAST(NULL AS ARRAY<STRING>),
+            'confidence',    CAST(NULL AS STRING),
+            'confidence_id', CAST(NULL AS INT),
+            'uid',           CAST(NULL AS STRING),
+            'name',          CAST(NULL AS STRING)
+          ))
+        END
 ```
 
 For more than 2-3 feeds this becomes verbose — Pattern B (lookup table) is significantly cleaner at scale.
