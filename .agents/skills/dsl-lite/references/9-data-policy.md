@@ -2,13 +2,14 @@
 
 `data_policy` carries organization context through Silver to Gold, where it fans out to `metadata.log_source` and `metadata.reporter` in OCSF.
 
-Two patterns exist — choose based on whether the preset ships with or without hardcoded org data:
+Three patterns exist — choose based on whether the preset ships with hardcoded org data and whether a bronze lookup join is needed:
 
-| | Pattern A: Inline | Pattern B: Lookup Table |
-|---|---|---|
-| Org data location | Hardcoded in `postTransform` | Lookup table (`feed_id → data_policy VARIANT`) |
-| Best for | Single-org, fixed-policy presets | Multi-org or deployable presets |
-| Gold access | `data_policy.field` | `try_variant_get(data_policy, '$.field', 'TYPE')` |
+| | Pattern A: Inline | Pattern B: Lookup Table | Pattern C: Gold-only literals |
+|---|---|---|---|
+| Org data location | Hardcoded in `postTransform` | Lookup table (`feed_id → data_policy VARIANT`) | Hardcoded directly in gold `fields:` |
+| Bronze change | Yes — adds `data_policy` struct via `postTransform` | Yes — adds `data_policy` VARIANT via `lookups` | None |
+| Best for | Single-org, fixed-policy presets | Multi-org or deployable presets | No `data_policy` column wanted; values go straight to gold |
+| Gold access | `data_policy.field` | `try_variant_get(data_policy, '$.field', 'TYPE')` | String literals inline |
 
 ---
 
@@ -16,9 +17,9 @@ Two patterns exist — choose based on whether the preset ships with or without 
 
 When building or modifying a preset, ask the user:
 
-> "Does this preset require a `data_policy` block for organization context? If so, use **Pattern A** (inline, single-org) or **Pattern B** (lookup table, multi-org or no hardcoded org data)?"
+> "Does this preset require org context fields (`metadata.log_source`, `metadata.reporter`, `metadata.data_classifications`, `osint`) in gold? If so, which pattern — **Pattern A** (inline postTransform), **Pattern B** (lookup table), or **Pattern C** (no `data_policy` column, values hardcoded directly in gold)?"
 
-Only add `data_policy` if the user confirms. It is **off by default**.
+Only add these fields if the user confirms. They are **off by default**.
 
 ---
 
@@ -211,6 +212,62 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
 
 ---
 
+## Pattern C: Gold-only Literals
+
+No `data_policy` column in bronze or silver. Org values are hardcoded directly in the gold `fields:` block as string literals. No bronze or silver changes needed.
+
+### Gold OCSF mapping (Pattern C)
+
+```yaml
+    # ── data_policy → OCSF metadata ─────────────────────────────────────────
+    - name: metadata.log_source
+      literal: <Service>
+
+    - name: metadata.reporter
+      expr: |
+        named_struct(
+          'name', '<Org Abbr>',
+          'uid',  CAST(NULL AS STRING),
+          'org',  named_struct(
+            'name',    '<Org Name>',
+            'uid',     '<Org ID>',
+            'ou_name', '<Org Unit>',
+            'ou_uid',  CAST(NULL AS STRING),
+            'type',    '<Org Type>'
+          )
+        )
+
+    - name: metadata.data_classifications
+      expr: |
+        array(named_struct(
+          'confidentiality',    'Unknown',
+          'confidentiality_id', CAST(0 AS INT),
+          'category',           'Unknown',
+          'category_id',        CAST(0 AS INT),
+          'status',             CAST(NULL AS STRING),
+          'status_id',          CAST(NULL AS INT),
+          'uid',                CAST(NULL AS STRING),
+          'labels',             CAST(NULL AS ARRAY<VARIANT>)
+        ))
+
+    - name: osint
+      expr: |
+        array(named_struct(
+          'tlp',           CAST(NULL AS STRING),
+          'labels',        CAST(NULL AS ARRAY<STRING>),
+          'confidence',    CAST(NULL AS STRING),
+          'confidence_id', CAST(NULL AS INT),
+          'uid',           CAST(NULL AS STRING),
+          'name',          CAST(NULL AS STRING)
+        ))
+```
+
+Fill all `<placeholders>` — do not leave angle brackets in a committed preset.
+
+`metadata.data_classifications` and `osint` are optional — omit them if the customer does not need those columns populated (they will remain NULL in the table). If included, the `array(named_struct(...))` shape is required to match the DDL regardless of whether the values are meaningful.
+
+---
+
 ## Field Reference
 
 | `data_policy` field | `metadata` path | Type | Notes |
@@ -283,9 +340,10 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
 
 - **Pattern A: `postTransform` is the right place** — `data_policy` is static per preset, declared once at bronze and carried forward via `utils.unreferencedColumns.preserve: true` in silver
 - **Pattern B: no `prefix`** — the lookup column arrives as `data_policy` VARIANT; carried forward automatically via `preserve: true`
-- **Do NOT re-declare `data_policy` in silver `fields:`** — `preserve: true` carries it automatically in both patterns
+- **Pattern C: no bronze or silver changes** — values go directly into gold `fields:` as literals; no `data_policy` column exists anywhere
+- **Do NOT re-declare `data_policy` in silver `fields:`** — `preserve: true` carries it automatically in Patterns A and B
 - **Gold mapping block is identical across all gold tables** — copy-paste into every table's `fields:` block
-- **Pattern A: all `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
+- **Patterns A and C: all `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
 - **Pattern A: all CASE branches must emit the same struct shape** — identical field names and types or Spark fails at analysis time
 - **`metadata.reporter.org.type` is a non-OCSF extension** — bundled with org for logical grouping
 - **`ou_uid` is always `CAST(NULL AS STRING)`** — reserved in the DDL but not populated from data_policy
