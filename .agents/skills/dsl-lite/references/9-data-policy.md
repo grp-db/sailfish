@@ -109,10 +109,10 @@ Struct fields are accessed with dot notation. Copy-paste into every gold table's
     - name: metadata.data_classifications
       expr: |
         array(named_struct(
-          'confidentiality',    'Unknown',
-          'confidentiality_id', CAST(0 AS INT),
-          'category',           'Unknown',
-          'category_id',        CAST(0 AS INT),
+          'confidentiality',    'Unknown', -- Unknown | Not Confidential | Confidential | Secret | Top Secret | Private | Restricted | Other
+          'confidentiality_id', CAST(0 AS INT), -- 0=Unknown | 1=Not Confidential | 2=Confidential | 3=Secret | 4=Top Secret | 5=Private | 6=Restricted | 99=Other
+          'category',           'Unknown', -- Unknown | Personal | Governmental | Financial | Business | Military and Law Enforcement | Security | Other
+          'category_id',        CAST(0 AS INT), -- 0=Unknown | 1=Personal | 2=Governmental | 3=Financial | 4=Business | 5=Military and Law Enforcement | 6=Security | 99=Other
           'status',             CAST(NULL AS STRING),
           'status_id',          CAST(NULL AS INT),
           'uid',                CAST(NULL AS STRING),
@@ -187,10 +187,10 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
     - name: metadata.data_classifications
       expr: |
         array(named_struct(
-          'confidentiality',    'Unknown',
-          'confidentiality_id', CAST(0 AS INT),
-          'category',           'Unknown',
-          'category_id',        CAST(0 AS INT),
+          'confidentiality',    'Unknown', -- Unknown | Not Confidential | Confidential | Secret | Top Secret | Private | Restricted | Other
+          'confidentiality_id', CAST(0 AS INT), -- 0=Unknown | 1=Not Confidential | 2=Confidential | 3=Secret | 4=Top Secret | 5=Private | 6=Restricted | 99=Other
+          'category',           'Unknown', -- Unknown | Personal | Governmental | Financial | Business | Military and Law Enforcement | Security | Other
+          'category_id',        CAST(0 AS INT), -- 0=Unknown | 1=Personal | 2=Governmental | 3=Financial | 4=Business | 5=Military and Law Enforcement | 6=Security | 99=Other
           'status',             CAST(NULL AS STRING),
           'status_id',          CAST(NULL AS INT),
           'uid',                CAST(NULL AS STRING),
@@ -234,6 +234,36 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
 | `external` | External organization |
 | `partner` | Partner organization |
 | `vendor` | Third-party vendor |
+
+---
+
+## confidentiality / confidentiality_id Reference
+
+| confidentiality_id | confidentiality |
+|---|---|
+| 0 | Unknown |
+| 1 | Not Confidential |
+| 2 | Confidential |
+| 3 | Secret |
+| 4 | Top Secret |
+| 5 | Private |
+| 6 | Restricted |
+| 99 | Other |
+
+---
+
+## category / category_id Reference
+
+| category_id | category |
+|---|---|
+| 0 | Unknown |
+| 1 | Personal |
+| 2 | Governmental |
+| 3 | Financial |
+| 4 | Business |
+| 5 | Military and Law Enforcement |
+| 6 | Security |
+| 99 | Other |
 
 ---
 
