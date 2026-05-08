@@ -1,6 +1,6 @@
 # DSL Lite — Data Policy
 
-`data_policy` carries organization context and data classification through Silver to Gold, where it fans out to `metadata.reporter` and `metadata.data_classifications` in OCSF.
+`data_policy` carries organization context through Silver to Gold, where it fans out to `metadata.log_source` and `metadata.reporter` in OCSF.
 
 Two patterns exist — choose based on whether the preset ships with or without hardcoded org data:
 
@@ -16,7 +16,7 @@ Two patterns exist — choose based on whether the preset ships with or without 
 
 When building or modifying a preset, ask the user:
 
-> "Does this preset require a `data_policy` block for organization context and data classification? If so, use **Pattern A** (inline, single-org) or **Pattern B** (lookup table, multi-org or no hardcoded org data)?"
+> "Does this preset require a `data_policy` block for organization context? If so, use **Pattern A** (inline, single-org) or **Pattern B** (lookup table, multi-org or no hardcoded org data)?"
 
 Only add `data_policy` if the user confirms. It is **off by default**.
 
@@ -24,7 +24,7 @@ Only add `data_policy` if the user confirms. It is **off by default**.
 
 ## Pattern A: Inline postTransform
 
-Hardcode org and classification directly in `bronze.postTransform`. Best when the policy is fixed and the preset is not shared across orgs.
+Hardcode org data directly in `bronze.postTransform`. Best when the policy is fixed and the preset is not shared across orgs.
 
 ### Bronze block
 
@@ -35,16 +35,12 @@ bronze:
   postTransform:
     - "*"
     - "named_struct(
-        'service',            '<source>_<source_type>',
-        'org_name',           '<Organization Full Name>',
-        'org_id',             '<ORG-ID>',
-        'org_type',           '<internal|external|partner|vendor>',
-        'ou_name',            '<Org Unit Name or CAST(NULL AS STRING)>',
-        'ou_uid',             '<Org Unit ID or CAST(NULL AS STRING)>',
-        'confidentiality',    '<Unclassified|Confidential|Secret|Top Secret|Private|Restricted|Other>',
-        'confidentiality_id', <1|2|3|4|5|6|99>,
-        'category',           '<Personal|Governmental|Financial|Business|Military and Law Enforcement|Security|Other>',
-        'category_id',        <1|2|3|4|5|6|99>
+        'service',  '<Service>',
+        'org_name', '<Org Name>',
+        'org_unit', '<Org Unit>',
+        'org_abbr', '<Org-Unit Abbreviation>',
+        'org_id',   '<Org ID>',
+        'org_type', '<internal|external|partner|vendor>'
       ) as data_policy"
 ```
 
@@ -66,28 +62,20 @@ bronze:
     - |
       CASE
         WHEN _metadata.file_path RLIKE '/org-a/' THEN named_struct(
-          'service',            'okta_system_log',
-          'org_name',           'Org A',
-          'org_id',             'ORG-A-001',
-          'org_type',           'internal',
-          'ou_name',            CAST(NULL AS STRING),
-          'ou_uid',             CAST(NULL AS STRING),
-          'confidentiality',    'Confidential',
-          'confidentiality_id', 2,
-          'category',           'Security',
-          'category_id',        6
+          'service',  'okta_system_log',
+          'org_name', 'Org A',
+          'org_unit', 'Security Operations',
+          'org_abbr', 'orga-sec',
+          'org_id',   'ORG-A-001',
+          'org_type', 'internal'
         )
         WHEN _metadata.file_path RLIKE '/org-b/' THEN named_struct(
-          'service',            'okta_system_log',
-          'org_name',           'Org B',
-          'org_id',             'ORG-B-007',
-          'org_type',           'partner',
-          'ou_name',            CAST(NULL AS STRING),
-          'ou_uid',             CAST(NULL AS STRING),
-          'confidentiality',    'Private',
-          'confidentiality_id', 5,
-          'category',           'Security',
-          'category_id',        6
+          'service',  'okta_system_log',
+          'org_name', 'Org B',
+          'org_unit', 'IT Security',
+          'org_abbr', 'orgb-it',
+          'org_id',   'ORG-B-007',
+          'org_type', 'partner'
         )
       END as data_policy
 ```
@@ -102,28 +90,20 @@ Struct fields are accessed with dot notation. Copy-paste into every gold table's
 
 ```yaml
     # ── data_policy → OCSF metadata ─────────────────────────────────────────
+    - name: metadata.log_source
+      expr: data_policy.service
+
     - name: metadata.reporter
       expr: "named_struct(
-        'name', data_policy.service,
+        'name', data_policy.org_abbr,
         'uid',  CAST(NULL AS STRING),
         'org',  named_struct(
           'name',    data_policy.org_name,
           'uid',     data_policy.org_id,
-          'ou_name', data_policy.ou_name,
-          'ou_uid',  data_policy.ou_uid,
+          'ou_name', data_policy.org_unit,
+          'ou_uid',  CAST(NULL AS STRING),
           'type',    data_policy.org_type
         )
-      )"
-
-    - name: metadata.data_classifications
-      expr: "named_struct(
-        'confidentiality',    data_policy.confidentiality,
-        'confidentiality_id', data_policy.confidentiality_id,
-        'category',           data_policy.category,
-        'category_id',        data_policy.category_id,
-        'status',             CAST(NULL AS STRING),
-        'status_id',          CAST(NULL AS INT),
-        'uid',                CAST(NULL AS STRING)
       )"
 ```
 
@@ -163,30 +143,21 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
 
 ```yaml
     # ── data_policy → OCSF metadata ─────────────────────────────────────────
+    - name: metadata.log_source
+      expr: try_variant_get(data_policy, '$.service', 'STRING')
+
     - name: metadata.reporter
       expr: |
         named_struct(
-          'name', try_variant_get(data_policy, '$.service', 'STRING'),
+          'name', try_variant_get(data_policy, '$.org_abbr', 'STRING'),
           'uid',  CAST(NULL AS STRING),
           'org',  named_struct(
             'name',    try_variant_get(data_policy, '$.org_name', 'STRING'),
             'uid',     try_variant_get(data_policy, '$.org_id', 'STRING'),
-            'ou_name', try_variant_get(data_policy, '$.ou_name', 'STRING'),
-            'ou_uid',  try_variant_get(data_policy, '$.ou_uid', 'STRING'),
+            'ou_name', try_variant_get(data_policy, '$.org_unit', 'STRING'),
+            'ou_uid',  CAST(NULL AS STRING),
             'type',    try_variant_get(data_policy, '$.org_type', 'STRING')
           )
-        )
-
-    - name: metadata.data_classifications
-      expr: |
-        named_struct(
-          'confidentiality',    try_variant_get(data_policy, '$.confidentiality', 'STRING'),
-          'confidentiality_id', TRY_CAST(try_variant_get(data_policy, '$.confidentiality_id', 'STRING') AS INT),
-          'category',           try_variant_get(data_policy, '$.category', 'STRING'),
-          'category_id',        TRY_CAST(try_variant_get(data_policy, '$.category_id', 'STRING') AS INT),
-          'status',             CAST(NULL AS STRING),
-          'status_id',          CAST(NULL AS INT),
-          'uid',                CAST(NULL AS STRING)
         )
 ```
 
@@ -194,51 +165,20 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
 
 ## Field Reference
 
-| `data_policy` field | OCSF path | Type | Notes |
+| `data_policy` field | `metadata` path | Type | Notes |
 |---|---|---|---|
-| `service` | `metadata.reporter.name` | STRING | e.g. `"okta_system_log"` |
+| `service` | `metadata.log_source` | STRING | Service or program owning the feed |
+| `org_abbr` | `metadata.reporter.name` | STRING | Org+unit abbreviation (e.g. `dos-ds`) |
 | `org_name` | `metadata.reporter.org.name` | STRING | Full organization name |
+| `org_unit` | `metadata.reporter.org.ou_name` | STRING | Org unit name |
 | `org_id` | `metadata.reporter.org.uid` | STRING | Organization identifier |
-| `ou_name` | `metadata.reporter.org.ou_name` | STRING | Org unit name — `CAST(NULL AS STRING)` if unknown |
-| `ou_uid` | `metadata.reporter.org.ou_uid` | STRING | Org unit identifier — `CAST(NULL AS STRING)` if unknown |
-| `org_type` | `metadata.reporter.org.type` | STRING | Extended field — bundled with org |
-| `confidentiality` | `metadata.data_classifications.confidentiality` | STRING | Human-readable label |
-| `confidentiality_id` | `metadata.data_classifications.confidentiality_id` | INT | OCSF enum 1–6, 99 |
-| `category` | `metadata.data_classifications.category` | STRING | Human-readable label |
-| `category_id` | `metadata.data_classifications.category_id` | INT | OCSF enum 1–6, 99 |
-| *(hardcoded NULL)* | `metadata.data_classifications.status` | STRING | Classification job status — `CAST(NULL AS STRING)` in streaming presets |
-| *(hardcoded NULL)* | `metadata.data_classifications.status_id` | INT | Classification job status ID — `CAST(NULL AS INT)` in streaming presets |
-| *(hardcoded NULL)* | `metadata.data_classifications.uid` | STRING | Classification job UID — `CAST(NULL AS STRING)` in streaming presets |
+| `org_type` | `metadata.reporter.org.type` | STRING | Org relationship type |
+| *(hardcoded NULL)* | `metadata.reporter.uid` | STRING | `CAST(NULL AS STRING)` |
+| *(hardcoded NULL)* | `metadata.reporter.org.ou_uid` | STRING | `CAST(NULL AS STRING)` — reserved for future use |
 
 ---
 
-## Enum Reference
-
-### confidentiality / confidentiality_id
-
-| confidentiality_id | confidentiality |
-|---|---|
-| 1 | Unclassified |
-| 2 | Confidential |
-| 3 | Secret |
-| 4 | Top Secret |
-| 5 | Private |
-| 6 | Restricted |
-| 99 | Other |
-
-### category / category_id
-
-| category_id | category |
-|---|---|
-| 1 | Personal |
-| 2 | Governmental |
-| 3 | Financial |
-| 4 | Business |
-| 5 | Military and Law Enforcement |
-| 6 | Security |
-| 99 | Other |
-
-### org_type (free-form string)
+## org_type Reference
 
 | Value | Description |
 |---|---|
@@ -258,5 +198,4 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
 - **Pattern A: all `<placeholders>` must be filled** before committing — angle brackets in a live preset are a bug
 - **Pattern A: all CASE branches must emit the same struct shape** — identical field names and types or Spark fails at analysis time
 - **`metadata.reporter.org.type` is a non-OCSF extension** — bundled with org for logical grouping
-- **`metadata.data_classifications` is a typed STRUCT in the DDL** — write the struct directly, do not wrap in `array()`
-- **Pattern B: use `TRY_CAST` for integer fields** — `try_variant_get` returns STRING; wrap with `TRY_CAST(... AS INT)` for `confidentiality_id` and `category_id`
+- **`ou_uid` is always `CAST(NULL AS STRING)`** — reserved in the DDL but not populated from data_policy
