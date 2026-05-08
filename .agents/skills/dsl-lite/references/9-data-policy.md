@@ -105,6 +105,30 @@ Struct fields are accessed with dot notation. Copy-paste into every gold table's
           'type',    data_policy.org_type
         )
       )"
+
+    - name: metadata.data_classifications
+      expr: |
+        array(named_struct(
+          'confidentiality',    'Unknown',
+          'confidentiality_id', CAST(0 AS INT),
+          'category',           'Unknown',
+          'category_id',        CAST(0 AS INT),
+          'status',             CAST(NULL AS STRING),
+          'status_id',          CAST(NULL AS INT),
+          'uid',                CAST(NULL AS STRING),
+          'labels',             CAST(NULL AS ARRAY<VARIANT>)
+        ))
+
+    - name: osint
+      expr: |
+        named_struct(
+          'tlp',           CAST(NULL AS STRING),
+          'labels',        CAST(NULL AS ARRAY<STRING>),
+          'confidence',    CAST(NULL AS STRING),
+          'confidence_id', CAST(NULL AS INT),
+          'uid',           CAST(NULL AS STRING),
+          'name',          CAST(NULL AS STRING)
+        )
 ```
 
 ---
@@ -158,6 +182,30 @@ VARIANT fields are accessed with `try_variant_get`. Copy-paste into every gold t
             'ou_uid',  CAST(NULL AS STRING),
             'type',    try_variant_get(data_policy, '$.org_type', 'STRING')
           )
+        )
+
+    - name: metadata.data_classifications
+      expr: |
+        array(named_struct(
+          'confidentiality',    'Unknown',
+          'confidentiality_id', CAST(0 AS INT),
+          'category',           'Unknown',
+          'category_id',        CAST(0 AS INT),
+          'status',             CAST(NULL AS STRING),
+          'status_id',          CAST(NULL AS INT),
+          'uid',                CAST(NULL AS STRING),
+          'labels',             CAST(NULL AS ARRAY<VARIANT>)
+        ))
+
+    - name: osint
+      expr: |
+        named_struct(
+          'tlp',           CAST(NULL AS STRING),
+          'labels',        CAST(NULL AS ARRAY<STRING>),
+          'confidence',    CAST(NULL AS STRING),
+          'confidence_id', CAST(NULL AS INT),
+          'uid',           CAST(NULL AS STRING),
+          'name',          CAST(NULL AS STRING)
         )
 ```
 
