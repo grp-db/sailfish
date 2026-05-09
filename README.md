@@ -1,11 +1,11 @@
-# DSL Lite - Lightweight Cybersecurity Data Pipeline Framework
+# DSL Lite — Cybersecurity Data Engineering & Agentic AI
 
-> **🏗️ Databricks Cybersecurity Accelerator**
+> **🏗️ Databricks Accelerator** · **🛡️ Cybersecurity Data Engineering** · **🤖 Agentic AI**
 > Built by Databricks Forward Deployed Engineering
 
 ## Overview
 
-**DSL Lite** is a reusable cybersecurity accelerator designed for building end-to-end cyber lakehouse architectures using an augmented medallion approach with [OCSF (Open Cybersecurity Schema Framework)](https://schema.ocsf.io/) compliance.
+**DSL Lite** is a reusable Databricks accelerator for cybersecurity data engineering, with agentic AI tools for building [OCSF (Open Cybersecurity Schema Framework)](https://schema.ocsf.io/)-compliant medallion data pipelines.
 
 This lightweight, self-deployable framework uses configuration files called "presets" to transform security logs into bronze, silver, and gold layers with OCSF-compliant schemas. It's designed for customers building complex cybersecurity projects and use cases that require:
 - **Scalable data ingestion** from multiple security log sources
@@ -17,7 +17,7 @@ This lightweight, self-deployable framework uses configuration files called "pre
 
 This accelerator was developed by **Databricks Forward Deployed Engineering** to enable customers to rapidly deploy enterprise-grade cybersecurity data pipelines. While Databricks owns the intellectual property, this accelerator is made publicly available to support the broader security community in building robust cyber lakehouse architectures on the Databricks platform.
 
-**Builder, Architect, Author & Maintainer:** Garrett R Peternel | *FDE @ Databricks*
+**Builder, Architect, Author & Maintainer:** Garrett R Peternel, FDE | *Cybersecurity Data Engineering & Agentic AI @ Databricks*
 
 ---
 
@@ -377,6 +377,7 @@ The recommended loop for authoring a new preset end-to-end:
 
 ## Key Features
 
+- **Agentic AI preset authoring**: Generate first-draft presets from UC table schemas and raw log samples via the Databricks Foundation Model API
 - **Self-contained deployment**: No dependencies on external DSL infrastructure
 - **OCSF-compliant**: Outputs data in Open Cybersecurity Schema Framework format
 - **Multiple execution modes**: Spark Declarative Pipelines (SDP) or standalone Spark jobs
