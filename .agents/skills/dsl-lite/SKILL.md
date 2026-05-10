@@ -249,22 +249,22 @@ When building a preset for a customer with extensions:
          - {name: employee_id, type: STRING, comment: "PII: employee ID"}
          # Field injected into the metadata STRUCT
          - {name: metadata.tenant_id, type: STRING, comment: "tenant ID in metadata"}
-         # Field injected into metadata.data_classifications (depth 3)
-         - {name: metadata.data_classifications.customer_category, type: STRING}
-         # Field injected into metadata.reporter.org (depth 4)
+         # Field injected into metadata.reporter.org (nested STRUCT)
          - {name: metadata.reporter.org.cost_center, type: STRING}
    ```
+   > **`metadata.data_classifications` is `ARRAY<STRUCT>`** — ALTER TABLE cannot add sub-fields inside a struct nested within an array. Dot-notation into it (e.g. `metadata.data_classifications.customer_category`) is not supported. Use a top-level column or `labels` (`ARRAY<VARIANT>`) instead.
+
 3. **Map source fields** to the custom columns in the gold `fields:` block using the same dot-path — the DSL engine treats them like any other field:
    ```yaml
    - name: employee_id
      expr: try_variant_get(data, '$.employeeId', 'STRING')
    - name: metadata.tenant_id
      expr: try_variant_get(data, '$.tenantId', 'STRING')
-   - name: metadata.data_classifications.customer_category
-     expr: try_variant_get(data, '$.dataCategory', 'STRING')
+   - name: metadata.reporter.org.cost_center
+     expr: try_variant_get(data, '$.costCenter', 'STRING')
    ```
 
-Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Any dot-depth is supported — Delta handles nested STRUCT traversal natively. The `customer_extensions_path` widget in `notebooks/ddl/create_ocsf_tables.py` is for table creation — not for this skill. See `ocsf/extensions/ocsf_extensions_example.yaml` for the full annotated format.
+Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-notation works for any depth inside nested STRUCTs — Delta handles nested-column schema evolution natively. The `customer_extensions_path` widget in `notebooks/ddl/create_ocsf_tables.py` is for table creation — not for this skill. See `ocsf/extensions/ocsf_extensions_example.yaml` for the full annotated format.
 
 ---
 

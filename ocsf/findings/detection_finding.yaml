@@ -181,8 +181,6 @@ gold:
       - name: type_uid
         expr: # TODO: CAST(2004 * 100 + activity_id AS BIGINT)
 
-      - name: unmapped
-        expr: # TODO: to_variant_object(named_struct(...)) — vendor fields with no OCSF equivalent
       # Metadata (OCSF Standard Fields)
       - name: metadata.version
         literal: "1.7.0"
@@ -211,3 +209,6 @@ gold:
       # Raw data
       - name: raw_data
         from:
+
+      - name: unmapped
+        expr: # TODO: to_variant_object(named_struct(...)) — vendor fields with no OCSF equivalent

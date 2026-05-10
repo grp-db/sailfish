@@ -11,17 +11,23 @@
 | `dns_activity` | 4003 | 4 | Network Activity |
 | `dhcp_activity` | 4004 | 4 | Network Activity |
 | `ssh_activity` | 4007 | 4 | Network Activity |
+| `email_activity` | 4009 | 4 | Network Activity |
 | `authentication` | 3002 | 3 | Identity & Access Management |
 | `authorize_session` | 3003 | 3 | Identity & Access Management |
-| `user_access` | 3003 | 3 | Identity & Access Management |
+| `user_access` | 3005 | 3 | Identity & Access Management |
 | `account_change` | 3001 | 3 | Identity & Access Management |
 | `group_management` | 3006 | 3 | Identity & Access Management |
-| `process_activity` | 1007 | 1 | System Activity |
+| `entity_management` | 3004 | 3 | Identity & Access Management |
 | `file_activity` | 1001 | 1 | System Activity |
+| `kernel_extension_activity` | 1003 | 1 | System Activity |
+| `scheduled_job_activity` | 1006 | 1 | System Activity |
+| `process_activity` | 1007 | 1 | System Activity |
 | `script_activity` | 1008 | 1 | System Activity |
 | `vulnerability_finding` | 2002 | 2 | Findings |
+| `detection_finding` | 2004 | 2 | Findings |
 | `data_security_finding` | 2006 | 2 | Findings |
 | `api_activity` | 6003 | 6 | Application Activity |
+| `datastore_activity` | 6005 | 6 | Application Activity |
 
 **Ready-made field lists** for each table: `ocsf/<category>/<table_name>.yaml`
 

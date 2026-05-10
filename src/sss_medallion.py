@@ -4,7 +4,7 @@
 # MAGIC
 # MAGIC Combined execution of Bronze → Silver → Gold layers in a single notebook.
 # MAGIC
-# MAGIC Built with ❤️ by Databricks Field Engineering & Professional Services
+# MAGIC Built with 💜 by Databricks Forward Deployed Engineering
 # MAGIC
 # MAGIC Copyright © Databricks, Inc.
 # MAGIC """

@@ -153,8 +153,6 @@ gold:
       - name: type_name
         expr: # TODO: Map to your source field
 
-      - name: unmapped
-        expr: # TODO: Map to your source field (VARIANT/ARRAY)
       # Metadata (OCSF Standard Fields)
       - name: metadata.version
         literal: "1.7.0"  # OCSF schema version
@@ -183,4 +181,7 @@ gold:
       # Raw data
       - name: raw_data
         from: 
+
+      - name: unmapped
+        expr: # TODO: Map to your source field (VARIANT/ARRAY)
 

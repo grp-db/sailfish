@@ -1,7 +1,7 @@
 """
 DSL Lite - Core Logic
 
-Built with ❤️ by Databricks Field Engineering & Professional Services
+Built with 💜 by Databricks Forward Deployed Engineering
 
 Copyright © Databricks, Inc.
 """

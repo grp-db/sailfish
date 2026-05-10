@@ -1,5 +1,5 @@
 # OCSF Gold Mapping Template: datastore_activity
-# Class UID: 4007 | Category: Network Activity
+# Class UID: 6005 | Category: Application Activity
 #
 # Datastore Activity events capture database and data store operations.
 
@@ -115,8 +115,6 @@ gold:
       - name: type_id
         expr: # TODO: Map to your source field
 
-      - name: unmapped
-        expr: # TODO: Map to your source field (VARIANT/ARRAY)
       # Metadata (OCSF Standard Fields)
       - name: metadata.version
         literal: "1.7.0"  # OCSF schema version
@@ -145,4 +143,7 @@ gold:
       # Raw data
       - name: raw_data
         from: 
+
+      - name: unmapped
+        expr: # TODO: Map to your source field (VARIANT/ARRAY)
 

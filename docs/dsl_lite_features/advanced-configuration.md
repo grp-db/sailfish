@@ -403,3 +403,163 @@ dbutils.fs.rm("/Volumes/dsl_lite/checkpoints/gold-network_activity", recurse=Tru
 5. **Restart** the job — the stream replays from the beginning and writes records tagged with the new schema version
 
 > **Note**: The checkpoint path follows the pattern `{checkpoints_location}/gold-{table_name}` as configured in the job parameters.
+
+---
+
+## SSS Job Configuration
+
+### Execution Options
+
+**Option 1: Multi-Task Job** — 3 tasks running independently. Better separation of concerns; skip individual layers by removing tasks.
+
+| Task | Notebook |
+|------|----------|
+| Bronze | `src/sss_bronze.py` |
+| Silver | `src/sss_silver.py` (depends on Bronze) |
+| Gold | `src/sss_gold.py` (depends on Silver) |
+
+**Option 2: Single-Task Medallion Job** — one notebook running all three layers sequentially. Simpler configuration; use `skip_bronze`/`skip_silver` to skip layers.
+
+| Task | Notebook |
+|------|----------|
+| All layers | `src/sss_medallion.py` |
+
+---
+
+### Task Parameters
+
+**Bronze (`src/sss_bronze.py`):**
+- `preset_file` **(required)** — full path to preset YAML
+- `bronze_database` **(required)** — UC database for bronze tables (`catalog.database` or `database`)
+- `checkpoints_location` **(required)** — checkpoint root; per-input subdirs: `{location}/bronze-{sanitized_input_name}`
+- `continuous` (optional, default `False`) — `True` for continuous streaming, `False` for batch
+
+**Silver (`src/sss_silver.py`):**
+- `preset_file` **(required)**
+- `bronze_database` (required unless silver YAML uses fully qualified `input:` paths)
+- `silver_database` **(required)** — UC database for silver tables
+- `checkpoints_location` **(required)** — `{location}/silver-{sanitized_table_name}`
+- `continuous` (optional, default `False`)
+
+**Gold (`src/sss_gold.py`):**
+- `preset_file` **(required)**
+- `silver_database` (required unless all gold YAML uses fully qualified `input:` paths)
+- `gold_database` (optional — required if any gold table omits `database` in YAML)
+- `checkpoints_location` **(required)** — `{location}/gold-{table_name}`
+- `continuous` (optional, default `False`)
+
+**Medallion (`src/sss_medallion.py`) — all layers combined:**
+- `preset_file` **(required)**
+- `bronze_database` (required if `skip_bronze=False`)
+- `silver_database` (required if `skip_silver=False`)
+- `gold_database` (optional — required if any gold table omits `database` in YAML)
+- `skip_bronze` (optional, default `False`)
+- `skip_silver` (optional, default `False`)
+- `checkpoints_location` **(required)**
+- `continuous` (optional, default `False`)
+
+---
+
+### Example: Multi-Task Job
+
+```json
+{
+  "name": "DSL Lite Medallion Pipeline",
+  "tasks": [
+    {
+      "task_key": "bronze",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_bronze",
+        "base_parameters": {
+          "bronze_database": "dsl_lite.cisco",
+          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
+          "checkpoints_location": "/Volumes/dsl_lite/checkpoints/bronze",
+          "continuous": "False"
+        }
+      }
+    },
+    {
+      "task_key": "silver",
+      "depends_on": [{"task_key": "bronze"}],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_silver",
+        "base_parameters": {
+          "bronze_database": "dsl_lite.cisco",
+          "silver_database": "dsl_lite.cisco",
+          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
+          "checkpoints_location": "/Volumes/dsl_lite/checkpoints/silver",
+          "continuous": "False"
+        }
+      }
+    },
+    {
+      "task_key": "gold",
+      "depends_on": [{"task_key": "silver"}],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_gold",
+        "base_parameters": {
+          "silver_database": "dsl_lite.cisco",
+          "gold_database": "dsl_lite.ocsf",
+          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
+          "checkpoints_location": "/Volumes/dsl_lite/checkpoints/gold",
+          "continuous": "False"
+        }
+      }
+    }
+  ]
+}
+```
+
+### Example: Single-Task Medallion Job
+
+```json
+{
+  "name": "DSL Lite Medallion Pipeline (Combined)",
+  "tasks": [
+    {
+      "task_key": "medallion",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_medallion",
+        "base_parameters": {
+          "bronze_database": "dsl_lite.cisco",
+          "silver_database": "dsl_lite.cisco",
+          "gold_database": "dsl_lite.ocsf",
+          "skip_bronze": "False",
+          "skip_silver": "False",
+          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
+          "checkpoints_location": "/Volumes/dsl_lite/checkpoints",
+          "continuous": "False"
+        }
+      }
+    }
+  ]
+}
+```
+
+---
+
+## Schema Maintenance
+
+### Renaming Columns (Delta Column Mapping)
+
+All DSL Lite tables are created with `delta.minReaderVersion = 3` and `delta.minWriterVersion = 7`, which satisfies the minimum requirements for Delta column mapping. You can rename any column — including nested OCSF struct fields — with two metadata-only `ALTER TABLE` statements and **no data rewrite**.
+
+**Step 1 — enable column mapping on the table** (one-time per table):
+```sql
+ALTER TABLE catalog.schema.table_name
+SET TBLPROPERTIES ('delta.columnMapping.mode' = 'name');
+```
+
+**Step 2 — rename the column**:
+```sql
+-- Top-level column
+ALTER TABLE catalog.schema.table_name RENAME COLUMN old_col TO new_col;
+
+-- Nested struct field (e.g. OCSF src_endpoint, metadata, connection_info)
+ALTER TABLE catalog.schema.table_name RENAME COLUMN src_endpoint.ip TO src_endpoint.addr;
+ALTER TABLE catalog.schema.table_name RENAME COLUMN metadata.log_provider TO metadata.vendor;
+```
+
+Both operations are metadata-only — the underlying Parquet files are untouched.
+
+> **Note:** Column mapping is only needed if you need to rename columns post-deployment. Bronze/silver tables store the raw payload as VARIANT (`data`) or STRING (`value`), so source schema changes are handled by updating silver/gold expressions in the preset — not by renaming columns.

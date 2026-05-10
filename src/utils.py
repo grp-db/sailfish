@@ -3,7 +3,7 @@ DSL Lite - Utility Functions
 
 Helper functions for table name resolution, secret substitution, and OCSF sink management.
 
-Built with ❤️ by Databricks Field Engineering & Professional Services
+Built with 💜 by Databricks Forward Deployed Engineering
 
 Copyright © Databricks, Inc.
 """

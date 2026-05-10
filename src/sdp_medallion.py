@@ -3,7 +3,7 @@ DSL Lite - Spark Declarative Pipeline (SDP) Execution
 
 Lightweight security data pipeline framework for processing logs into OCSF-compliant tables.
 
-Built with ❤️ by Databricks Field Engineering & Professional Services
+Built with 💜 by Databricks Forward Deployed Engineering
 
 Copyright © Databricks, Inc.
 """

@@ -189,9 +189,9 @@ silver:
         - name: metadata.event_code
           from: mnemonic
         - name: metadata.log_provider
-          literal: vendor_source
+          literal: source
         - name: metadata.log_name
-          literal: vendor_sourcetype
+          literal: source_type
         - name: metadata.product.name
           literal: "Product Name"
         - name: metadata.product.vendor_name
@@ -199,7 +199,7 @@ silver:
         - name: metadata.log_format
           literal: JSON
         - name: metadata.log_version
-          literal: "vendor_source@vendor_sourcetype:version@1.0"
+          literal: "source@source_type:version@1.0"
         - name: metadata.processed_time
           expr: CURRENT_TIMESTAMP()
         - name: metadata.logged_time

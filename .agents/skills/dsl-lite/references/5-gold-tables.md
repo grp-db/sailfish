@@ -23,7 +23,7 @@ source; use this file for quick field lookup and struct schema reference.
 | `ssh_activity` | 4007 | 4 | Network Activity |
 | `authentication` | 3002 | 3 | Identity & Access Management |
 | `authorize_session` | 3003 | 3 | Identity & Access Management |
-| `user_access` | 3003 | 3 | Identity & Access Management |
+| `user_access` | 3005 | 3 | Identity & Access Management |
 | `account_change` | 3001 | 3 | Identity & Access Management |
 | `group_management` | 3006 | 3 | Identity & Access Management |
 | `entity_management` | 3004 | 3 | Identity & Access Management |

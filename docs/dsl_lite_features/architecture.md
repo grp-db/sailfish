@@ -16,7 +16,7 @@ DSL Lite implements a three-layer medallion architecture optimized for cybersecu
 
 | Layer | Step | Description | Schema Example | Output | Performance |
 |-------|------|-------------|----------------|--------|-------------|
-| **Bronze** | **Ingest & Amend** | Raw data ingestion with minimal transformation. Preserves original data in `data` (VARIANT for JSON, STRUCT for CSV with headers) or `value` (STRING for syslog/text/CSV without headers). The DSL engine auto-injects standard metadata columns — preset authors only declare source, sourcetype, time, and the payload column. | `data VARIANT/STRUCT` **OR** `value STRING`<br/><br/>**Preset declares (4 cols):**<br/>`source STRING`<br/>`sourcetype STRING`<br/>`time TIMESTAMP` *(required)*<br/><br/>**Engine auto-injects (4 cols):**<br/>`date DATE`<br/>`_metadata STRUCT` *(file_name, file_path, file_size, file_modification_time)*<br/>`processed_time TIMESTAMP`<br/>`dsl_id STRING` *(lineage + dedup key)* | **Delta Table (Streaming)**<br/>- Auto Loader for incremental ingestion<br/>- Supports schema evolution<br/>- Raw data preservation | `CLUSTER BY (time)`<br/><br/>Optimizes time-based queries and improves compression |
+| **Bronze** | **Ingest & Amend** | Raw data ingestion with minimal transformation. Preserves original data in `data` (VARIANT for JSON and CSV-with-header) or `value` (STRING for syslog/text/CSV without headers). The DSL engine auto-injects standard metadata columns — preset authors only declare source, sourcetype, time, and the payload column. | `data VARIANT/STRUCT` **OR** `value STRING`<br/><br/>**Preset declares (4 cols):**<br/>`source STRING`<br/>`sourcetype STRING`<br/>`time TIMESTAMP` *(required)*<br/><br/>**Engine auto-injects (4 cols):**<br/>`date DATE`<br/>`_metadata STRUCT` *(file_name, file_path, file_size, file_modification_time)*<br/>`processed_time TIMESTAMP`<br/>`dsl_id STRING` *(lineage + dedup key)* | **Delta Table (Streaming)**<br/>- Auto Loader for incremental ingestion<br/>- Supports schema evolution<br/>- Raw data preservation | `CLUSTER BY (time)`<br/><br/>Optimizes time-based queries and improves compression |
 | **Silver** | **Parse & Curate** | Flattens nested JSON from `data` field, extracts structured fields from `value` using regex patterns, or parses CSV with `from_csv()`. Converts unstructured logs into typed, queryable columns. Applies business logic, filters, and temporary fields. | **JSON:** Extracted from `data` VARIANT<br/>`source_ip STRING`<br/>`dest_ip STRING`<br/>`port INT`<br/>`protocol STRING`<br/>`action STRING`<br/>`bytes_in BIGINT`<br/>`bytes_out BIGINT`<br/>`duration DOUBLE`<br/>`user STRING`<br/><br/>**Syslog:** Extracted from `value` STRING<br/>`severity STRING`<br/>`facility STRING`<br/>`process STRING`<br/>`pid INT`<br/>`message STRING`<br/><br/>**+ all 8 bronze columns carried forward automatically** | **Delta Table (Streaming)**<br/>- Typed columns for efficient queries<br/>- Filtered and cleansed data<br/>- Vendor-specific schema | `CLUSTER BY (time)`<br/><br/>Maintains time-based optimization for log analytics |
 | **Gold** | **Map & Normalize** | Maps silver tables to OCSF-compliant schemas. Standardizes field names, data types, and structures across vendors. Includes OCSF `metadata` STRUCT with versioning and lineage tracking. Creates analytics-ready tables for security operations, threat hunting, and compliance reporting. | `activity_id INT`<br/>`activity_name STRING`<br/>`time TIMESTAMP`<br/>`src_endpoint STRUCT<...>`<br/>`dst_endpoint STRUCT<...>`<br/>`connection_info STRUCT<...>`<br/>`metadata STRUCT<...>`<br/>`observables ARRAY<STRUCT<...>>`<br/>`enrichments ARRAY<STRUCT<...>>`<br/>`severity STRING`<br/>`severity_id INT`<br/>`dsl_id STRING` | **Delta Table (Sink)**<br/>- OCSF-compliant schema<br/>- Cross-vendor normalization<br/>- Analytics-ready<br/>- Metadata tracking | `CLUSTER BY (time)`<br/><br/>Enables fast time-range queries for security investigations |
 
@@ -115,12 +115,20 @@ Bronze (value STRING) → Silver (REGEXP_EXTRACT from value) → Gold (map to OC
 - **Silver**: Extract fields using regex: `REGEXP_EXTRACT(value, 'src=(\\S+)', 1) as source_ip` — all 8 bronze columns carried forward automatically
 - **Gold**: Map extracted fields to OCSF schema + populate OCSF `metadata` STRUCT
 
-### CSV with Header
+### CSV with Header — variable / optional columns (e.g. VPC Flow Logs)
 ```
-Bronze (data STRUCT w/ named fields) → Silver (cast & clean) → Gold (map to OCSF)
+Bronze (data VARIANT w/ named keys) → Silver (try_variant_get extractions) → Gold (map to OCSF)
 ```
-- **Bronze**: Auto Loader CSV format with `inferSchema=true`, stores as `data.column1`, `data.column2`, etc. + 4 preset columns + 4 engine-injected columns (8 columns total)
-- **Silver**: Cast and rename: `CAST(data.timestamp AS TIMESTAMP) as event_time`, clean/filter if needed — all 8 bronze columns carried forward automatically
+- **Bronze**: `loadAsSingleVariant: true` — header is consumed by the reader; each row becomes a VARIANT keyed by column name stored in `data` + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Extract with `try_variant_get(data, '$.column-name', 'type')` — absent optional columns return `NULL` without schema errors — all 8 bronze columns carried forward automatically
+- **Gold**: Map extracted fields to OCSF schema + populate OCSF `metadata` STRUCT
+
+### CSV with Header — fixed known columns
+```
+Bronze (named columns) → Silver (cast & clean) → Gold (map to OCSF)
+```
+- **Bronze**: Native Auto Loader CSV reader (`cloudFiles.header: true`), columns land directly by name + 4 preset columns + 4 engine-injected columns (8 columns total)
+- **Silver**: Cast and clean: `CAST(timestamp AS TIMESTAMP) as event_time` — all 8 bronze columns carried forward automatically
 - **Gold**: Map renamed fields to OCSF schema + populate OCSF `metadata` STRUCT
 
 ### CSV without Header
@@ -135,18 +143,21 @@ Bronze (value STRING) → Silver (from_csv to parse) → Gold (map to OCSF)
 
 ## OCSF Metadata Field Mapping
 
-Gold layer tables include an OCSF `metadata` STRUCT that provides critical context about the event's origin, processing, and schema versioning. DSL Lite automatically populates these fields during the Gold transformation to ensure [OCSF 1.7.0 compliance](https://schema.ocsf.io/1.7.0/objects/metadata).
+Gold layer tables include an OCSF `metadata` STRUCT that provides critical context about the event's origin, processing, and schema versioning. All 9 required metadata fields must be explicitly declared by the preset author in the gold `fields:` block — the engine does not auto-populate them. See [ref 4](../../.agents/skills/dsl-lite/references/4-gold-ocsf-mapping.md) for the required field list and [OCSF 1.7.0 compliance](https://schema.ocsf.io/1.7.0/objects/metadata).
 
 ### Metadata Field Mappings
 
-| DSL Lite Field | OCSF Metadata Field | OCSF Requirement | Description | Example Value |
-|----------------|---------------------|------------------|-------------|---------------|
-| `source` | `metadata.log_provider` | Optional | The logging provider or service that logged the event | `"zeek"`, `"cisco"`, `"cloudflare"`, `"github"`, `"aws"` |
-| `sourcetype` | `metadata.log_name` | Recommended | The event log name, typically for the consumer of the event | `"conn"`, `"ios"`, `"gateway_dns"`, `"audit_logs"`, `"vpc_flowlogs"` |
-| `processed_time` | `metadata.processed_time` | Optional | Timestamp when the event was processed by DSL Lite | `2026-02-03T14:30:00Z` |
-| OCSF version | `metadata.version` | **Required** | The version of the OCSF schema used | `"1.7.0"` |
-| Schema version | `metadata.log_version` | Optional | Custom schema version tracking for change management | `"zeek@conn:version@1.0"`, `"cisco@ios:version@1.0"` |
-| Log format | `metadata.log_format` | Optional | The original format of the data | `"JSON"`, `"syslog"`, `"CSV"`, `"TEXT"` |
+| OCSF Metadata Field | How to Set | Description | Example Value |
+|---------------------|-----------|-------------|---------------|
+| `metadata.version` | `literal: "1.7.0"` | OCSF schema version — always `"1.7.0"` | `"1.7.0"` |
+| `metadata.product.name` | `literal: <Product Name>` | Product that generated the event | `"Zeek"`, `"Cisco IOS"`, `"Cloudflare Gateway"` |
+| `metadata.product.vendor_name` | `literal: <Vendor Name>` | Vendor of the product | `"Zeek Community"`, `"Cisco"`, `"Cloudflare"` |
+| `metadata.log_provider` | `literal: <source>` — **must be a literal**, never `from: source` | The log source identifier | `"zeek"`, `"cisco"`, `"cloudflare"`, `"aws"` |
+| `metadata.log_name` | `literal: <source_type>` — must match the preset's `sourcetype` value exactly | Log type name | `"conn"`, `"ios"`, `"gateway_dns"`, `"vpc_flowlogs"` |
+| `metadata.log_format` | `literal: JSON` (or `syslog`, `CSV`) | Original format of the source data | `"JSON"`, `"syslog"`, `"CSV"` |
+| `metadata.log_version` | `literal: "<source>@<source_type>:version@1.0"` | Schema version for change tracking | `"zeek@conn:version@1.0"` |
+| `metadata.processed_time` | `expr: CURRENT_TIMESTAMP()` | When DSL Lite processed the event | `2026-02-03T14:30:00Z` |
+| `metadata.logged_time` | `from: time` | Original event timestamp | `2026-02-03T14:29:45Z` |
 
 ### Schema Version Tracking
 
@@ -171,15 +182,16 @@ The `metadata.log_version` field uses a custom format to track schema changes ov
 {
   "metadata": {
     "version": "1.7.0",
+    "product": {
+      "name": "Zeek",
+      "vendor_name": "Zeek Community"
+    },
     "log_provider": "zeek",
     "log_name": "conn",
     "log_format": "JSON",
     "log_version": "zeek@conn:version@1.0",
     "processed_time": "2026-02-03T14:30:00.000Z",
-    "product": {
-      "name": "DSL Lite",
-      "vendor_name": "Databricks"
-    }
+    "logged_time": "2026-02-03T14:29:45.000Z"
   }
 }
 ```

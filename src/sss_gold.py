@@ -2,7 +2,7 @@
 # MAGIC """
 # MAGIC DSL Lite - Gold Layer (OCSF) Execution
 # MAGIC
-# MAGIC Built with ❤️ by Databricks Field Engineering & Professional Services
+# MAGIC Built with 💜 by Databricks Forward Deployed Engineering
 # MAGIC
 # MAGIC Copyright © Databricks, Inc.
 # MAGIC """

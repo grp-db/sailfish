@@ -8,23 +8,20 @@ The **metadata** top-level field appears on all OCSF event tables. It holds even
 |-------|------|-------------|
 | `correlation_uid` | STRING | Correlation ID to link related events (e.g. same session or request). |
 | `event_code` | STRING | Vendor or product event code. |
+| `log_format` | STRING | Format of the original log (e.g. JSON, CEF, LEEF, syslog). |
 | `log_level` | STRING | Log level (e.g. INFO, WARN, ERROR). |
 | `log_name` | STRING | Name of the log or channel. Always use `literal:` in presets — never `from: sourcetype`. |
 | `log_provider` | STRING | Provider of the log (e.g. vendor or system name). Always use `literal:` — never `from: source`. |
-| `log_format` | STRING | Format of the original log (e.g. JSON, CEF, LEEF, syslog). |
-| `log_version` | STRING | Version of the log format or schema (e.g. `okta@system_log:version@1.0`). |
-| `logged_time` | TIMESTAMP | When the event was logged (ingestion/write time). |
 | `log_source` | STRING | Optional: specific component or path where the log originated (e.g. `Security`, `/var/log/auth.log`). |
-| `profiles` | ARRAY\<STRING\> | Optional: OCSF profiles applied to the event. Use `CAST(NULL AS ARRAY<STRING>)` if unused. |
-| `sequence` | INT | Optional: event sequence number within a session or stream. |
+| `log_version` | STRING | Version of the log format or schema (e.g. `okta@system_log:version@1.0`). |
+| `logged_time` | TIMESTAMP | When the event was written to the log. Always `from: time` in presets. |
 | `modified_time` | TIMESTAMP | When the record was last modified. |
 | `original_time` | STRING | Original event time as reported by the source (often string); preserve for audit. |
-| `processed_time` | TIMESTAMP | When the pipeline or normalizer handled the event. Set with `CURRENT_TIMESTAMP()`. |
+| `processed_time` | TIMESTAMP | When the pipeline or normalizer handled the event. Always `expr: CURRENT_TIMESTAMP()`. |
 | **`product`** | STRUCT | Product/vendor info (see below). |
-| `profiles` | ARRAY\<STRING\> | OCSF profiles applied to this event (e.g. `["security_control"]`). |
-| `log_source` | STRING | System component or path where the log originated (e.g. `/var/log/auth.log`, `Security`). |
-| `sequence` | INT | Event sequence number for ordering within a session or batch. |
-| **`data_classifications`** | STRUCT | Data classification and handling metadata (see below). |
+| `profiles` | ARRAY\<STRING\> | Optional: OCSF profiles applied to the event. Use `CAST(NULL AS ARRAY<STRING>)` if unused. |
+| `sequence` | INT | Optional: event sequence number within a session or stream. |
+| **`data_classifications`** | ARRAY\<STRUCT\> | Array of data classification and handling records (see below). |
 | **`reporter`** | STRUCT | Identity of the system or process that reported the event (see below). |
 | `tags` | VARIANT | Arbitrary tags or labels (array or map). |
 | `tenant_uid` | STRING | Tenant or organization identifier (multi-tenant). |
@@ -45,7 +42,7 @@ The **metadata** top-level field appears on all OCSF event tables. It holds even
 
 ## Nested: `data_classifications`
 
-Holds data handling and classification policy metadata for the event.
+`data_classifications` is **`ARRAY<STRUCT>`** — multiple classification records can be attached to one event. Because it is an array, ALTER TABLE cannot add sub-fields inside it via dot-notation (e.g. `metadata.data_classifications.custom_field` will fail). Extend via `labels` (`ARRAY<VARIANT>`) or add a top-level column instead.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -56,6 +53,7 @@ Holds data handling and classification policy metadata for the event.
 | `status` | STRING | Classification status (e.g. `Active`, `Pending`, `Expired`). |
 | `status_id` | INT | Classification status enum ID. |
 | `uid` | STRING | Unique ID for this classification record. |
+| `labels` | ARRAY\<VARIANT\> | Extensible labels for custom classification metadata. |
 
 ---
 
@@ -87,28 +85,29 @@ Identifies the system or process that reported or forwarded the event.
 STRUCT<
   correlation_uid: STRING,
   event_code: STRING,
+  log_format: STRING,
   log_level: STRING,
   log_name: STRING,
   log_provider: STRING,
-  log_format: STRING,
+  log_source: STRING,
   log_version: STRING,
   logged_time: TIMESTAMP,
-  log_source: STRING,
-  profiles: ARRAY<STRING>,
-  sequence: INT,
   modified_time: TIMESTAMP,
   original_time: STRING,
   processed_time: TIMESTAMP,
   product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>,
-  data_classifications: STRUCT<
+  profiles: ARRAY<STRING>,
+  sequence: INT,
+  data_classifications: ARRAY<STRUCT<
     confidentiality: STRING,
     confidentiality_id: INT,
     category: STRING,
     category_id: INT,
     status: STRING,
     status_id: INT,
-    uid: STRING
-  >,
+    uid: STRING,
+    labels: ARRAY<VARIANT>
+  >>,
   reporter: STRUCT<
     name: STRING,
     uid: STRING,
@@ -141,10 +140,11 @@ STRUCT<
 - `metadata.processed_time` — always `expr: CURRENT_TIMESTAMP()`.
 - `metadata.logged_time` — always `from: time`.
 - `metadata.log_source`, `metadata.profiles`, `metadata.sequence` — optional; use `CAST(NULL AS ...)` if not populated.
-- `metadata.data_classifications` and `metadata.reporter` — optional; populate via the inline `data_policy` postTransform block or a lookup table join (see `references/9-data-policy.md`), or leave NULL.
+- `metadata.data_classifications` — `ARRAY<STRUCT>`. Cannot be extended via dot-notation ALTER TABLE. Populate via the inline `data_policy` postTransform block or a lookup table join (see `references/9-data-policy.md`), or leave NULL.
+- `metadata.reporter` — optional; populate via `data_policy` or leave NULL.
 
 ---
 
-## Where it’s used
+## Where it's used
 
 Every OCSF table in this repo has a `metadata` column with this shape. The `ocsf/` directory has a ready-made `metadata.*` field block for every event class.

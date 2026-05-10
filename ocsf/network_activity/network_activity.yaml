@@ -143,9 +143,6 @@ gold:
       - name: tls
         expr: # TODO: Map to your source field
 
-      - name: unmapped
-        expr: # TODO: Map to your source field (VARIANT/ARRAY)
-
       - name: url
         expr: # TODO: Map to your source field
       # Metadata (OCSF Standard Fields)
@@ -195,4 +192,7 @@ gold:
       # Raw data (recommended)
       - name: raw_data
         from: # Original event data (variant/JSON)
+
+      - name: unmapped
+        expr: # TODO: Map to your source field (VARIANT/ARRAY)
 
