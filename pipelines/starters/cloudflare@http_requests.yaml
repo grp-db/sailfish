@@ -369,28 +369,28 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'tls_version', ClientSSLProtocol,
-            'tls_cipher', ClientSSLCipher,
-            'client_asn', ClientASN,
-            'edge_colo_code', EdgeColoCode,
-            'cache_status', CacheCacheStatus,
-            'cache_response_bytes', CacheResponseBytes,
-            'origin_ip', OriginIP,
-            'origin_response_status', OriginResponseStatus,
-            'origin_response_duration_ms', OriginResponseDurationMs,
-            'security_action', SecurityAction,
-            'security_rule_id', SecurityRuleID,
-            'security_rule_description', SecurityRuleDescription,
-            'waf_attack_score', WAFAttackScore,
-            'waf_sqli_score', WAFSQLiAttackScore,
-            'waf_xss_score', WAFXSSAttackScore,
-            'waf_rce_score', WAFRCEAttackScore,
-            'bot_score', BotScore,
-            'bot_score_src', BotScoreSrc,
-            'ja3_hash', JA3Hash,
-            'client_device_type', ClientDeviceType,
-            'client_ip_class', ClientIPClass,
-            'worker_status', WorkerStatus
+            'ClientSSLProtocol', ClientSSLProtocol,
+            'ClientSSLCipher', ClientSSLCipher,
+            'ClientASN', ClientASN,
+            'EdgeColoCode', EdgeColoCode,
+            'CacheCacheStatus', CacheCacheStatus,
+            'CacheResponseBytes', CacheResponseBytes,
+            'OriginIP', OriginIP,
+            'OriginResponseStatus', OriginResponseStatus,
+            'OriginResponseDurationMs', OriginResponseDurationMs,
+            'SecurityAction', SecurityAction,
+            'SecurityRuleID', SecurityRuleID,
+            'SecurityRuleDescription', SecurityRuleDescription,
+            'WAFAttackScore', WAFAttackScore,
+            'WAFSQLiAttackScore', WAFSQLiAttackScore,
+            'WAFXSSAttackScore', WAFXSSAttackScore,
+            'WAFRCEAttackScore', WAFRCEAttackScore,
+            'BotScore', BotScore,
+            'BotScoreSrc', BotScoreSrc,
+            'JA3Hash', JA3Hash,
+            'ClientDeviceType', ClientDeviceType,
+            'ClientIPClass', ClientIPClass,
+            'WorkerStatus', WorkerStatus
           ))
 
   # ==========================================================================
@@ -560,14 +560,14 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'waf_attack_score', WAFAttackScore,
-            'waf_sqli_score', WAFSQLiAttackScore,
-            'waf_xss_score', WAFXSSAttackScore,
-            'waf_rce_score', WAFRCEAttackScore,
-            'bot_score', BotScore,
-            'bot_score_src', BotScoreSrc,
-            'security_rule_ids', SecurityRuleIDs,
-            'security_sources', SecuritySources,
-            'ja3_hash', JA3Hash,
-            'ja4', JA4
+            'WAFAttackScore', WAFAttackScore,
+            'WAFSQLiAttackScore', WAFSQLiAttackScore,
+            'WAFXSSAttackScore', WAFXSSAttackScore,
+            'WAFRCEAttackScore', WAFRCEAttackScore,
+            'BotScore', BotScore,
+            'BotScoreSrc', BotScoreSrc,
+            'SecurityRuleIDs', SecurityRuleIDs,
+            'SecuritySources', SecuritySources,
+            'JA3Hash', JA3Hash,
+            'JA4', JA4
           ))

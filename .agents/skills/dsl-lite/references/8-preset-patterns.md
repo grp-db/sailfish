@@ -677,6 +677,10 @@ For firewalls, WAFs, and security controls that make allow/deny decisions:
 Capture vendor-specific fields that don't have an OCSF equivalent. Only include fields that have
 security or operational value — don't dump every column.
 
+**Key naming rule**: the string key must exactly match the silver column name — preserve the vendor's
+original casing (PascalCase, camelCase, snake_case). Never rename to snake_case. Analysts query
+`unmapped` by the vendor field name they know from the source documentation.
+
 **Preferred pattern** — `to_variant_object`:
 
 ```yaml
