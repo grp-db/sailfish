@@ -5,6 +5,17 @@ Full annotated reference for all preset.yaml options. Delete or comment sections
 ---
 
 ```yaml
+# ── File Header Comments (required at the top of every preset file) ───────────
+# Line 1 (required): <Source> <SourceType> → OCSF <Tables>
+#   e.g. # AWS VPC Flow Logs → OCSF Network Activity
+# Line 2 (required): # Format: <delivery format and path pattern>
+#   e.g. # Format: space-delimited CSV with header row (AWS default delivery format)
+# Line 3 (optional): # Covers: <event types, OCSF tables, or mnemonics ingested>
+#   e.g. # Covers: accepted and rejected VPC traffic flows, conn_state, bytes
+# Line 4 (required): # Documentation: <vendor log format documentation URL>
+#   e.g. # Documentation: https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html
+
+
 # ── Identity ───────────────────────────────────────────────────────────────────
 # All four identity keys are REQUIRED — documentation + attribution.
 name: <source>_<source_type>           # machine name, e.g. cisco_ios

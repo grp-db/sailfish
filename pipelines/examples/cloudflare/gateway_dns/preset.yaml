@@ -1,10 +1,11 @@
 # Cloudflare Gateway DNS → OCSF DNS Activity
+# Format: JSON delivered via Logpush to cloud storage
 # Covers: resolver decisions (allow/block/challenge), DNS query types, matched policy categories,
 #         device posture, and source user/device identity
-# Raw logs assumed at volume path; bronze parses Cloudflare JSON; silver/gold align with OCSF dns_activity schema.
+# Documentation: https://developers.cloudflare.com/logs/reference/log-fields/account/gateway_dns/
 name: cloudflare_gateway_dns
-description: "Cloudflare Gateway DNS logs"
 title: "Cloudflare Gateway DNS"
+description: "Cloudflare Gateway DNS logs"
 author: "grp"
 autoloader:
   inputs:

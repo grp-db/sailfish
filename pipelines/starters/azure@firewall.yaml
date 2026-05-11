@@ -1,11 +1,11 @@
-# Azure Firewall Logs preset
+# Azure Firewall Logs → OCSF Network Activity, DNS Activity, Detection Finding
 # Format: JSONL from Azure Monitor diagnostic settings
-# Supports both structured (AZFWxxx) and legacy (AzureFirewallxxx) log categories
+# Covers: structured (AZFWxxx) and legacy (AzureFirewallxxx) log categories
 # Documentation: https://learn.microsoft.com/en-us/azure/firewall/monitor-firewall-reference
 name: azure_firewall
 title: "Azure Firewall"
-author: "grp"
 description: "Azure Firewall logs from Azure Monitor diagnostic settings"
+author: "grp"
 
 autoloader:
   inputs:
@@ -317,6 +317,8 @@ gold:
               COALESCE(RuleName,
                 NULLIF(REGEXP_EXTRACT(msg, 'Rule: (\\S+)', 1), '')))
           ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -328,8 +330,6 @@ gold:
             'TranslatedIp', TranslatedIp,
             'TranslatedPort', TranslatedPort
           ))
-      - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
   # ==========================================================================
   # DNS ACTIVITY — AZFWDnsQuery and legacy AzureFirewallDnsProxy
@@ -450,6 +450,8 @@ gold:
               COALESCE(SourceIp, dns_src_ip)),
             named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', DnsServerIp)
           ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -459,8 +461,6 @@ gold:
             'ResponseSize', ResponseSize,
             'ResponseFlags', ResponseFlags
           ))
-      - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
   # ==========================================================================
   # DETECTION FINDING — AZFWThreatIntel and AZFWIdpsSignature
@@ -624,6 +624,8 @@ gold:
             named_struct('name', 'finding_info.title', 'type', 'Resource UID', 'value',
               COALESCE(ThreatDescription, Description))
           ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -633,5 +635,3 @@ gold:
             'Severity', Severity,
             'ThreatDescription', ThreatDescription
           ))
-      - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)

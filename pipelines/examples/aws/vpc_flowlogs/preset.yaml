@@ -1,7 +1,7 @@
 # AWS VPC Flow Logs → OCSF Network Activity
-# Format: space-delimited CSV with header row (AWS default delivery format).
-# v3+/v4/v5 optional fields are extracted by name — any user-configured column
-# layout is supported as long as the header row is present.
+# Format: space-delimited CSV with header row (AWS default delivery format)
+# Covers: accepted and rejected VPC traffic flows (v2+); optional v3–v8 fields extracted by name
+# Documentation: https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html
 name: aws_vpc_flowlogs
 title: "AWS VPC Flow Logs"
 description: "AWS VPC Flow Logs (v2+) — space-delimited CSV with header"

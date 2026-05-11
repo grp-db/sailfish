@@ -1,9 +1,7 @@
-# DSL Lite — Preset Template
-#
-# Replace <source> and <source_type> with your actual values
-# (e.g. source=palo_alto, source_type=firewall).
-#
-# Delete or comment out sections you don't need.
+# <Source> <SourceType> → OCSF <Tables>
+# Format: <delivery format, e.g. "JSON via Logpush", "syslog text", "CSV with header row">
+# Covers: <event types or OCSF tables this preset populates>
+# Documentation: <vendor log format documentation URL>
 
 name: <source>_<source_type>
 description: "<Source> <source_type> logs"

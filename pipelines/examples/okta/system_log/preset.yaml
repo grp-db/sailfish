@@ -1,10 +1,11 @@
 # Okta System Log → OCSF IAM (Authentication, Account Change, Group Management)
+# Format: JSON via Okta System Log API or Okta Log Streaming
 # Covers: user.session.start/end, user.authentication.sso/mfa, user.lifecycle.*, user.account.*,
 #         group.user_membership.*, group.lifecycle.*
-# Raw logs assumed at volume path; bronze parses Okta JSON; silver flattens nested actor/target/client fields.
+# Documentation: https://developer.okta.com/docs/reference/api/system-log/
 name: okta_system_log
-description: "Okta System Log"
 title: "Okta System Log"
+description: "Okta System Log"
 author: "grp"
 autoloader:
   inputs:

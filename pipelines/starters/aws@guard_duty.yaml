@@ -1,12 +1,11 @@
-# AWS GuardDuty Findings preset
+# AWS GuardDuty Findings → OCSF Detection Finding
 # Format: JSON exported to S3 via GuardDuty publishing destination
-# S3 path: s3://bucket/prefix/UUID.jsonl.gz
-# Also supports EventBridge delivery (finding is in detail.*)
+# Covers: findings including threat type, severity, and resource detail; supports EventBridge delivery (detail.*)
 # Documentation: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-summary.html
 name: aws_guardduty
 title: "AWS GuardDuty"
-author: "grp"
 description: "AWS GuardDuty security findings exported as JSON"
+author: "grp"
 
 autoloader:
   inputs:
@@ -368,6 +367,25 @@ gold:
         expr: current_timestamp()
       - name: metadata.logged_time
         from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'device.name', 'type', 'Resource UID', 'value',
+              COALESCE(instanceId, s3_bucket_name, functionName,
+                eks_cluster_name, ecs_cluster_name, dbInstanceIdentifier)),
+            named_struct('name', 'remote_ip', 'type', 'IP Address', 'value',
+              COALESCE(remote_ip, api_remote_ip)),
+            named_struct('name', 'local_ip', 'type', 'IP Address', 'value', local_ip),
+            named_struct('name', 'domain', 'type', 'Hostname', 'value', domain),
+            named_struct('name', 'accountId', 'type', 'Account Object: uid', 'value',
+              accountId),
+            named_struct('name', 'userName', 'type', 'User Name', 'value', userName),
+            named_struct('name', 'type', 'type', 'Resource UID', 'value', type)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       # ------------ Unmapped (action-specific details) ------------
       - name: unmapped
         expr: |
@@ -399,22 +417,3 @@ gold:
             'rds_user', rds_user,
             'rds_database', rds_database
           ))
-      # ------------ Observables ------------
-      - name: observables
-        expr: |
-          filter(array(
-            named_struct('name', 'device.name', 'type', 'Resource UID', 'value',
-              COALESCE(instanceId, s3_bucket_name, functionName,
-                eks_cluster_name, ecs_cluster_name, dbInstanceIdentifier)),
-            named_struct('name', 'remote_ip', 'type', 'IP Address', 'value',
-              COALESCE(remote_ip, api_remote_ip)),
-            named_struct('name', 'local_ip', 'type', 'IP Address', 'value', local_ip),
-            named_struct('name', 'domain', 'type', 'Hostname', 'value', domain),
-            named_struct('name', 'accountId', 'type', 'Account Object: uid', 'value',
-              accountId),
-            named_struct('name', 'userName', 'type', 'User Name', 'value', userName),
-            named_struct('name', 'type', 'type', 'Resource UID', 'value', type)
-          ), x -> x.value IS NOT NULL)
-      # ------------ Raw data ------------
-      - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)

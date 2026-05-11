@@ -1,10 +1,11 @@
 # Zeek conn.log → OCSF Network Activity
+# Format: JSON (Zeek JSON writer or zeek-cut -j)
 # Covers: TCP/UDP/ICMP connection summaries including conn_state, duration, bytes transferred,
 #         detected services, and originator/responder endpoints
-# Raw logs assumed at volume path; bronze parses Zeek JSON; silver/gold align with OCSF network_activity schema.
+# Documentation: https://docs.zeek.org/en/master/scripts/base/protocols/conn/main.zeek.html
 name: zeek_conn
-description: "Zeek Conn logs"
 title: "Zeek Conn"
+description: "Zeek Conn logs"
 author: "grp"
 autoloader:
   inputs:

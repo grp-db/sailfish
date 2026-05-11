@@ -1,11 +1,12 @@
 # GitHub Audit Logs → OCSF (Account Change, Authentication, Authorize Session, User Access, Group Management, Entity Management, API Activity)
+# Format: JSON via GitHub Audit Log streaming or REST API export
 # Covers: org.add_member/remove_member/update_member, user.login/logout, oauth_authorization.create/destroy,
 #         repo.add_member/protected_branch.*, org.update_member/add_billing_manager, team.*,
 #         repo.create/destroy/rename/archived, git.clone/fetch/push, pull_request.*, deploy.*, workflow.run, release.*
-# Raw logs assumed at volume path; bronze/silver/gold align with notebooks/create_ocsf_tables.py schemas.
+# Documentation: https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/audit-log-events-for-your-organization
 name: github_audit_logs
-description: "GitHub Audit Logs"
 title: "GitHub Audit Logs"
+description: "GitHub Audit Logs"
 author: "grp"
 autoloader:
   inputs:
