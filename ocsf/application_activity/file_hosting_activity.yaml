@@ -1,0 +1,165 @@
+# File Hosting Activity → OCSF File Hosting Activity
+# Format: DSL Lite gold field template
+# Covers: upload, download, delete, copy, restore, integrity attestation events for hosted storage
+# Documentation: https://schema.ocsf.io/1.7.0/classes/file_hosting_activity
+
+gold:
+  - name: file_hosting_activity
+    input: <source>_<sourcetype>_silver
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN <upload_condition> THEN 1
+            WHEN <download_condition> THEN 2
+            WHEN <delete_condition> THEN 4
+            WHEN <copy_condition> THEN 6
+            WHEN <restore_condition> THEN 8
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 1 THEN 'Upload'
+            WHEN activity_id = 2 THEN 'Download'
+            WHEN activity_id = 3 THEN 'Update Access'
+            WHEN activity_id = 4 THEN 'Delete'
+            WHEN activity_id = 5 THEN 'Rename'
+            WHEN activity_id = 6 THEN 'Copy'
+            WHEN activity_id = 7 THEN 'Move'
+            WHEN activity_id = 8 THEN 'Restore'
+            ELSE 'Other'
+          END
+      - name: category_name
+        literal: "Application Activity"
+      - name: category_uid
+        expr: CAST(6 AS INT)
+      - name: class_name
+        literal: "File Hosting Activity"
+      - name: class_uid
+        expr: CAST(6006 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      - name: disposition_id
+        expr: CAST(1 AS INT)         # 1=Allowed, 2=Blocked, 17=Logged (for passive attestations)
+      - name: disposition
+        literal: Allowed
+      - name: action_id
+        expr: CAST(1 AS INT)         # 0=Unknown, 1=Allowed, 2=Denied, 99=Other
+      - name: action
+        literal: Allowed
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: file.name
+        from: file_name
+      - name: file.path
+        from: file_path
+      - name: file.hashes
+        expr: |
+          ARRAY(named_struct(
+            'algorithm', <hash_algorithm>,
+            'algorithm_id', CAST(3 AS INT),   # 3=SHA-256
+            'value', <hash_value>
+          ))
+      - name: file.url.url_string
+        from: file_url
+      - name: src_endpoint.ip
+        from: src_ip
+      - name: src_endpoint.type
+        literal: Unknown
+      - name: src_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: dst_endpoint.hostname
+        from: dst_hostname
+      - name: dst_endpoint.name
+        from: dst_name
+      - name: dst_endpoint.svc_name
+        from: svc_name
+      - name: dst_endpoint.type
+        literal: Unknown
+      - name: dst_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: actor.app_name
+        from: app_name
+      - name: actor.app_uid
+        from: access_key_id
+      - name: actor.authorizations
+        expr: |
+          ARRAY(NAMED_STRUCT('decision',
+            CASE WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed' ELSE 'denied' END
+          ))
+      - name: actor.user.name
+        from: user_name
+      - name: actor.user.uid
+        from: user_uid
+      - name: actor.user.type
+        from: user_type
+      - name: actor.user.has_mfa
+        from: user_has_mfa
+      - name: cloud.provider
+        literal: aws          # or: gcp, azure
+      - name: cloud.region
+        from: cloud_region
+      - name: cloud.account.uid
+        from: account_id
+      - name: cloud.cloud_partition
+        expr: |
+          CASE
+            WHEN cloud_region LIKE 'cn-%' THEN 'aws-cn'
+            WHEN cloud_region LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', user_name),
+            named_struct('name', 'file.name', 'type', 'File Name', 'value', file_name),
+            named_struct('name', 'file.path', 'type', 'File Path', 'value', file_path),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', account_id)
+          ), x -> x.value IS NOT NULL)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: <Product Name>
+      - name: metadata.product.vendor_name
+        literal: <Vendor Name>
+      - name: metadata.log_provider
+        literal: <source>
+      - name: metadata.log_name
+        literal: <sourcetype>
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "<source>@<sourcetype>:version@1.0"
+      - name: metadata.uid
+        from: event_id
+      - name: metadata.event_code
+        from: event_name
+      - name: metadata.tenant_uid
+        from: account_id
+      - name: metadata.log_level
+        literal: Informational
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'vendor_field_1', vendor_field_1
+          ))

@@ -28,6 +28,7 @@
 | `data_security_finding` | 2006 | 2 | Findings |
 | `api_activity` | 6003 | 6 | Application Activity |
 | `datastore_activity` | 6005 | 6 | Application Activity |
+| `file_hosting_activity` | 6006 | 6 | Application Activity |
 
 **Ready-made field lists** for each table: `ocsf/<category>/<table_name>.yaml`
 

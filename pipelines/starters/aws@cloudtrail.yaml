@@ -303,64 +303,69 @@ gold:
           END
       - name: src_endpoint.ip
         expr: NULLIF(sourceIPAddress, '')
-      - name: actor
+      - name: actor.app_name
+        from: userAgent
+      - name: actor.app_uid
+        from: userIdentity_accessKeyId
+      - name: actor.authorizations
         expr: |
-          named_struct(
-            'app_name', userAgent,
-            'app_uid', userIdentity_accessKeyId,
-            'authorizations', ARRAY(NAMED_STRUCT('decision',
-              CASE
-                WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
-                ELSE 'denied'
-              END
-            )),
-            'user', named_struct(
-              'has_mfa', userIdentity_sessionContext_attributes_mfaAuthenticated,
-              'name', NULLIF(userIdentity_userName, ''),
-              'type', NULLIF(userIdentity_type, ''),
-              'uid', NULLIF(userIdentity_principalId, ''),
-              'account', named_struct('uid', userIdentity_accountId)
-            )
-          )
-      - name: cloud
+          ARRAY(NAMED_STRUCT('decision',
+            CASE
+              WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
+              ELSE 'denied'
+            END
+          ))
+      - name: actor.user.name
+        expr: NULLIF(userIdentity_userName, '')
+      - name: actor.user.type
+        expr: NULLIF(userIdentity_type, '')
+      - name: actor.user.uid
+        expr: NULLIF(userIdentity_principalId, '')
+      - name: actor.user.has_mfa
+        from: userIdentity_sessionContext_attributes_mfaAuthenticated
+      - name: cloud.account.uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: cloud.cloud_partition
         expr: |
-          named_struct(
-            'account', named_struct('uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            )),
-            'cloud_partition', CASE
-              WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
-              WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
-              ELSE 'aws'
-            END,
-            'region', NULLIF(awsRegion, ''),
-            'provider', 'AWS'
-          )
-      - name: metadata
-        expr: |
-          named_struct(
-            'version', '1.7.0',
-            'product', named_struct(
-              'name', COALESCE(NULLIF(eventSource, ''), 'CloudTrail'),
-              'vendor_name', 'AWS',
-              'version', NULLIF(eventVersion, '')
-            ),
-            'log_provider', 'aws',
-            'log_name', 'cloudtrail',
-            'log_format', 'JSON',
-            'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0')),
-            'uid', eventID,
-            'correlation_uid', sharedEventID,
-            'event_code', eventName,
-            'tenant_uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            ),
-            'log_level', 'Informational',
-            'logged_time', time,
-            'processed_time', current_timestamp()
-          )
+          CASE
+            WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
+            WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: cloud.region
+        expr: NULLIF(awsRegion, '')
+      - name: cloud.provider
+        literal: 'AWS'
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.product.version
+        expr: NULLIF(eventVersion, '')
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.correlation_uid
+        from: sharedEventID
+      - name: metadata.event_code
+        from: eventName
+      - name: metadata.tenant_uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
       - name: observables
         expr: |
           filter(array(
@@ -559,64 +564,69 @@ gold:
         expr: NULLIF(eventSource, '')
       - name: http_request.user_agent
         from: userAgent
-      - name: actor
+      - name: actor.app_name
+        from: userAgent
+      - name: actor.app_uid
+        from: userIdentity_accessKeyId
+      - name: actor.authorizations
         expr: |
-          named_struct(
-            'app_name', userAgent,
-            'app_uid', userIdentity_accessKeyId,
-            'authorizations', ARRAY(NAMED_STRUCT('decision',
-              CASE
-                WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
-                ELSE 'denied'
-              END
-            )),
-            'user', named_struct(
-              'has_mfa', userIdentity_sessionContext_attributes_mfaAuthenticated,
-              'name', NULLIF(userIdentity_userName, ''),
-              'type', NULLIF(userIdentity_type, ''),
-              'uid', NULLIF(userIdentity_principalId, ''),
-              'account', named_struct('uid', userIdentity_accountId)
-            )
-          )
-      - name: cloud
+          ARRAY(NAMED_STRUCT('decision',
+            CASE
+              WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
+              ELSE 'denied'
+            END
+          ))
+      - name: actor.user.name
+        expr: NULLIF(userIdentity_userName, '')
+      - name: actor.user.type
+        expr: NULLIF(userIdentity_type, '')
+      - name: actor.user.uid
+        expr: NULLIF(userIdentity_principalId, '')
+      - name: actor.user.has_mfa
+        from: userIdentity_sessionContext_attributes_mfaAuthenticated
+      - name: cloud.account.uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: cloud.cloud_partition
         expr: |
-          named_struct(
-            'account', named_struct('uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            )),
-            'cloud_partition', CASE
-              WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
-              WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
-              ELSE 'aws'
-            END,
-            'region', NULLIF(awsRegion, ''),
-            'provider', 'AWS'
-          )
-      - name: metadata
-        expr: |
-          named_struct(
-            'version', '1.7.0',
-            'product', named_struct(
-              'name', COALESCE(NULLIF(eventSource, ''), 'CloudTrail'),
-              'vendor_name', 'AWS',
-              'version', NULLIF(eventVersion, '')
-            ),
-            'log_provider', 'aws',
-            'log_name', 'cloudtrail',
-            'log_format', 'JSON',
-            'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0')),
-            'uid', eventID,
-            'correlation_uid', sharedEventID,
-            'event_code', eventName,
-            'tenant_uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            ),
-            'log_level', 'Informational',
-            'logged_time', time,
-            'processed_time', current_timestamp()
-          )
+          CASE
+            WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
+            WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: cloud.region
+        expr: NULLIF(awsRegion, '')
+      - name: cloud.provider
+        literal: 'AWS'
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.product.version
+        expr: NULLIF(eventVersion, '')
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.correlation_uid
+        from: sharedEventID
+      - name: metadata.event_code
+        from: eventName
+      - name: metadata.tenant_uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
       - name: observables
         expr: |
           filter(array(
@@ -816,64 +826,69 @@ gold:
         expr: CAST(requestParameters AS STRING)
       - name: http_request.user_agent
         from: userAgent
-      - name: actor
+      - name: actor.app_name
+        from: userAgent
+      - name: actor.app_uid
+        from: userIdentity_accessKeyId
+      - name: actor.authorizations
         expr: |
-          named_struct(
-            'app_name', userAgent,
-            'app_uid', userIdentity_accessKeyId,
-            'authorizations', ARRAY(NAMED_STRUCT('decision',
-              CASE
-                WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
-                ELSE 'denied'
-              END
-            )),
-            'user', named_struct(
-              'has_mfa', userIdentity_sessionContext_attributes_mfaAuthenticated,
-              'name', NULLIF(userIdentity_userName, ''),
-              'type', NULLIF(userIdentity_type, ''),
-              'uid', NULLIF(userIdentity_principalId, ''),
-              'account', named_struct('uid', userIdentity_accountId)
-            )
-          )
-      - name: cloud
+          ARRAY(NAMED_STRUCT('decision',
+            CASE
+              WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
+              ELSE 'denied'
+            END
+          ))
+      - name: actor.user.name
+        expr: NULLIF(userIdentity_userName, '')
+      - name: actor.user.type
+        expr: NULLIF(userIdentity_type, '')
+      - name: actor.user.uid
+        expr: NULLIF(userIdentity_principalId, '')
+      - name: actor.user.has_mfa
+        from: userIdentity_sessionContext_attributes_mfaAuthenticated
+      - name: cloud.account.uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: cloud.cloud_partition
         expr: |
-          named_struct(
-            'account', named_struct('uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            )),
-            'cloud_partition', CASE
-              WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
-              WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
-              ELSE 'aws'
-            END,
-            'region', NULLIF(awsRegion, ''),
-            'provider', 'AWS'
-          )
-      - name: metadata
-        expr: |
-          named_struct(
-            'version', '1.7.0',
-            'product', named_struct(
-              'name', COALESCE(NULLIF(eventSource, ''), 'CloudTrail'),
-              'vendor_name', 'AWS',
-              'version', NULLIF(eventVersion, '')
-            ),
-            'log_provider', 'aws',
-            'log_name', 'cloudtrail',
-            'log_format', 'JSON',
-            'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0')),
-            'uid', eventID,
-            'correlation_uid', sharedEventID,
-            'event_code', eventName,
-            'tenant_uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            ),
-            'log_level', 'Informational',
-            'logged_time', time,
-            'processed_time', current_timestamp()
-          )
+          CASE
+            WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
+            WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: cloud.region
+        expr: NULLIF(awsRegion, '')
+      - name: cloud.provider
+        literal: 'AWS'
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.product.version
+        expr: NULLIF(eventVersion, '')
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.correlation_uid
+        from: sharedEventID
+      - name: metadata.event_code
+        from: eventName
+      - name: metadata.tenant_uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
       - name: observables
         expr: |
           filter(array(
@@ -1078,64 +1093,69 @@ gold:
         literal: "Unknown"
       - name: src_endpoint.type_id
         expr: CAST(0 AS INT)
-      - name: actor
+      - name: actor.app_name
+        from: userAgent
+      - name: actor.app_uid
+        from: userIdentity_accessKeyId
+      - name: actor.authorizations
         expr: |
-          named_struct(
-            'app_name', userAgent,
-            'app_uid', userIdentity_accessKeyId,
-            'authorizations', ARRAY(NAMED_STRUCT('decision',
-              CASE
-                WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
-                ELSE 'denied'
-              END
-            )),
-            'user', named_struct(
-              'has_mfa', userIdentity_sessionContext_attributes_mfaAuthenticated,
-              'name', NULLIF(userIdentity_userName, ''),
-              'type', NULLIF(userIdentity_type, ''),
-              'uid', NULLIF(userIdentity_principalId, ''),
-              'account', named_struct('uid', userIdentity_accountId)
-            )
-          )
-      - name: cloud
+          ARRAY(NAMED_STRUCT('decision',
+            CASE
+              WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
+              ELSE 'denied'
+            END
+          ))
+      - name: actor.user.name
+        expr: NULLIF(userIdentity_userName, '')
+      - name: actor.user.type
+        expr: NULLIF(userIdentity_type, '')
+      - name: actor.user.uid
+        expr: NULLIF(userIdentity_principalId, '')
+      - name: actor.user.has_mfa
+        from: userIdentity_sessionContext_attributes_mfaAuthenticated
+      - name: cloud.account.uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: cloud.cloud_partition
         expr: |
-          named_struct(
-            'account', named_struct('uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            )),
-            'cloud_partition', CASE
-              WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
-              WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
-              ELSE 'aws'
-            END,
-            'region', NULLIF(awsRegion, ''),
-            'provider', 'AWS'
-          )
-      - name: metadata
-        expr: |
-          named_struct(
-            'version', '1.7.0',
-            'product', named_struct(
-              'name', COALESCE(NULLIF(eventSource, ''), 'CloudTrail'),
-              'vendor_name', 'AWS',
-              'version', NULLIF(eventVersion, '')
-            ),
-            'log_provider', 'aws',
-            'log_name', 'cloudtrail',
-            'log_format', 'JSON',
-            'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0')),
-            'uid', eventID,
-            'correlation_uid', sharedEventID,
-            'event_code', eventName,
-            'tenant_uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            ),
-            'log_level', 'Informational',
-            'logged_time', time,
-            'processed_time', current_timestamp()
-          )
+          CASE
+            WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
+            WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: cloud.region
+        expr: NULLIF(awsRegion, '')
+      - name: cloud.provider
+        literal: 'AWS'
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.product.version
+        expr: NULLIF(eventVersion, '')
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.correlation_uid
+        from: sharedEventID
+      - name: metadata.event_code
+        from: eventName
+      - name: metadata.tenant_uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
       - name: observables
         expr: |
           filter(array(
@@ -1310,64 +1330,69 @@ gold:
         literal: "Unknown"
       - name: src_endpoint.type_id
         expr: CAST(0 AS INT)
-      - name: actor
+      - name: actor.app_name
+        from: userAgent
+      - name: actor.app_uid
+        from: userIdentity_accessKeyId
+      - name: actor.authorizations
         expr: |
-          named_struct(
-            'app_name', userAgent,
-            'app_uid', userIdentity_accessKeyId,
-            'authorizations', ARRAY(NAMED_STRUCT('decision',
-              CASE
-                WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
-                ELSE 'denied'
-              END
-            )),
-            'user', named_struct(
-              'has_mfa', userIdentity_sessionContext_attributes_mfaAuthenticated,
-              'name', NULLIF(userIdentity_userName, ''),
-              'type', NULLIF(userIdentity_type, ''),
-              'uid', NULLIF(userIdentity_principalId, ''),
-              'account', named_struct('uid', userIdentity_accountId)
-            )
-          )
-      - name: cloud
+          ARRAY(NAMED_STRUCT('decision',
+            CASE
+              WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
+              ELSE 'denied'
+            END
+          ))
+      - name: actor.user.name
+        expr: NULLIF(userIdentity_userName, '')
+      - name: actor.user.type
+        expr: NULLIF(userIdentity_type, '')
+      - name: actor.user.uid
+        expr: NULLIF(userIdentity_principalId, '')
+      - name: actor.user.has_mfa
+        from: userIdentity_sessionContext_attributes_mfaAuthenticated
+      - name: cloud.account.uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: cloud.cloud_partition
         expr: |
-          named_struct(
-            'account', named_struct('uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            )),
-            'cloud_partition', CASE
-              WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
-              WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
-              ELSE 'aws'
-            END,
-            'region', NULLIF(awsRegion, ''),
-            'provider', 'AWS'
-          )
-      - name: metadata
-        expr: |
-          named_struct(
-            'version', '1.7.0',
-            'product', named_struct(
-              'name', COALESCE(NULLIF(eventSource, ''), 'CloudTrail'),
-              'vendor_name', 'AWS',
-              'version', NULLIF(eventVersion, '')
-            ),
-            'log_provider', 'aws',
-            'log_name', 'cloudtrail',
-            'log_format', 'JSON',
-            'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0')),
-            'uid', eventID,
-            'correlation_uid', sharedEventID,
-            'event_code', eventName,
-            'tenant_uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            ),
-            'log_level', 'Informational',
-            'logged_time', time,
-            'processed_time', current_timestamp()
-          )
+          CASE
+            WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
+            WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: cloud.region
+        expr: NULLIF(awsRegion, '')
+      - name: cloud.provider
+        literal: 'AWS'
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.product.version
+        expr: NULLIF(eventVersion, '')
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.correlation_uid
+        from: sharedEventID
+      - name: metadata.event_code
+        from: eventName
+      - name: metadata.tenant_uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
       - name: observables
         expr: |
           filter(array(
@@ -1614,64 +1639,69 @@ gold:
         expr: CAST(0 AS INT)
       - name: service.name
         from: eventSource
-      - name: actor
+      - name: actor.app_name
+        from: userAgent
+      - name: actor.app_uid
+        from: userIdentity_accessKeyId
+      - name: actor.authorizations
         expr: |
-          named_struct(
-            'app_name', userAgent,
-            'app_uid', userIdentity_accessKeyId,
-            'authorizations', ARRAY(NAMED_STRUCT('decision',
-              CASE
-                WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
-                ELSE 'denied'
-              END
-            )),
-            'user', named_struct(
-              'has_mfa', userIdentity_sessionContext_attributes_mfaAuthenticated,
-              'name', NULLIF(userIdentity_userName, ''),
-              'type', NULLIF(userIdentity_type, ''),
-              'uid', NULLIF(userIdentity_principalId, ''),
-              'account', named_struct('uid', userIdentity_accountId)
-            )
-          )
-      - name: cloud
+          ARRAY(NAMED_STRUCT('decision',
+            CASE
+              WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
+              ELSE 'denied'
+            END
+          ))
+      - name: actor.user.name
+        expr: NULLIF(userIdentity_userName, '')
+      - name: actor.user.type
+        expr: NULLIF(userIdentity_type, '')
+      - name: actor.user.uid
+        expr: NULLIF(userIdentity_principalId, '')
+      - name: actor.user.has_mfa
+        from: userIdentity_sessionContext_attributes_mfaAuthenticated
+      - name: cloud.account.uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: cloud.cloud_partition
         expr: |
-          named_struct(
-            'account', named_struct('uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            )),
-            'cloud_partition', CASE
-              WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
-              WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
-              ELSE 'aws'
-            END,
-            'region', NULLIF(awsRegion, ''),
-            'provider', 'AWS'
-          )
-      - name: metadata
-        expr: |
-          named_struct(
-            'version', '1.7.0',
-            'product', named_struct(
-              'name', COALESCE(NULLIF(eventSource, ''), 'CloudTrail'),
-              'vendor_name', 'AWS',
-              'version', NULLIF(eventVersion, '')
-            ),
-            'log_provider', 'aws',
-            'log_name', 'cloudtrail',
-            'log_format', 'JSON',
-            'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0')),
-            'uid', eventID,
-            'correlation_uid', sharedEventID,
-            'event_code', eventName,
-            'tenant_uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            ),
-            'log_level', 'Informational',
-            'logged_time', time,
-            'processed_time', current_timestamp()
-          )
+          CASE
+            WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
+            WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: cloud.region
+        expr: NULLIF(awsRegion, '')
+      - name: cloud.provider
+        literal: 'AWS'
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.product.version
+        expr: NULLIF(eventVersion, '')
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.correlation_uid
+        from: sharedEventID
+      - name: metadata.event_code
+        from: eventName
+      - name: metadata.tenant_uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
       - name: observables
         expr: |
           filter(array(
@@ -1817,64 +1847,69 @@ gold:
         expr: NULLIF(errorMessage, '')
       - name: src_endpoint.ip
         expr: NULLIF(sourceIPAddress, '')
-      - name: actor
+      - name: actor.app_name
+        from: userAgent
+      - name: actor.app_uid
+        from: userIdentity_accessKeyId
+      - name: actor.authorizations
         expr: |
-          named_struct(
-            'app_name', userAgent,
-            'app_uid', userIdentity_accessKeyId,
-            'authorizations', ARRAY(NAMED_STRUCT('decision',
-              CASE
-                WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
-                ELSE 'denied'
-              END
-            )),
-            'user', named_struct(
-              'has_mfa', userIdentity_sessionContext_attributes_mfaAuthenticated,
-              'name', NULLIF(userIdentity_userName, ''),
-              'type', NULLIF(userIdentity_type, ''),
-              'uid', NULLIF(userIdentity_principalId, ''),
-              'account', named_struct('uid', userIdentity_accountId)
-            )
-          )
-      - name: cloud
+          ARRAY(NAMED_STRUCT('decision',
+            CASE
+              WHEN errorCode IS NULL OR errorCode = '' THEN 'allowed'
+              ELSE 'denied'
+            END
+          ))
+      - name: actor.user.name
+        expr: NULLIF(userIdentity_userName, '')
+      - name: actor.user.type
+        expr: NULLIF(userIdentity_type, '')
+      - name: actor.user.uid
+        expr: NULLIF(userIdentity_principalId, '')
+      - name: actor.user.has_mfa
+        from: userIdentity_sessionContext_attributes_mfaAuthenticated
+      - name: cloud.account.uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: cloud.cloud_partition
         expr: |
-          named_struct(
-            'account', named_struct('uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            )),
-            'cloud_partition', CASE
-              WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
-              WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
-              ELSE 'aws'
-            END,
-            'region', NULLIF(awsRegion, ''),
-            'provider', 'AWS'
-          )
-      - name: metadata
-        expr: |
-          named_struct(
-            'version', '1.7.0',
-            'product', named_struct(
-              'name', COALESCE(NULLIF(eventSource, ''), 'CloudTrail'),
-              'vendor_name', 'AWS',
-              'version', NULLIF(eventVersion, '')
-            ),
-            'log_provider', 'aws',
-            'log_name', 'cloudtrail',
-            'log_format', 'JSON',
-            'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0')),
-            'uid', eventID,
-            'correlation_uid', sharedEventID,
-            'event_code', eventName,
-            'tenant_uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            ),
-            'log_level', 'Informational',
-            'logged_time', time,
-            'processed_time', current_timestamp()
-          )
+          CASE
+            WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
+            WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: cloud.region
+        expr: NULLIF(awsRegion, '')
+      - name: cloud.provider
+        literal: 'AWS'
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.product.version
+        expr: NULLIF(eventVersion, '')
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.correlation_uid
+        from: sharedEventID
+      - name: metadata.event_code
+        from: eventName
+      - name: metadata.tenant_uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
       - name: observables
         expr: |
           filter(array(
@@ -1999,45 +2034,49 @@ gold:
         expr: NULLIF(split_part(eventSource, '.', 1), '')
       - name: connection_info.uid
         expr: NULLIF(try_variant_get(data, '$.vpcEndpointId', 'STRING'), '')
-      - name: cloud
+      - name: cloud.account.uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: cloud.cloud_partition
         expr: |
-          named_struct(
-            'account', named_struct('uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            )),
-            'cloud_partition', CASE
-              WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
-              WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
-              ELSE 'aws'
-            END,
-            'region', NULLIF(awsRegion, ''),
-            'provider', 'AWS'
-          )
-      - name: metadata
-        expr: |
-          named_struct(
-            'version', '1.7.0',
-            'product', named_struct(
-              'name', COALESCE(NULLIF(eventSource, ''), 'CloudTrail'),
-              'vendor_name', 'AWS',
-              'version', NULLIF(eventVersion, '')
-            ),
-            'log_provider', 'aws',
-            'log_name', 'cloudtrail',
-            'log_format', 'JSON',
-            'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0')),
-            'uid', eventID,
-            'correlation_uid', sharedEventID,
-            'event_code', eventName,
-            'tenant_uid', COALESCE(
-              NULLIF(recipientAccountId, ''),
-              NULLIF(userIdentity_accountId, '')
-            ),
-            'log_level', 'Informational',
-            'logged_time', time,
-            'processed_time', current_timestamp()
-          )
+          CASE
+            WHEN awsRegion LIKE 'cn-%' THEN 'aws-cn'
+            WHEN awsRegion LIKE 'us-gov-%' THEN 'aws-us-gov'
+            ELSE 'aws'
+          END
+      - name: cloud.region
+        expr: NULLIF(awsRegion, '')
+      - name: cloud.provider
+        literal: 'AWS'
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.product.version
+        expr: NULLIF(eventVersion, '')
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.correlation_uid
+        from: sharedEventID
+      - name: metadata.event_code
+        from: eventName
+      - name: metadata.tenant_uid
+        expr: COALESCE(NULLIF(recipientAccountId, ''), NULLIF(userIdentity_accountId, ''))
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
       - name: observables
         expr: |
           filter(array(

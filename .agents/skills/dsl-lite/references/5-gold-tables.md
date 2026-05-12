@@ -37,6 +37,7 @@ source; use this file for quick field lookup and struct schema reference.
 | `detection_finding` | 2004 | 2 | Findings |
 | `api_activity` | 6003 | 6 | Application Activity |
 | `datastore_activity` | 6005 | 6 | Application Activity |
+| `file_hosting_activity` | 6006 | 6 | Application Activity |
 
 ---
 
@@ -653,6 +654,35 @@ Plus: `cloud.*`, `metadata.*`, `enrichments`, `observables`.
 
 ---
 
+### file_hosting_activity (class_uid: 6006)
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `activity_id` | INT | 1=Upload, 2=Download, 3=Update Access, 4=Delete, 5=Rename, 6=Copy, 7=Move, 8=Restore, 99=Other |
+| `category_name` | STRING | `"Application Activity"` |
+| `category_uid` | INT | `CAST(6 AS INT)` |
+| `class_name` | STRING | `"File Hosting Activity"` |
+| `class_uid` | INT | `CAST(6006 AS INT)` |
+| `file.name` | STRING | File name |
+| `file.path` | STRING | Full file path or S3 key |
+| `file.hashes` | ARRAY | `ARRAY(named_struct('algorithm', 'SHA-256', 'algorithm_id', CAST(3 AS INT), 'value', hash_value))` |
+| `file.url.url_string` | STRING | Full URL to the file (e.g. `s3://bucket/key`) |
+| `dst_endpoint.hostname` | STRING | Storage service hostname (e.g. `s3.amazonaws.com`) |
+| `dst_endpoint.name` | STRING | Bucket or container name |
+| `dst_endpoint.svc_name` | STRING | Service name (e.g. `s3`) |
+| `src_endpoint.ip` | STRING | Client IP address |
+| `actor.app_name` | STRING | Application or service that performed the action |
+| `actor.user.name` | STRING | User who performed the action |
+| `disposition_id` | INT | 1=Allowed, 2=Blocked, 17=Logged (use 17 for passive attestations) |
+| `status_id` | INT | 1=Success, 2=Failure, 99=Other |
+| `action_id` | INT | 1=Allowed, 2=Denied |
+
+Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapped`.
+
+> Template: `ocsf/application_activity/file_hosting_activity.yaml`
+
+---
+
 ### datastore_activity (class_uid: 6005)
 
 | Field | Type | Notes |
@@ -766,6 +796,9 @@ Plus: `cloud.*`, `metadata.*`, `enrichments`, `observables`.
 
 **datastore_activity**:
 1=Create, 2=Read, 3=Update, 4=Delete, 5=Query, 6=Allocate, 7=Deallocate, 99=Other
+
+**file_hosting_activity**:
+1=Upload, 2=Download, 3=Update Access, 4=Delete, 5=Rename, 6=Copy, 7=Move, 8=Restore, 99=Other
 
 **vulnerability_finding / data_security_finding / detection_finding**:
 1=Create, 2=Update, 3=Close, 99=Other

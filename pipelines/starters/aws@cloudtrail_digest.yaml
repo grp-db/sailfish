@@ -132,13 +132,13 @@ gold:
             ELSE 'Empty Digest'
           END
       - name: category_name
-        literal: "Identity & Access Management"
+        literal: "Application Activity"
       - name: category_uid
-        expr: CAST(3 AS INT)
+        expr: CAST(6 AS INT)
       - name: class_name
         literal: "File Hosting Activity"
       - name: class_uid
-        expr: CAST(3010 AS INT)
+        expr: CAST(6006 AS INT)
       - name: type_name
         expr: "concat(class_name, ': ', activity_name)"
       - name: type_uid
