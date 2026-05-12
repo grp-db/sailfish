@@ -50,7 +50,14 @@ bronze:
             'digestPublicKeyFingerprint',  try_variant_get(envelope, '$.digestPublicKeyFingerprint', 'STRING'),
             'digestSignatureAlgorithm',    try_variant_get(envelope, '$.digestSignatureAlgorithm', 'STRING')
           )),
-          'logFile', logFile
+          'logFile', to_variant_object(named_struct(
+            's3Bucket',        try_variant_get(logFile, '$.s3Bucket', 'STRING'),
+            's3Object',        try_variant_get(logFile, '$.s3Object', 'STRING'),
+            'newestEventTime', try_variant_get(logFile, '$.newestEventTime', 'STRING'),
+            'oldestEventTime', try_variant_get(logFile, '$.oldestEventTime', 'STRING'),
+            'hashValue',       try_variant_get(logFile, '$.hashValue', 'STRING'),
+            'hashAlgorithm',   try_variant_get(logFile, '$.hashAlgorithm', 'STRING')
+          ))
         )) as data
       - "_metadata"
 
