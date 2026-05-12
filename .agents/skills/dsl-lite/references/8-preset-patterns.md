@@ -35,12 +35,14 @@ bronze:
   preTransform:
     -                                      # pass 1: explode top-level array
       - explode(records) as data
+      # Engine auto-injects _metadata into pass 1 — no need to declare it here.
     -                                      # pass 2: extract from exploded records
       - CAST('vendor' AS STRING) AS source
       - CAST('logtype' AS STRING) AS sourcetype
       - try_variant_get(data, '$.time', 'TIMESTAMP') as time
       - "data"
-      # Engine auto-injects: _metadata, date, processed_time, dsl_id
+      - "_metadata"                        # must be explicit in pass 2+ — engine only auto-injects into pass 1
+      # Engine auto-injects after final pass: date, processed_time, dsl_id
 ```
 
 Requires `cloudFiles.schemaHints: "records ARRAY<VARIANT>"` in autoloader so the top-level

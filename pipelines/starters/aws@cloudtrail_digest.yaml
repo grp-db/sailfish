@@ -1,0 +1,226 @@
+# Log documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-digest-file-structure.html
+title: AWS CloudTrail Digest
+iconURL: "https://raw.githubusercontent.com/antimatterhq/dasl-content-packs/refs/heads/icons/icons/aws-cloudtrail.png"
+name: aws_cloudtrail_digest
+description: "AWS CloudTrail Integrity Digest files — hourly log-integrity attestations recording file hashes and chain-of-trust metadata for CloudTrail log files. Useful for detecting log tampering (MITRE T1562.008) and providing SOC2/PCI/HIPAA audit evidence."
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail_digest/   # CHANGE ME
+  format: json
+  formatOptions:
+    multiLine: "true"
+
+bronze:
+  name: aws_cloudtrail_digest_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  # Silver has no explode support (single selectExpr call). Bronze multi-pass is the only option:
+  # Pass 1: explode logFiles so each entry becomes its own row (empty windows → one NULL logFile row).
+  # Pass 2: merge envelope and logFile into the standard data VARIANT; compute per-row time.
+  # Final bronze schema is the standard 8 columns — data just holds a synthetic merged VARIANT.
+  preTransform:
+    -
+      - "data as envelope"
+      - "explode_outer(data:logFiles) as logFile"
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('cloudtrail_digest' AS STRING) AS sourcetype
+      - |
+        COALESCE(
+          TRY_CAST(try_variant_get(logFile, '$.newestEventTime', 'STRING') AS TIMESTAMP),
+          TRY_CAST(try_variant_get(envelope, '$.digestEndTime', 'STRING') AS TIMESTAMP)
+        ) as time
+      - "to_variant_object(named_struct('envelope', envelope, 'logFile', logFile)) as data"
+      - "_metadata"
+
+silver:
+  transform:
+    - name: aws_cloudtrail_digest_silver
+      clusterBy: [time]
+      filter: data IS NOT NULL
+      fields:
+        # ------------ Digest envelope ------------
+        - name: envelope_awsAccountId
+          expr: try_variant_get(data, '$.envelope.awsAccountId', 'string')
+        - name: envelope_digestStartTime
+          expr: TRY_CAST(try_variant_get(data, '$.envelope.digestStartTime', 'STRING') AS TIMESTAMP)
+        - name: envelope_digestEndTime
+          expr: TRY_CAST(try_variant_get(data, '$.envelope.digestEndTime', 'STRING') AS TIMESTAMP)
+        - name: envelope_digestS3Bucket
+          expr: try_variant_get(data, '$.envelope.digestS3Bucket', 'string')
+        - name: envelope_digestS3Object
+          expr: try_variant_get(data, '$.envelope.digestS3Object', 'string')
+        - name: envelope_newestEventTime
+          expr: TRY_CAST(try_variant_get(data, '$.envelope.newestEventTime', 'STRING') AS TIMESTAMP)
+        - name: envelope_oldestEventTime
+          expr: TRY_CAST(try_variant_get(data, '$.envelope.oldestEventTime', 'STRING') AS TIMESTAMP)
+        - name: envelope_previousDigestS3Bucket
+          expr: try_variant_get(data, '$.envelope.previousDigestS3Bucket', 'string')
+        - name: envelope_previousDigestS3Object
+          expr: try_variant_get(data, '$.envelope.previousDigestS3Object', 'string')
+        - name: envelope_previousDigestHashValue
+          expr: try_variant_get(data, '$.envelope.previousDigestHashValue', 'string')
+        - name: envelope_previousDigestHashAlgorithm
+          expr: try_variant_get(data, '$.envelope.previousDigestHashAlgorithm', 'string')
+        - name: envelope_previousDigestSignature
+          expr: try_variant_get(data, '$.envelope.previousDigestSignature', 'string')
+        - name: envelope_digestPublicKeyFingerprint
+          expr: try_variant_get(data, '$.envelope.digestPublicKeyFingerprint', 'string')
+        - name: envelope_digestSignatureAlgorithm
+          expr: try_variant_get(data, '$.envelope.digestSignatureAlgorithm', 'string')
+        # ------------ Per-log-file entry (NULL for empty-window digests) ------------
+        - name: logFile_s3Bucket
+          expr: try_variant_get(data, '$.logFile.s3Bucket', 'string')
+        - name: logFile_s3Object
+          expr: try_variant_get(data, '$.logFile.s3Object', 'string')
+        - name: logFile_newestEventTime
+          expr: TRY_CAST(try_variant_get(data, '$.logFile.newestEventTime', 'STRING') AS TIMESTAMP)
+        - name: logFile_oldestEventTime
+          expr: TRY_CAST(try_variant_get(data, '$.logFile.oldestEventTime', 'STRING') AS TIMESTAMP)
+        - name: logFile_hashValue
+          expr: try_variant_get(data, '$.logFile.hashValue', 'string')
+        - name: logFile_hashAlgorithm
+          expr: try_variant_get(data, '$.logFile.hashAlgorithm', 'string')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  - name: file_hosting_activity
+    input: aws_cloudtrail_digest_silver
+    fields:
+      - name: time
+        from: time
+      # Digest records are passive integrity attestations, not file-transfer events.
+      # activity_id 99 (Other) with descriptive activity_name avoids forcing an upload/download
+      # semantic. Empty-window digests (logFiles: []) use 'Empty Digest' — distinct from a
+      # missing digest, confirming CloudTrail was active but logged no events that hour.
+      - name: activity_id
+        expr: CAST(99 AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN logFile_s3Object IS NOT NULL THEN 'Integrity Attestation'
+            ELSE 'Empty Digest'
+          END
+      - name: category_name
+        literal: "Identity & Access Management"
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: class_name
+        literal: "File Hosting Activity"
+      - name: class_uid
+        expr: CAST(3010 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      # disposition_id 17 = Logged: observation record, not an access-control outcome.
+      - name: disposition_id
+        expr: CAST(17 AS INT)
+      - name: disposition
+        literal: "Logged"
+      - name: status_id
+        expr: CAST(99 AS INT)
+      - name: status
+        literal: "Other"
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: "Informational"
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      # file refers to the attested CloudTrail log file, not the digest file itself.
+      - name: file.name
+        expr: |
+          CASE
+            WHEN logFile_s3Object IS NOT NULL THEN split_part(logFile_s3Object, '/', -1)
+            ELSE NULL
+          END
+      - name: file.path
+        expr: NULLIF(logFile_s3Object, '')
+      - name: file.hashes
+        expr: |
+          CASE
+            WHEN logFile_hashValue IS NOT NULL THEN
+              array(named_struct(
+                'algorithm', COALESCE(logFile_hashAlgorithm, 'SHA-256'),
+                'algorithm_id', CAST(3 AS INT),
+                'value', logFile_hashValue
+              ))
+            ELSE NULL
+          END
+      - name: dst_endpoint.hostname
+        literal: 's3.amazonaws.com'
+      - name: dst_endpoint.name
+        expr: COALESCE(logFile_s3Bucket, envelope_digestS3Bucket)
+      - name: dst_endpoint.svc_name
+        literal: 's3'
+      - name: dst_endpoint.type
+        literal: 'Unknown'
+      - name: dst_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: actor.app_name
+        literal: 'AWS CloudTrail'
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Account UID', 'value', envelope_awsAccountId),
+            named_struct('name', 'file.name', 'type', 'File Name', 'value',
+              CASE WHEN logFile_s3Object IS NOT NULL THEN split_part(logFile_s3Object, '/', -1) ELSE NULL END),
+            named_struct('name', 'file.path', 'type', 'File Path', 'value', logFile_s3Object)
+          ), x -> x.value IS NOT NULL)
+      # ---- Metadata ----
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: 'CloudTrail-Digest'
+      - name: metadata.product.vendor_name
+        literal: 'AWS'
+      - name: metadata.log_provider
+        literal: 'aws'
+      - name: metadata.log_name
+        literal: 'cloudtrail_digest'
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "aws@cloudtrail_digest:version@1.0"
+      - name: metadata.log_level
+        literal: 'Informational'
+      - name: metadata.uid
+        expr: |
+          CONCAT(
+            COALESCE(envelope_digestS3Object, ''),
+            '|',
+            COALESCE(logFile_s3Object, 'empty')
+          )
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.tenant_uid
+        from: envelope_awsAccountId
+      # ---- Raw data ----
+      - name: raw_data
+        from: data
+      # Chain-of-trust fields are the core forensic value of digest records. Preserving them in
+      # unmapped lets rules detect chain breaks and key rotation across consecutive digests.
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'previousDigestS3Bucket', envelope_previousDigestS3Bucket,
+            'previousDigestS3Object', envelope_previousDigestS3Object,
+            'previousDigestHashValue', envelope_previousDigestHashValue,
+            'previousDigestHashAlgorithm', envelope_previousDigestHashAlgorithm,
+            'previousDigestSignature', envelope_previousDigestSignature,
+            'digestEndTime', CAST(envelope_digestEndTime AS STRING),
+            'digestStartTime', CAST(envelope_digestStartTime AS STRING),
+            'digestNewestEventTime', CAST(envelope_newestEventTime AS STRING),
+            'digestOldestEventTime', CAST(envelope_oldestEventTime AS STRING),
+            'digestPublicKeyFingerprint', envelope_digestPublicKeyFingerprint,
+            'digestSignatureAlgorithm', envelope_digestSignatureAlgorithm,
+            'digestS3Bucket', envelope_digestS3Bucket,
+            'digestS3Object', envelope_digestS3Object
+          ))

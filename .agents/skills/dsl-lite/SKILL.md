@@ -64,11 +64,17 @@ autoloader:
   cloudFiles:                           # text/syslog only
     schemaHints: "value string"
   # format: json                        # omit cloudFiles for JSON
+  # options:
+  #   multiLine: "true"                 # parse multi-line JSON records as single objects
+  #   pathGlobFilter: ""                # e.g. "*.json" — limits which files Auto Loader picks up
+  #   ignoreMissingFiles: ""            # true — skip files deleted between listing and read
+  #   cloudFiles.useManagedFileEvents: "" # true — use managed file events instead of directory listing
 
 bronze:
   name: <source>_<source_type>_bronze
   clusterBy: [time]                     # always required
   # loadAsSingleVariant: true           # JSON or CSV-with-header only
+  # eventId: "try_variant_get(data, '$.id', 'STRING')"  # stable dsl_id across reruns — use when source has a native event UID
   preTransform:
     -
       - CAST('<source>' AS STRING) AS source
@@ -274,7 +280,8 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-n
 
 | Task | Load |
 |------|------|
-| New full preset (any format) | refs 1, 2, 3, 4, 5, 6 |
+| New full preset — Phase 1 (bronze + silver) | refs 1, 2, 3 |
+| New full preset — Phase 2 (gold) | refs 4, 5, 6 |
 | Bronze only (ingest / timestamp fix) | ref 2 |
 | Silver only (field extraction / regex) | ref 3 |
 | Gold only (new OCSF table or field mapping) | refs 4, 5, 6 |
@@ -282,17 +289,24 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-n
 | Edge cases (DNS arrays, multi-pass, gateway logs) | ref 8 |
 | Enterprise deployment (data policy, org context) | refs 7, 9 |
 
+**For new full presets, always work in two phases** — loading refs 1–6 in a single turn exhausts the token budget before gold is complete. Split the work:
+
+- **Phase 1 (bronze + silver):** Load refs 1, 2, 3. Write the identity block, autoloader, bronze, and silver. Present for review before continuing.
+- **Phase 2 (gold):** Load refs 4, 5, 6. Write all gold tables, including `raw_data`, `unmapped`, and the full metadata block. Present for review.
+
 **Authoring sequence for a new preset:**
 
+0. **Check for a starter** — look in `pipelines/starters/` for `<vendor>@<source_type>.yaml`. If one exists, copy and customize it rather than building from scratch; starters are already layer-complete and skip most of Phase 1.
 1. **Understand the data** — inspect sample files in `raw_logs/` or vendor documentation
 2. **Choose OCSF tables** — determine which gold tables fit the event types (ref 4)
 3. **Copy field lists** — use `ocsf/<category>/<table>.yaml` as a starting point (ref 5)
 4. **Study similar presets** — find existing presets in `pipelines/` for the same format (JSON/text)
 5. **Write autoloader + bronze** — configure ingest format and timestamp extraction (ref 2)
 6. **Write silver** — extract all fields needed for gold mapping (ref 3)
-7. **Write gold** — map silver columns to OCSF using dot-path notation and SQL templates (refs 4, 6)
-8. **Add raw_data + unmapped** — preserve original payload and vendor-specific fields (ref 6)
-9. **Test with preset_explorer** — use `notebooks/explorer/preset_explorer.py` to iterate without deploying
+7. **(Phase break — present bronze + silver for review before continuing)**
+8. **Write gold** — map silver columns to OCSF using dot-path notation and SQL templates (refs 4, 6)
+9. **Add raw_data + unmapped** — preserve original payload and vendor-specific fields (ref 6)
+10. **Test with preset_explorer** — use `notebooks/explorer/preset_explorer.py` to iterate without deploying
 
 ---
 

@@ -42,6 +42,13 @@ autoloader:
   # JSON (one object per line) ──────────────────────────────────────────────────
   # format: json
 
+  # Common options (apply to any format) ───────────────────────────────────────
+  # options:
+  #   multiLine: "true"                      # parse multi-line JSON records as single objects
+  #   pathGlobFilter: ""                     # e.g. "*.json" — limits which files Auto Loader picks up
+  #   ignoreMissingFiles: ""                 # true — skip files deleted between listing and read
+  #   cloudFiles.useManagedFileEvents: ""    # true — use managed file events instead of directory listing
+
   # CSV (with header row) ──────────────────────────────────────────────────────
   # format: csv
   # options:

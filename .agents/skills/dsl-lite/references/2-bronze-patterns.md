@@ -247,12 +247,14 @@ bronze:
   preTransform:
     -                                      # Pass 1: explode top-level array
       - explode(records) as data
+      # Engine auto-injects _metadata into Pass 1 — no need to declare it here.
     -                                      # Pass 2: extract from each record
       - CAST('vendor' AS STRING) AS source
       - CAST('product' AS STRING) AS sourcetype
       - try_variant_get(data, '$.time', 'TIMESTAMP') as time
       - "data"
-      # Engine auto-injects: _metadata, date, processed_time, dsl_id
+      - "_metadata"                        # must be explicit in Pass 2+ — engine only auto-injects into Pass 1
+      # Engine auto-injects after final pass: date, processed_time, dsl_id
 ```
 
 Pair this with `cloudFiles.schemaHints` when the top-level field is a typed array:
@@ -348,7 +350,8 @@ Use `eventId` for sources that emit a native event UID (e.g. Okta `uuid`, GitHub
 | Anti-Pattern | Fix |
 |--------------|-----|
 | Declaring `date` in preTransform | Remove — engine auto-generates as `CAST(time AS DATE)` |
-| Declaring `_metadata` in preTransform | Remove — engine auto-injects it into the first pass |
+| Declaring `_metadata` in the **final** preTransform pass (single-pass) | Remove — engine auto-injects it after the final pass |
+| Omitting `_metadata` from intermediate passes (multi-pass) | Add `"_metadata"` to Pass 2+ — engine only auto-injects into Pass 1; subsequent selectExpr passes drop it otherwise |
 | Declaring `processed_time` in preTransform | Remove — engine auto-generates as `CURRENT_TIMESTAMP()` |
 | Declaring `dsl_id` in preTransform | Remove — engine generates it automatically after preTransform |
 | `loadAsSingleVariant: true` on text format | Remove — text always puts the line in `value` |

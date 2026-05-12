@@ -1,0 +1,397 @@
+# GCP VPC Flow Logs preset
+# Format: NDJSON (one Cloud Logging log entry per line) exported from Cloud Logging to Cloud Storage
+# Documentation: https://cloud.google.com/vpc/docs/about-flow-logs-records
+name: gcp_vpc_flowlogs
+title: "GCP VPC Flow Logs"
+author: "Databricks Community"
+description: "GCP VPC Flow Logs in JSON format exported from Cloud Logging to Cloud Storage"
+iconURL: "https://raw.githubusercontent.com/antimatterhq/dasl-content-packs/refs/heads/icons/icons/gcp-vpc-flow-logs.png"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/gcp/vpc_flowlogs/   # CHANGE ME
+  format: json
+
+bronze:
+  name: gcp_vpc_flowlogs_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  # insertId is the Cloud Logging deduplication key — use it to stabilise dsl_id across reruns
+  eventId: "try_variant_get(data, '$.insertId', 'STRING')"
+  preTransform:
+    -
+      - CAST('gcp' AS STRING) AS source
+      - CAST('vpc_flowlogs' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.timestamp', 'STRING') AS TIMESTAMP) as time
+      - "data"
+
+silver:
+  transform:
+    - name: gcp_vpc_flowlogs_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Envelope ------------
+        - name: insertId
+          expr: try_variant_get(data, '$.insertId', 'string')
+        - name: logName
+          expr: try_variant_get(data, '$.logName', 'string')
+        - name: receiveTimestamp
+          expr: TRY_CAST(try_variant_get(data, '$.receiveTimestamp', 'STRING') AS TIMESTAMP)
+        # ------------ Resource labels ------------
+        - name: resource_labels_project_id
+          expr: try_variant_get(data, '$.resource.labels.project_id', 'string')
+        - name: resource_labels_subnetwork_name
+          expr: try_variant_get(data, '$.resource.labels.subnetwork_name', 'string')
+        - name: resource_labels_subnetwork_id
+          expr: try_variant_get(data, '$.resource.labels.subnetwork_id', 'string')
+        - name: resource_labels_location
+          expr: try_variant_get(data, '$.resource.labels.location', 'string')
+        # ------------ Connection 5-tuple ------------
+        - name: src_ip
+          expr: try_variant_get(data, '$.jsonPayload.connection.src_ip', 'string')
+        - name: dest_ip
+          expr: try_variant_get(data, '$.jsonPayload.connection.dest_ip', 'string')
+        - name: src_port
+          expr: try_variant_get(data, '$.jsonPayload.connection.src_port', 'int')
+        - name: dest_port
+          expr: try_variant_get(data, '$.jsonPayload.connection.dest_port', 'int')
+        - name: protocol
+          expr: try_variant_get(data, '$.jsonPayload.connection.protocol', 'int')
+        # ------------ Flow metadata ------------
+        - name: reporter
+          expr: try_variant_get(data, '$.jsonPayload.reporter', 'string')
+        - name: start_time
+          expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.start_time', 'STRING') AS TIMESTAMP)
+        - name: end_time
+          expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.end_time', 'STRING') AS TIMESTAMP)
+        - name: bytes_sent
+          expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.bytes_sent', 'string') AS LONG)
+        - name: packets_sent
+          expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.packets_sent', 'string') AS LONG)
+        - name: rtt_msec
+          expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.rtt_msec', 'string') AS LONG)
+        # ------------ Source instance ------------
+        - name: src_vm_name
+          expr: try_variant_get(data, '$.jsonPayload.src_instance.vm_name', 'string')
+        - name: src_zone
+          expr: try_variant_get(data, '$.jsonPayload.src_instance.zone', 'string')
+        - name: src_region
+          expr: try_variant_get(data, '$.jsonPayload.src_instance.region', 'string')
+        - name: src_instance_project_id
+          expr: try_variant_get(data, '$.jsonPayload.src_instance.project_id', 'string')
+        # ------------ Destination instance ------------
+        - name: dest_vm_name
+          expr: try_variant_get(data, '$.jsonPayload.dest_instance.vm_name', 'string')
+        - name: dest_zone
+          expr: try_variant_get(data, '$.jsonPayload.dest_instance.zone', 'string')
+        - name: dest_region
+          expr: try_variant_get(data, '$.jsonPayload.dest_instance.region', 'string')
+        - name: dest_instance_project_id
+          expr: try_variant_get(data, '$.jsonPayload.dest_instance.project_id', 'string')
+        # ------------ Source VPC ------------
+        - name: src_vpc_name
+          expr: try_variant_get(data, '$.jsonPayload.src_vpc.vpc_name', 'string')
+        - name: src_subnet_name
+          expr: try_variant_get(data, '$.jsonPayload.src_vpc.subnetwork_name', 'string')
+        # ------------ Destination VPC ------------
+        - name: dest_vpc_name
+          expr: try_variant_get(data, '$.jsonPayload.dest_vpc.vpc_name', 'string')
+        - name: dest_subnet_name
+          expr: try_variant_get(data, '$.jsonPayload.dest_vpc.subnetwork_name', 'string')
+        # ------------ Source geo (external IPs only) ------------
+        - name: src_city
+          expr: try_variant_get(data, '$.jsonPayload.src_location.city', 'string')
+        - name: src_country
+          expr: try_variant_get(data, '$.jsonPayload.src_location.country', 'string')
+        - name: src_continent
+          expr: try_variant_get(data, '$.jsonPayload.src_location.continent', 'string')
+        - name: src_asn
+          expr: try_variant_get(data, '$.jsonPayload.src_location.asn', 'int')
+        # ------------ Destination geo (external IPs only) ------------
+        - name: dest_city
+          expr: try_variant_get(data, '$.jsonPayload.dest_location.city', 'string')
+        - name: dest_country
+          expr: try_variant_get(data, '$.jsonPayload.dest_location.country', 'string')
+        - name: dest_continent
+          expr: try_variant_get(data, '$.jsonPayload.dest_location.continent', 'string')
+        - name: dest_asn
+          expr: try_variant_get(data, '$.jsonPayload.dest_location.asn', 'int')
+        # ------------ GKE details (when source/dest is a GKE pod) ------------
+        - name: src_gke_cluster_name
+          expr: try_variant_get(data, '$.jsonPayload.src_gke_details.cluster.cluster_name', 'string')
+        - name: src_gke_pod_name
+          expr: try_variant_get(data, '$.jsonPayload.src_gke_details.pod.pod_name', 'string')
+        - name: src_gke_namespace
+          expr: try_variant_get(data, '$.jsonPayload.src_gke_details.pod.namespace', 'string')
+        - name: dest_gke_cluster_name
+          expr: try_variant_get(data, '$.jsonPayload.dest_gke_details.cluster.cluster_name', 'string')
+        - name: dest_gke_pod_name
+          expr: try_variant_get(data, '$.jsonPayload.dest_gke_details.pod.pod_name', 'string')
+        - name: dest_gke_namespace
+          expr: try_variant_get(data, '$.jsonPayload.dest_gke_details.pod.namespace', 'string')
+        # ------------ Google service destination ------------
+        - name: dest_google_service_name
+          expr: try_variant_get(data, '$.jsonPayload.dest_google_service.name', 'string')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  - name: network_activity
+    input: gcp_vpc_flowlogs_silver
+    fields:
+      # ------------ Time (always first — dsl_id auto-injected as column 1, time must be column 2) ------------
+      - name: time
+        from: time
+      - name: start_time
+        from: start_time
+      - name: end_time
+        from: end_time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Activity classification ------------
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      # ------------ Severity (always informational — VPC Flow Logs are observational) ------------
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      # ------------ Status ------------
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      # ------------ Action (VPC Flow Logs only record allowed traffic) ------------
+      - name: action_id
+        expr: CAST(1 AS INT)
+      - name: action
+        literal: Allowed
+      - name: disposition_id
+        expr: CAST(1 AS INT)
+      - name: disposition
+        literal: Allowed
+      # ------------ Source endpoint ------------
+      - name: src_endpoint.ip
+        from: src_ip
+      - name: src_endpoint.port
+        from: src_port
+      - name: src_endpoint.instance_uid
+        # GCP VM names are only unique within (project, zone); compose them into a globally unique UID
+        expr: |
+          CASE WHEN src_vm_name IS NOT NULL
+            THEN concat_ws('/', src_instance_project_id, src_zone, src_vm_name)
+          END
+      - name: src_endpoint.name
+        from: src_vm_name
+      - name: src_endpoint.vpc_uid
+        from: src_vpc_name
+      - name: src_endpoint.zone
+        from: src_zone
+      - name: src_endpoint.location.city
+        from: src_city
+      - name: src_endpoint.location.country
+        from: src_country
+      - name: src_endpoint.location.continent
+        from: src_continent
+      # ------------ Destination endpoint ------------
+      - name: dst_endpoint.ip
+        from: dest_ip
+      - name: dst_endpoint.port
+        from: dest_port
+      - name: dst_endpoint.instance_uid
+        # Composite UID matching src_endpoint.instance_uid construction
+        expr: |
+          CASE WHEN dest_vm_name IS NOT NULL
+            THEN concat_ws('/', dest_instance_project_id, dest_zone, dest_vm_name)
+          END
+      - name: dst_endpoint.name
+        from: dest_vm_name
+      - name: dst_endpoint.vpc_uid
+        from: dest_vpc_name
+      - name: dst_endpoint.zone
+        from: dest_zone
+      - name: dst_endpoint.location.city
+        from: dest_city
+      - name: dst_endpoint.location.country
+        from: dest_country
+      - name: dst_endpoint.location.continent
+        from: dest_continent
+      - name: dst_endpoint.svc_name
+        from: dest_google_service_name
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_num
+        from: protocol
+      - name: connection_info.protocol_name
+        expr: |
+          CASE
+            WHEN protocol = 6 THEN 'tcp'
+            WHEN protocol = 17 THEN 'udp'
+            WHEN protocol = 1 THEN 'icmp'
+            WHEN protocol = 58 THEN 'icmpv6'
+            WHEN protocol = 47 THEN 'gre'
+            ELSE NULL
+          END
+      - name: connection_info.direction_id
+        expr: |
+          CAST(CASE
+            WHEN reporter = 'DEST' THEN 1
+            WHEN reporter = 'SRC' THEN 2
+            WHEN (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
+              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND NOT (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
+              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            THEN 2
+            WHEN NOT (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
+              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
+              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            THEN 1
+            WHEN (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
+              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
+              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            THEN 3
+            ELSE 0
+          END AS INT)
+      - name: connection_info.direction
+        expr: |
+          CASE
+            WHEN reporter = 'DEST' THEN 'Inbound'
+            WHEN reporter = 'SRC' THEN 'Outbound'
+            WHEN (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
+              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND NOT (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
+              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            THEN 'Outbound'
+            WHEN NOT (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
+              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
+              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            THEN 'Inbound'
+            WHEN (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
+              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
+              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            THEN 'Lateral'
+            ELSE 'Unknown'
+          END
+      - name: connection_info.uid
+        # Hash uses epoch seconds (not CAST(timestamp AS STRING)) so the UID is independent of session timezone
+        expr: |
+          SHA2(
+            CONCAT_WS('|',
+              COALESCE(src_ip, ''),
+              COALESCE(CAST(src_port AS STRING), ''),
+              COALESCE(dest_ip, ''),
+              COALESCE(CAST(dest_port AS STRING), ''),
+              COALESCE(CAST(protocol AS STRING), ''),
+              COALESCE(CAST(unix_seconds(start_time) AS STRING), '')
+            ), 256)
+      # ------------ Traffic metrics ------------
+      - name: traffic.bytes
+        from: bytes_sent
+      - name: traffic.packets
+        from: packets_sent
+      # ------------ Cloud context ------------
+      - name: cloud.provider
+        literal: GCP
+      - name: cloud.account.uid
+        expr: COALESCE(resource_labels_project_id, src_instance_project_id, dest_instance_project_id)
+      - name: cloud.region
+        # location is the subnetwork's region (GCP subnetworks are regional)
+        from: resource_labels_location
+      - name: cloud.zone
+        # The reporting subnetwork has no zone; surface the reporter VM's zone instead
+        expr: |
+          CASE
+            WHEN reporter = 'SRC' THEN src_zone
+            WHEN reporter = 'DEST' THEN dest_zone
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+            ' -> ',
+            COALESCE(dest_ip, ''), ':', COALESCE(CAST(dest_port AS STRING), ''),
+            CASE WHEN dest_vm_name IS NOT NULL THEN concat(' vm=', dest_vm_name) ELSE '' END
+          )
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: VPC Flow Logs
+      - name: metadata.product.vendor_name
+        literal: Google Cloud
+      - name: metadata.log_provider
+        literal: gcp
+      - name: metadata.log_name
+        literal: vpc_flowlogs
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "gcp@vpc_flowlogs:version@1.0"
+      - name: metadata.uid
+        from: insertId
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dest_ip),
+            named_struct('name', 'src_endpoint.port', 'type', 'Port', 'value', CAST(src_port AS STRING)),
+            named_struct('name', 'dst_endpoint.port', 'type', 'Port', 'value', CAST(dest_port AS STRING)),
+            named_struct('name', 'cloud.account.uid', 'type', 'Account Object: uid', 'value',
+              COALESCE(resource_labels_project_id, src_instance_project_id, dest_instance_project_id)),
+            named_struct('name', 'src_endpoint.instance_uid', 'type', 'Resource UID', 'value',
+              CASE WHEN src_vm_name IS NOT NULL
+                THEN concat_ws('/', src_instance_project_id, src_zone, src_vm_name)
+              END),
+            named_struct('name', 'dst_endpoint.instance_uid', 'type', 'Resource UID', 'value',
+              CASE WHEN dest_vm_name IS NOT NULL
+                THEN concat_ws('/', dest_instance_project_id, dest_zone, dest_vm_name)
+              END)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped (GCP-specific fields not in OCSF) ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'reporter', reporter,
+            'rtt_msec', rtt_msec,
+            'subnetwork_name', resource_labels_subnetwork_name,
+            'subnetwork_id', resource_labels_subnetwork_id,
+            'src_subnet_name', src_subnet_name,
+            'dest_subnet_name', dest_subnet_name,
+            'src_asn', src_asn,
+            'dest_asn', dest_asn,
+            'src_gke_cluster_name', src_gke_cluster_name,
+            'src_gke_pod_name', src_gke_pod_name,
+            'src_gke_namespace', src_gke_namespace,
+            'dest_gke_cluster_name', dest_gke_cluster_name,
+            'dest_gke_pod_name', dest_gke_pod_name,
+            'dest_gke_namespace', dest_gke_namespace,
+            'logName', logName
+          ))
