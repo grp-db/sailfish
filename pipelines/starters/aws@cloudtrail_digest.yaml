@@ -32,7 +32,26 @@ bronze:
           TRY_CAST(try_variant_get(logFile, '$.newestEventTime', 'STRING') AS TIMESTAMP),
           TRY_CAST(try_variant_get(envelope, '$.digestEndTime', 'STRING') AS TIMESTAMP)
         ) as time
-      - "to_variant_object(named_struct('envelope', envelope, 'logFile', logFile)) as data"
+      - |
+        to_variant_object(named_struct(
+          'envelope', to_variant_object(named_struct(
+            'awsAccountId',                try_variant_get(envelope, '$.awsAccountId', 'STRING'),
+            'digestStartTime',             try_variant_get(envelope, '$.digestStartTime', 'STRING'),
+            'digestEndTime',               try_variant_get(envelope, '$.digestEndTime', 'STRING'),
+            'digestS3Bucket',              try_variant_get(envelope, '$.digestS3Bucket', 'STRING'),
+            'digestS3Object',              try_variant_get(envelope, '$.digestS3Object', 'STRING'),
+            'newestEventTime',             try_variant_get(envelope, '$.newestEventTime', 'STRING'),
+            'oldestEventTime',             try_variant_get(envelope, '$.oldestEventTime', 'STRING'),
+            'previousDigestS3Bucket',      try_variant_get(envelope, '$.previousDigestS3Bucket', 'STRING'),
+            'previousDigestS3Object',      try_variant_get(envelope, '$.previousDigestS3Object', 'STRING'),
+            'previousDigestHashValue',     try_variant_get(envelope, '$.previousDigestHashValue', 'STRING'),
+            'previousDigestHashAlgorithm', try_variant_get(envelope, '$.previousDigestHashAlgorithm', 'STRING'),
+            'previousDigestSignature',     try_variant_get(envelope, '$.previousDigestSignature', 'STRING'),
+            'digestPublicKeyFingerprint',  try_variant_get(envelope, '$.digestPublicKeyFingerprint', 'STRING'),
+            'digestSignatureAlgorithm',    try_variant_get(envelope, '$.digestSignatureAlgorithm', 'STRING')
+          )),
+          'logFile', logFile
+        )) as data
       - "_metadata"
 
 silver:
