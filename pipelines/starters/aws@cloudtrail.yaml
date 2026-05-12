@@ -1,0 +1,1721 @@
+# Log documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html
+title: AWS CloudTrail
+name: aws_cloudtrail
+description: "AWS CloudTrail management and data event logs — API activity records covering authentication, IAM changes, S3 data access, and all AWS API calls. Useful for threat detection (MITRE T1078, T1530), compliance (SOC2/PCI), and forensic investigation."
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail/   # CHANGE ME
+  format: json
+  cloudFiles:
+    schemaHints: "Records ARRAY<VARIANT>"
+  options:
+    pathGlobFilter: "*CloudTrail_*"   # exclude digest files sharing the same bucket
+
+bronze:
+  name: aws_cloudtrail_bronze
+  clusterBy: [time]
+  eventId: "try_variant_get(data, '$.eventID', 'STRING')"
+  preTransform:
+    -
+      - explode(Records) as data
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('cloudtrail' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.eventTime', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"
+
+silver:
+  transform:
+    - name: aws_cloudtrail_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Envelope fields ------------
+        - name: eventType
+          expr: try_variant_get(data, '$.eventType', 'STRING')
+        - name: managementEvent
+          expr: try_variant_get(data, '$.managementEvent', 'BOOLEAN')
+        - name: eventName
+          expr: try_variant_get(data, '$.eventName', 'STRING')
+        - name: eventID
+          expr: try_variant_get(data, '$.eventID', 'STRING')
+        - name: eventCategory
+          expr: try_variant_get(data, '$.eventCategory', 'STRING')
+        - name: sourceIPAddress
+          expr: try_variant_get(data, '$.sourceIPAddress', 'STRING')
+        - name: sharedEventID
+          expr: try_variant_get(data, '$.sharedEventID', 'STRING')
+        - name: requestParameters
+          expr: try_variant_get(data, '$.requestParameters', 'VARIANT')
+        - name: responseElements
+          expr: try_variant_get(data, '$.responseElements', 'VARIANT')
+        - name: additionalEventData
+          expr: try_variant_get(data, '$.additionalEventData', 'VARIANT')
+        - name: resources
+          expr: try_variant_get(data, '$.resources', 'ARRAY<VARIANT>')
+        - name: eventVersion
+          expr: try_variant_get(data, '$.eventVersion', 'STRING')
+        - name: readOnly
+          expr: try_variant_get(data, '$.readOnly', 'BOOLEAN')
+        - name: requestID
+          expr: try_variant_get(data, '$.requestID', 'STRING')
+        - name: tlsDetails_clientProvidedHostHeader
+          expr: try_variant_get(data, '$.tlsDetails.clientProvidedHostHeader', 'STRING')
+        - name: tlsDetails_cipherSuite
+          expr: try_variant_get(data, '$.tlsDetails.cipherSuite', 'STRING')
+        - name: tlsDetails_tlsVersion
+          expr: try_variant_get(data, '$.tlsDetails.tlsVersion', 'STRING')
+        - name: eventSource
+          expr: try_variant_get(data, '$.eventSource', 'STRING')
+        - name: awsRegion
+          expr: try_variant_get(data, '$.awsRegion', 'STRING')
+        - name: recipientAccountId
+          expr: try_variant_get(data, '$.recipientAccountId', 'STRING')
+        - name: errorMessage
+          expr: try_variant_get(data, '$.errorMessage', 'STRING')
+        - name: errorCode
+          expr: try_variant_get(data, '$.errorCode', 'STRING')
+        - name: userIdentity_invokedBy
+          expr: try_variant_get(data, '$.userIdentity.invokedBy', 'STRING')
+        - name: userIdentity_accessKeyId
+          expr: try_variant_get(data, '$.userIdentity.accessKeyId', 'STRING')
+        - name: userIdentity_type
+          expr: try_variant_get(data, '$.userIdentity.type', 'STRING')
+        - name: userIdentity_arn
+          expr: try_variant_get(data, '$.userIdentity.arn', 'STRING')
+        - name: userIdentity_principalId
+          expr: try_variant_get(data, '$.userIdentity.principalId', 'STRING')
+        - name: userIdentity_accountId
+          expr: try_variant_get(data, '$.userIdentity.accountId', 'STRING')
+        - name: userIdentity_userName
+          expr: try_variant_get(data, '$.userIdentity.userName', 'STRING')
+        - name: userIdentity_sessionContext_webIdFederationData
+          expr: try_variant_get(data, '$.userIdentity.sessionContext.webIdFederationData', 'VARIANT')
+        - name: userIdentity_sessionContext_attributes_mfaAuthenticated
+          expr: try_variant_get(data, '$.userIdentity.sessionContext.attributes.mfaAuthenticated', 'BOOLEAN')
+        - name: userIdentity_sessionContext_attributes_creationDate
+          expr: try_variant_get(data, '$.userIdentity.sessionContext.attributes.creationDate', 'STRING')
+        - name: userIdentity_sessionContext_sessionIssuer_userName
+          expr: try_variant_get(data, '$.userIdentity.sessionContext.sessionIssuer.userName', 'STRING')
+        - name: userIdentity_sessionContext_sessionIssuer_type
+          expr: try_variant_get(data, '$.userIdentity.sessionContext.sessionIssuer.type', 'STRING')
+        - name: userIdentity_sessionContext_sessionIssuer_arn
+          expr: try_variant_get(data, '$.userIdentity.sessionContext.sessionIssuer.arn', 'STRING')
+        - name: userIdentity_sessionContext_sessionIssuer_principalId
+          expr: try_variant_get(data, '$.userIdentity.sessionContext.sessionIssuer.principalId', 'STRING')
+        - name: userIdentity_sessionContext_sessionIssuer_accountId
+          expr: try_variant_get(data, '$.userIdentity.sessionContext.sessionIssuer.accountId', 'STRING')
+        - name: apiVersion
+          expr: try_variant_get(data, '$.apiVersion', 'STRING')
+        - name: userAgent
+          expr: try_variant_get(data, '$.userAgent', 'STRING')
+        # ------------ Shared derived structs (built once, reused across all gold tables) ------------
+        - name: actor
+          expr: |
+            named_struct(
+              'app_name', try_variant_get(data, '$.userAgent', 'STRING'),
+              'app_uid', try_variant_get(data, '$.userIdentity.accessKeyId', 'STRING'),
+              'authorizations', ARRAY(NAMED_STRUCT('decision',
+                CASE
+                  WHEN try_variant_get(data, '$.errorCode', 'STRING') IS NULL
+                    OR try_variant_get(data, '$.errorCode', 'STRING') = '' THEN 'allowed'
+                  ELSE 'denied'
+                END
+              )),
+              'user', named_struct(
+                'has_mfa', try_variant_get(data, '$.userIdentity.sessionContext.attributes.mfaAuthenticated', 'BOOLEAN'),
+                'name', NULLIF(try_variant_get(data, '$.userIdentity.userName', 'STRING'), ''),
+                'type', NULLIF(try_variant_get(data, '$.userIdentity.type', 'STRING'), ''),
+                'uid', NULLIF(try_variant_get(data, '$.userIdentity.principalId', 'STRING'), ''),
+                'account', named_struct('uid', try_variant_get(data, '$.userIdentity.accountId', 'STRING'))
+              )
+            )
+        - name: cloud
+          expr: |
+            named_struct(
+              'account', named_struct('uid', COALESCE(
+                NULLIF(try_variant_get(data, '$.recipientAccountId', 'STRING'), ''),
+                NULLIF(try_variant_get(data, '$.userIdentity.accountId', 'STRING'), '')
+              )),
+              'cloud_partition', CASE
+                WHEN try_variant_get(data, '$.awsRegion', 'STRING') LIKE 'cn-%' THEN 'aws-cn'
+                WHEN try_variant_get(data, '$.awsRegion', 'STRING') LIKE 'us-gov-%' THEN 'aws-us-gov'
+                ELSE 'aws'
+              END,
+              'region', NULLIF(try_variant_get(data, '$.awsRegion', 'STRING'), ''),
+              'provider', 'AWS'
+            )
+        - name: metadata
+          expr: |
+            named_struct(
+              'version', '1.7.0',
+              'product', named_struct(
+                'name', COALESCE(NULLIF(try_variant_get(data, '$.eventSource', 'STRING'), ''), 'CloudTrail'),
+                'vendor_name', 'AWS',
+                'version', NULLIF(try_variant_get(data, '$.eventVersion', 'STRING'), '')
+              ),
+              'log_provider', 'aws',
+              'log_name', 'cloudtrail',
+              'log_format', 'JSON',
+              'log_version', CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(try_variant_get(data, '$.eventVersion', 'STRING'), ''), '1.0')),
+              'uid', try_variant_get(data, '$.eventID', 'STRING'),
+              'correlation_uid', try_variant_get(data, '$.sharedEventID', 'STRING'),
+              'event_code', try_variant_get(data, '$.eventName', 'STRING'),
+              'tenant_uid', COALESCE(
+                NULLIF(try_variant_get(data, '$.recipientAccountId', 'STRING'), ''),
+                NULLIF(try_variant_get(data, '$.userIdentity.accountId', 'STRING'), '')
+              ),
+              'log_level', 'Informational',
+              'logged_time', time,
+              'processed_time', current_timestamp()
+            )
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # ENTITY MANAGEMENT — IAM user/role/policy lifecycle
+  # ==========================================================================
+  - name: entity_management
+    input: aws_cloudtrail_silver
+    filter: |
+      eventName IN (
+        'GetInstanceProfile','ListMFADevices','GetUser','GetLoginProfile',
+        'DescribeRoleAlias','GetGroupPolicy','ListSSHPublicKeys','GetAccountPasswordPolicy',
+        'GetUserPolicy','GetKeyPolicy','GetGroup','GetPolicyVersion',
+        'CreateUser','DeleteUser',
+        'CreateRole','DeleteRole',
+        'CreateLoginProfile','DeleteLoginProfile',
+        'UpdateUser','UpdateRole','ChangePassword','UpdateLoginProfile',
+        'PutUserPolicy','PutRolePolicy',
+        'AttachUserPolicy','AttachRolePolicy',
+        'DeleteUserPolicy','DeleteRolePolicy',
+        'DetachUserPolicy','DetachRolePolicy',
+        'ResetServiceSpecificCredential','UpdateAssumeRolePolicy',
+        'RenameUser',
+        'EnableMFADevice','CreateVirtualMFADevice','DeactivateMFADevice','DeleteVirtualMFADevice',
+        'EnableUser','DisableUser','ActivateMFADevice','SuspendUser','ResumeUser'
+      )
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN eventName LIKE 'Create%' THEN 1
+            WHEN eventName LIKE 'Get%' OR eventName LIKE 'List%' OR eventName LIKE 'Describe%' THEN 2
+            WHEN eventName IN (
+              'UpdateUser','UpdateGroup','UpdateRole','ChangePassword','UpdateLoginProfile',
+              'PutUserPolicy','PutGroupPolicy','PutRolePolicy','AttachUserPolicy',
+              'AttachGroupPolicy','AttachRolePolicy','AddUserToGroup','RemoveUserFromGroup',
+              'ResetServiceSpecificCredential','UpdateAssumeRolePolicy'
+            ) THEN 3
+            WHEN eventName LIKE 'Delete%' THEN 4
+            WHEN eventName IN ('RenameGroup','RenameUser') THEN 5
+            WHEN eventName IN ('EnableMFADevice','CreateVirtualMFADevice') THEN 6
+            WHEN eventName IN ('DeactivateMFADevice','DeleteVirtualMFADevice') THEN 7
+            WHEN eventName IN ('EnableUser') THEN 8
+            WHEN eventName IN ('DisableUser') THEN 9
+            WHEN eventName IN ('ActivateMFADevice') THEN 10
+            WHEN eventName IN ('SuspendUser') THEN 12
+            WHEN eventName IN ('ResumeUser') THEN 13
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 1 THEN 'Create'
+            WHEN activity_id = 2 THEN 'Read'
+            WHEN activity_id = 3 THEN 'Update'
+            WHEN activity_id = 4 THEN 'Delete'
+            WHEN activity_id = 5 THEN 'Move'
+            WHEN activity_id = 6 THEN 'Enroll'
+            WHEN activity_id = 7 THEN 'Unenroll'
+            WHEN activity_id = 8 THEN 'Enable'
+            WHEN activity_id = 9 THEN 'Disable'
+            WHEN activity_id = 10 THEN 'Activate'
+            WHEN activity_id = 11 THEN 'Deactivate'
+            WHEN activity_id = 12 THEN 'Suspend'
+            WHEN activity_id = 13 THEN 'Resume'
+            ELSE eventName
+          END
+      - name: category_name
+        literal: "Identity & Access Management"
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: class_name
+        literal: "Entity Management"
+      - name: class_uid
+        expr: CAST(3004 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('LimitExceeded','OptInRequired',
+              'ThrottlingException','AccessDenied','AccessDeniedException','InvalidAccessException',
+              'NotAuthorized') THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 1 THEN 'Allowed'
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Error'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 27
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Success'
+            ELSE 'Failure'
+          END
+      - name: status_code
+        expr: NULLIF(errorCode, '')
+      - name: status_detail
+        expr: NULLIF(errorMessage, '')
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: message
+        expr: NULLIF(errorMessage, '')
+      - name: api.response.error
+        expr: NULLIF(errorCode, '')
+      - name: api.response.message
+        expr: NULLIF(errorMessage, '')
+      - name: api.operation
+        from: eventName
+      - name: api.request.uid
+        from: requestID
+      - name: api.request.data
+        from: requestParameters
+      - name: entity.name
+        expr: |
+          COALESCE(
+            NULLIF(try_variant_get(requestParameters, '$.userName', 'string'), ''),
+            NULLIF(try_variant_get(requestParameters, '$.roleName', 'string'), ''),
+            NULLIF(try_variant_get(requestParameters, '$.groupName', 'string'), ''),
+            NULLIF(try_variant_get(requestParameters, '$.instanceProfileName', 'string'), ''),
+            NULLIF(try_variant_get(requestParameters, '$.roleAlias', 'string'), ''),
+            NULLIF(try_variant_get(requestParameters, '$.policyName', 'string'), ''),
+            NULLIF(try_variant_get(requestParameters, '$.groupIdentifier', 'string'), '')
+          )
+      - name: entity.data
+        from: requestParameters
+      - name: entity.type
+        expr: |
+          CASE
+            WHEN eventName LIKE '%User%' OR eventName LIKE '%LoginProfile%'
+              OR eventName LIKE '%MFA%' OR eventName LIKE '%SSHPublicKey%'
+              OR eventName LIKE '%AccessKey%' OR eventName = 'ChangePassword' THEN 'User'
+            WHEN eventName LIKE '%Role%' THEN 'Role'
+            WHEN eventName LIKE '%Group%' THEN 'Group'
+            WHEN eventName LIKE '%Policy%' THEN 'Policy'
+            WHEN eventName LIKE '%InstanceProfile%' THEN 'InstanceProfile'
+            ELSE 'Other'
+          END
+      - name: entity.type_id
+        expr: |
+          CAST(CASE
+            WHEN eventName LIKE '%User%' OR eventName LIKE '%LoginProfile%'
+              OR eventName LIKE '%MFA%' OR eventName LIKE '%SSHPublicKey%'
+              OR eventName LIKE '%AccessKey%' OR eventName = 'ChangePassword' THEN 2
+            WHEN eventName LIKE '%Role%' THEN 99
+            WHEN eventName LIKE '%Group%' THEN 3
+            WHEN eventName LIKE '%Policy%' THEN 5
+            ELSE 99
+          END AS INT)
+      - name: entity.version
+        expr: |
+          CASE
+            WHEN eventName IN ('GetPolicyVersion') THEN
+              NULLIF(try_variant_get(requestParameters, '$.versionId', 'string'), '')
+            ELSE NULL
+          END
+      - name: src_endpoint.ip
+        expr: NULLIF(sourceIPAddress, '')
+      - name: actor
+        from: actor
+      - name: cloud
+        from: cloud
+      - name: metadata
+        from: metadata
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(sourceIPAddress, '')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', actor.user.name),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', cloud.account.uid),
+            named_struct('name', 'entity.name', 'type', 'Resource UID', 'value',
+              COALESCE(
+                NULLIF(try_variant_get(requestParameters, '$.userName', 'string'), ''),
+                NULLIF(try_variant_get(requestParameters, '$.roleName', 'string'), ''),
+                NULLIF(try_variant_get(requestParameters, '$.groupName', 'string'), ''),
+                NULLIF(try_variant_get(requestParameters, '$.policyName', 'string'), '')))
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'eventType', eventType,
+            'managementEvent', managementEvent,
+            'eventCategory', eventCategory,
+            'sharedEventID', sharedEventID,
+            'resources', resources,
+            'additionalEventData', additionalEventData,
+            'responseElements', responseElements,
+            'apiVersion', apiVersion
+          ))
+
+  # ==========================================================================
+  # API ACTIVITY — catch-all for AWS API calls not routed to other tables
+  # ==========================================================================
+  - name: api_activity
+    input: aws_cloudtrail_silver
+    filter: |
+      (eventName LIKE 'Describe%' OR eventName LIKE 'List%' OR eventName LIKE 'Get%'
+       OR eventName LIKE 'Create%' OR eventName LIKE 'Delete%' OR eventName LIKE 'Update%'
+       OR eventName LIKE 'Put%' OR eventName LIKE 'Batch%' OR eventName LIKE 'Assume%'
+       OR eventName IN ('Encrypt','GenerateCredentialReport','LookupEvents','RotateKey'))
+      AND NOT (
+        eventName IN (
+          'GetInstanceProfile','ListMFADevices','GetUser','GetLoginProfile',
+          'DescribeRoleAlias','GetGroupPolicy','ListSSHPublicKeys','GetAccountPasswordPolicy',
+          'GetUserPolicy','GetKeyPolicy','GetGroup','GetPolicyVersion',
+          'CreateUser','DeleteUser','CreateGroup','DeleteGroup','CreateRole','DeleteRole',
+          'CreateLoginProfile','DeleteLoginProfile',
+          'UpdateUser','UpdateGroup','UpdateRole','ChangePassword','UpdateLoginProfile',
+          'PutUserPolicy','PutGroupPolicy','PutRolePolicy',
+          'AttachUserPolicy','AttachGroupPolicy','AttachRolePolicy',
+          'DeleteUserPolicy','DeleteGroupPolicy','DeleteRolePolicy',
+          'DetachUserPolicy','DetachGroupPolicy','DetachRolePolicy',
+          'AddUserToGroup','RemoveUserFromGroup',
+          'ResetServiceSpecificCredential','UpdateAssumeRolePolicy',
+          'RenameGroup','RenameUser',
+          'EnableMFADevice','CreateVirtualMFADevice','DeactivateMFADevice','DeleteVirtualMFADevice',
+          'EnableUser','DisableUser','ActivateMFADevice','SuspendUser','ResumeUser'
+        )
+        OR (eventSource = 'iam.amazonaws.com' AND readOnly = false AND eventName IN (
+          'CreateAccessKey','UpdateAccessKey','DeleteAccessKey',
+          'CreateServiceSpecificCredential','UpdateServiceSpecificCredential','DeleteServiceSpecificCredential',
+          'TagUser','UntagUser'
+        ))
+        OR (eventSource IN ('s3.amazonaws.com','dynamodb.amazonaws.com','redshift-data.amazonaws.com',
+          'rds-data.amazonaws.com','es.amazonaws.com','opensearchservice.amazonaws.com','aoss.amazonaws.com',
+          'athena.amazonaws.com','kinesis.amazonaws.com','sqs.amazonaws.com','glue.amazonaws.com',
+          'lakeformation.amazonaws.com')
+          AND eventName IN ('GetObject','PutObject','DeleteObject','CopyObject','RestoreObject',
+          'ListObjects','ListObjectsV2','SelectObjectContent',
+          'GetItem','BatchGetItem','Query','Scan','PutItem','UpdateItem','DeleteItem',
+          'BatchWriteItem','ExecuteStatement','BatchExecuteStatement','ExecuteSql',
+          'ESHttpGet','ESHttpPost','ESHttpPut','ESHttpDelete','ESHttpHead',
+          'StartQueryExecution','GetQueryResults','ReceiveMessage','SendMessage',
+          'PutRecord','GetRecords','PutRecords',
+          'StartJobRun','GetJobRun','GetTableObjects','GetWorkUnits','GetWorkUnitResults'))
+        OR (eventSource = 's3.amazonaws.com' AND eventName IN ('HeadObject','DeleteObjects'))
+        OR (eventSource = 'signin.amazonaws.com' AND eventName IN (
+          'ConsoleLogin','Federate','GetSigninToken','CredentialProvider','SAMLSignIn','OIDCSignIn'))
+        OR (eventSource = 'sts.amazonaws.com' AND eventName IN (
+          'AssumeRole','AssumeRoleWithSAML','AssumeRoleWithWebIdentity'))
+        OR (eventSource = 'iam.amazonaws.com' AND eventName IN (
+          'CreateGroup','DeleteGroup','UpdateGroup',
+          'AddUserToGroup','RemoveUserFromGroup',
+          'AttachGroupPolicy','DetachGroupPolicy',
+          'PutGroupPolicy','DeleteGroupPolicy'))
+        OR eventCategory = 'NetworkActivity'
+      )
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN eventName LIKE 'Describe%' OR eventName LIKE 'List%'
+              OR eventName LIKE 'Get%' OR eventName LIKE 'Batch%' THEN 2
+            WHEN eventName LIKE 'Create%' THEN 1
+            WHEN eventName LIKE 'Delete%' THEN 4
+            WHEN eventName LIKE 'Update%' OR eventName LIKE 'Put%'
+              OR eventName IN ('Encrypt','RotateKey') THEN 3
+            ELSE 0
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 1 THEN 'Create'
+            WHEN activity_id = 2 THEN 'Read'
+            WHEN activity_id = 3 THEN 'Update'
+            WHEN activity_id = 4 THEN 'Delete'
+            ELSE 'Unknown'
+          END
+      - name: category_name
+        literal: 'Application Activity'
+      - name: category_uid
+        expr: CAST(6 AS INT)
+      - name: class_name
+        literal: 'API Activity'
+      - name: class_uid
+        expr: CAST(6003 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity
+        literal: 'Informational'
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: message
+        expr: NULLIF(errorMessage, '')
+      - name: status
+        expr: |
+          CASE WHEN errorCode IS NULL OR errorCode = '' THEN 'Success' ELSE 'Failure' END
+      - name: status_code
+        expr: NULLIF(errorCode, '')
+      - name: status_detail
+        expr: NULLIF(errorMessage, '')
+      - name: status_id
+        expr: |
+          CAST(CASE WHEN errorCode IS NULL OR errorCode = '' THEN 1 ELSE 2 END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Denied'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Error'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 27
+          END AS INT)
+      - name: api.operation
+        expr: |
+          CASE
+            WHEN eventName = 'ListFunctions20150331' THEN regexp_replace(eventName, '\\d+$', '')
+            ELSE eventName
+          END
+      - name: api.request.uid
+        from: requestID
+      - name: api.request.data
+        from: requestParameters
+      - name: api.response.error
+        expr: NULLIF(errorCode, '')
+      - name: api.response.message
+        expr: NULLIF(errorMessage, '')
+      - name: dst_endpoint.hostname
+        expr: NULLIF(eventSource, '')
+      - name: dst_endpoint.name
+        expr: NULLIF(eventSource, '')
+      - name: dst_endpoint.svc_name
+        expr: NULLIF(split_part(eventSource, '.', 1), '')
+      - name: dst_endpoint.type
+        literal: 'Unknown'
+      - name: dst_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: src_endpoint.ip
+        expr: NULLIF(sourceIPAddress, '')
+      - name: src_endpoint.type
+        literal: 'Unknown'
+      - name: src_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: http_request.args
+        expr: CAST(requestParameters AS STRING)
+      - name: http_request.url
+        expr: NULLIF(eventSource, '')
+      - name: http_request.user_agent
+        from: userAgent
+      - name: actor
+        from: actor
+      - name: cloud
+        from: cloud
+      - name: metadata
+        from: metadata
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(sourceIPAddress, '')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', actor.user.name),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', cloud.account.uid),
+            named_struct('name', 'dst_endpoint.svc_name', 'type', 'Hostname', 'value',
+              NULLIF(split_part(eventSource, '.', 1), ''))
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'eventType', eventType,
+            'managementEvent', managementEvent,
+            'eventCategory', eventCategory,
+            'sharedEventID', sharedEventID,
+            'resources', resources,
+            'additionalEventData', additionalEventData,
+            'responseElements', responseElements,
+            'apiVersion', apiVersion
+          ))
+
+  # ==========================================================================
+  # DATASTORE ACTIVITY — S3, DynamoDB, Athena, Glue, and other data services
+  # ==========================================================================
+  - name: datastore_activity
+    input: aws_cloudtrail_silver
+    filter: |
+      eventName IN (
+        'GetObject','PutObject','DeleteObject','CopyObject','RestoreObject',
+        'ListObjects','ListObjectsV2','SelectObjectContent',
+        'GetItem','BatchGetItem','Query','Scan','PutItem','UpdateItem','DeleteItem',
+        'BatchWriteItem','ExecuteStatement','BatchExecuteStatement','ExecuteSql',
+        'ESHttpGet','ESHttpPost','ESHttpPut','ESHttpDelete','ESHttpHead',
+        'StartQueryExecution','GetQueryResults','ReceiveMessage','SendMessage',
+        'PutRecord','GetRecords','PutRecords',
+        'StartJobRun','GetJobRun','GetTableObjects','GetWorkUnits','GetWorkUnitResults'
+      )
+      AND eventSource IN (
+        's3.amazonaws.com','dynamodb.amazonaws.com',
+        'redshift-data.amazonaws.com','rds-data.amazonaws.com',
+        'es.amazonaws.com','opensearchservice.amazonaws.com','aoss.amazonaws.com',
+        'athena.amazonaws.com','kinesis.amazonaws.com',
+        'sqs.amazonaws.com','glue.amazonaws.com','lakeformation.amazonaws.com'
+      )
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN eventName IN ('GetObject','GetItem','BatchGetItem','Scan','GetQueryResults','GetJobRun',
+              'GetTableObjects','ESHttpGet','ReceiveMessage') THEN 1
+            WHEN eventName IN ('UpdateItem') THEN 2
+            WHEN eventName IN ('StartJobRun') THEN 3
+            WHEN eventName IN ('SelectObjectContent','Query','ExecuteStatement','BatchExecuteStatement',
+              'ExecuteSql','StartQueryExecution','GetWorkUnits','GetWorkUnitResults') THEN 4
+            WHEN eventName IN ('PutObject','CopyObject','RestoreObject','ESHttpPost','ESHttpPut',
+              'SendMessage','PutRecord','PutRecords') THEN 5
+            WHEN eventName IN ('PutItem','BatchWriteItem') THEN 6
+            WHEN eventName IN ('DeleteObject','DeleteItem','ESHttpDelete') THEN 7
+            WHEN eventName IN ('ListObjects','ListObjectsV2','ESHttpHead') THEN 8
+            ELSE 0
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 1 THEN 'Read'
+            WHEN activity_id = 2 THEN 'Update'
+            WHEN activity_id = 3 THEN 'Connect'
+            WHEN activity_id = 4 THEN 'Query'
+            WHEN activity_id = 5 THEN 'Write'
+            WHEN activity_id = 6 THEN 'Create'
+            WHEN activity_id = 7 THEN 'Delete'
+            WHEN activity_id = 8 THEN 'List'
+            ELSE 'Unknown'
+          END
+      - name: category_name
+        literal: "Application Activity"
+      - name: category_uid
+        expr: CAST(6 AS INT)
+      - name: class_name
+        literal: "Datastore Activity"
+      - name: class_uid
+        expr: CAST(6005 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity
+        literal: "Informational"
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: message
+        expr: NULLIF(errorMessage, '')
+      - name: status
+        expr: |
+          CASE
+            WHEN errorCode IS NULL THEN 'Success'
+            WHEN errorCode IS NOT NULL THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        expr: NULLIF(errorCode, '')
+      - name: status_detail
+        expr: NULLIF(errorMessage, '')
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL THEN 1
+            WHEN errorCode IS NOT NULL THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Denied'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Error'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 27
+          END AS INT)
+      - name: api.operation
+        from: eventName
+      - name: api.request.uid
+        from: requestID
+      - name: api.response.error
+        expr: NULLIF(errorCode, '')
+      - name: api.response.message
+        expr: NULLIF(errorMessage, '')
+      - name: databucket.name
+        expr: |
+          CASE
+            WHEN eventSource = 's3.amazonaws.com' THEN
+              COALESCE(
+                try_variant_get(requestParameters, '$.bucketName', 'string'),
+                try_variant_get(requestParameters, '$.bucket', 'string')
+              )
+            WHEN eventSource = 'athena.amazonaws.com' THEN
+              try_variant_get(requestParameters, '$.queryExecutionContext.database', 'string')
+            WHEN eventSource = 'glue.amazonaws.com' THEN
+              try_variant_get(requestParameters, '$.databaseName', 'string')
+            WHEN eventSource = 'lakeformation.amazonaws.com' THEN
+              try_variant_get(requestParameters, '$.resource.databaseName', 'string')
+            WHEN eventSource = 'dynamodb.amazonaws.com' THEN
+              try_variant_get(requestParameters, '$.tableName', 'string')
+            WHEN eventSource = 'es.amazonaws.com' THEN
+              split_part(try_variant_get(requestParameters, '$.path', 'string'), '/', 2)
+            ELSE NULL
+          END
+      - name: dst_endpoint.hostname
+        expr: split_part(eventSource, '.', 1)
+      - name: dst_endpoint.name
+        expr: COALESCE(tlsDetails_clientProvidedHostHeader, eventSource)
+      - name: dst_endpoint.svc_name
+        expr: split_part(eventSource, '.', 1)
+      - name: dst_endpoint.type
+        literal: "Unknown"
+      - name: dst_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: src_endpoint.interface_uid
+        expr: NULLIF(try_variant_get(data, '$.vpcEndpointAccountId', 'STRING'), '')
+      - name: src_endpoint.ip
+        expr: NULLIF(sourceIPAddress, '')
+      - name: src_endpoint.type
+        literal: "Unknown"
+      - name: src_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: http_request.url
+        expr: COALESCE(tlsDetails_clientProvidedHostHeader, eventSource)
+      - name: http_request.body_length
+        expr: |
+          CAST(CASE
+            WHEN requestParameters IS NOT NULL THEN LENGTH(to_json(requestParameters))
+            ELSE NULL
+          END AS BIGINT)
+      - name: http_request.args
+        expr: CAST(requestParameters AS STRING)
+      - name: http_request.user_agent
+        from: userAgent
+      - name: actor
+        from: actor
+      - name: cloud
+        from: cloud
+      - name: metadata
+        from: metadata
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(sourceIPAddress, '')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', actor.user.name),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', cloud.account.uid),
+            named_struct('name', 'databucket.name', 'type', 'Resource UID', 'value',
+              CASE
+                WHEN eventSource = 's3.amazonaws.com' THEN COALESCE(
+                  try_variant_get(requestParameters, '$.bucketName', 'string'),
+                  try_variant_get(requestParameters, '$.bucket', 'string'))
+                WHEN eventSource = 'dynamodb.amazonaws.com' THEN
+                  try_variant_get(requestParameters, '$.tableName', 'string')
+                WHEN eventSource = 'athena.amazonaws.com' THEN
+                  try_variant_get(requestParameters, '$.queryExecutionContext.database', 'string')
+                WHEN eventSource = 'glue.amazonaws.com' THEN
+                  try_variant_get(requestParameters, '$.databaseName', 'string')
+                ELSE NULL
+              END)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'eventType', eventType,
+            'managementEvent', managementEvent,
+            'eventCategory', eventCategory,
+            'sharedEventID', sharedEventID,
+            'additionalEventData', additionalEventData,
+            'responseElements', responseElements,
+            'tlsDetails_cipherSuite', tlsDetails_cipherSuite,
+            'tlsDetails_tlsVersion', tlsDetails_tlsVersion,
+            'apiVersion', apiVersion
+          ))
+
+  # ==========================================================================
+  # ACCOUNT CHANGE — IAM credential and policy mutations
+  # ==========================================================================
+  - name: account_change
+    input: aws_cloudtrail_silver
+    filter: |
+      eventSource = 'iam.amazonaws.com'
+      AND readOnly = false
+      AND eventName IN (
+        'CreateUser','DeleteUser','UpdateUser',
+        'CreateLoginProfile','UpdateLoginProfile','DeleteLoginProfile',
+        'ChangePassword',
+        'AttachUserPolicy','DetachUserPolicy',
+        'PutUserPolicy','DeleteUserPolicy',
+        'AddUserToGroup','RemoveUserFromGroup',
+        'CreateAccessKey','UpdateAccessKey','DeleteAccessKey',
+        'CreateServiceSpecificCredential','UpdateServiceSpecificCredential','DeleteServiceSpecificCredential',
+        'CreateVirtualMFADevice','EnableMFADevice','DeactivateMFADevice','DeleteVirtualMFADevice',
+        'UpdateAssumeRolePolicy',
+        'CreateRole','UpdateRole','DeleteRole',
+        'AttachRolePolicy','DetachRolePolicy',
+        'PutRolePolicy','DeleteRolePolicy',
+        'TagUser','UntagUser'
+      )
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN eventName IN ('CreateUser','CreateRole') THEN 1
+            WHEN eventName IN ('DeleteUser','DeleteRole') THEN 4
+            WHEN eventName IN ('ChangePassword') THEN 5
+            WHEN eventName IN ('CreateLoginProfile','UpdateLoginProfile','DeleteLoginProfile',
+                               'TagUser','UntagUser','UpdateUser') THEN 6
+            WHEN eventName IN ('AttachUserPolicy','DetachUserPolicy','PutUserPolicy','DeleteUserPolicy',
+                               'AttachRolePolicy','DetachRolePolicy','PutRolePolicy','DeleteRolePolicy',
+                               'AddUserToGroup','RemoveUserFromGroup','UpdateAssumeRolePolicy') THEN 7
+            WHEN eventName IN ('CreateAccessKey','UpdateAccessKey','DeleteAccessKey',
+                               'CreateServiceSpecificCredential','UpdateServiceSpecificCredential',
+                               'DeleteServiceSpecificCredential') THEN 7
+            WHEN eventName IN ('CreateVirtualMFADevice','EnableMFADevice') THEN 8
+            WHEN eventName IN ('DeactivateMFADevice','DeleteVirtualMFADevice') THEN 9
+            WHEN eventName = 'UpdateRole' THEN 3
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 1 THEN 'Create'
+            WHEN activity_id = 2 THEN 'Read'
+            WHEN activity_id = 3 THEN 'Modify'
+            WHEN activity_id = 4 THEN 'Delete'
+            WHEN activity_id = 5 THEN 'Password Change'
+            WHEN activity_id = 6 THEN 'Profile Change'
+            WHEN activity_id = 7 THEN 'Policy Change'
+            WHEN activity_id = 8 THEN 'Enroll MFA'
+            WHEN activity_id = 9 THEN 'Unenroll MFA'
+            ELSE eventName
+          END
+      - name: category_name
+        literal: "Identity & Access Management"
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: class_name
+        literal: "Account Change"
+      - name: class_uid
+        expr: CAST(3001 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Success'
+            ELSE 'Failure'
+          END
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: status_code
+        expr: NULLIF(errorCode, '')
+      - name: status_detail
+        expr: NULLIF(errorMessage, '')
+      - name: message
+        expr: NULLIF(errorMessage, '')
+      - name: action
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Denied'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Error'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 27
+          END AS INT)
+      - name: user.name
+        expr: |
+          COALESCE(
+            try_variant_get(requestParameters, '$.userName', 'string'),
+            try_variant_get(requestParameters, '$.roleName', 'string'),
+            try_variant_get(requestParameters, '$.groupName', 'string')
+          )
+      - name: user.uid
+        expr: |
+          COALESCE(
+            try_variant_get(requestParameters, '$.userId', 'string'),
+            try_variant_get(requestParameters, '$.roleId', 'string'),
+            try_variant_get(requestParameters, '$.groupId', 'string')
+          )
+      - name: user.type_id
+        expr: |
+          CAST(CASE
+            WHEN eventName LIKE '%Role%' THEN 99
+            WHEN eventName LIKE '%Group%' THEN 99
+            ELSE 1
+          END AS INT)
+      - name: user.type
+        expr: |
+          CASE
+            WHEN eventName LIKE '%Role%' THEN 'AWS IAM Role'
+            WHEN eventName LIKE '%Group%' THEN 'AWS IAM Group'
+            ELSE 'AWS IAM User'
+          END
+      - name: user.account.name
+        expr: |
+          COALESCE(
+            try_variant_get(requestParameters, '$.userName', 'string'),
+            try_variant_get(requestParameters, '$.roleName', 'string'),
+            try_variant_get(requestParameters, '$.groupName', 'string')
+          )
+      - name: user.account.uid
+        expr: |
+          COALESCE(
+            try_variant_get(requestParameters, '$.userId', 'string'),
+            try_variant_get(requestParameters, '$.roleId', 'string'),
+            try_variant_get(requestParameters, '$.groupId', 'string')
+          )
+      - name: src_endpoint.ip
+        expr: NULLIF(sourceIPAddress, '')
+      - name: src_endpoint.type
+        literal: "Unknown"
+      - name: src_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: actor
+        from: actor
+      - name: cloud
+        from: cloud
+      - name: metadata
+        from: metadata
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(sourceIPAddress, '')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', actor.user.name),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', cloud.account.uid),
+            named_struct('name', 'user.name', 'type', 'User Name', 'value',
+              COALESCE(
+                try_variant_get(requestParameters, '$.userName', 'string'),
+                try_variant_get(requestParameters, '$.roleName', 'string'),
+                try_variant_get(requestParameters, '$.groupName', 'string')))
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'eventType', eventType,
+            'eventCategory', eventCategory,
+            'sharedEventID', sharedEventID,
+            'responseElements', responseElements,
+            'additionalEventData', additionalEventData,
+            'apiVersion', apiVersion
+          ))
+
+  # ==========================================================================
+  # FILE HOSTING ACTIVITY — S3 object-level operations
+  # ==========================================================================
+  - name: file_hosting_activity
+    input: aws_cloudtrail_silver
+    filter: |
+      eventSource = 's3.amazonaws.com'
+      AND eventName IN (
+        'GetObject','HeadObject','ListObjects','ListObjectsV2',
+        'PutObject','CopyObject','RestoreObject',
+        'DeleteObject','DeleteObjects'
+      )
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN eventName IN ('GetObject','HeadObject') THEN 2
+            WHEN eventName IN ('PutObject') THEN 1
+            WHEN eventName IN ('CopyObject') THEN 6
+            WHEN eventName IN ('RestoreObject') THEN 8
+            WHEN eventName IN ('DeleteObject','DeleteObjects') THEN 4
+            WHEN eventName IN ('ListObjects','ListObjectsV2') THEN 99
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 1 THEN 'Upload'
+            WHEN activity_id = 2 THEN 'Download'
+            WHEN activity_id = 6 THEN 'Copy'
+            WHEN activity_id = 4 THEN 'Delete'
+            WHEN activity_id = 8 THEN 'Restore'
+            WHEN activity_id = 99 AND eventName LIKE 'List%' THEN 'List'
+            ELSE eventName
+          END
+      - name: category_name
+        literal: "Application Activity"
+      - name: category_uid
+        expr: CAST(6 AS INT)
+      - name: class_name
+        literal: "File Hosting Activity"
+      - name: class_uid
+        expr: CAST(6006 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity
+        literal: 'Informational'
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: message
+        expr: NULLIF(errorMessage, '')
+      - name: status
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Success'
+            ELSE 'Failure'
+          END
+      - name: status_code
+        expr: NULLIF(errorCode, '')
+      - name: status_detail
+        expr: NULLIF(errorMessage, '')
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN errorCode IS NULL THEN 'Allowed'
+            ELSE 'Denied'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL THEN 1
+            ELSE 2
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Error'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 27
+          END AS INT)
+      - name: file.path
+        expr: |
+          CASE
+            WHEN requestParameters IS NOT NULL THEN
+              CONCAT('/',
+                COALESCE(
+                  try_variant_get(requestParameters, '$.bucketName', 'string'),
+                  try_variant_get(requestParameters, '$.bucket', 'string')
+                ),
+                '/',
+                COALESCE(
+                  try_variant_get(requestParameters, '$.key', 'string'),
+                  try_variant_get(requestParameters, '$.object.key', 'string')
+                )
+              )
+            ELSE NULL
+          END
+      - name: file.name
+        expr: |
+          COALESCE(
+            try_variant_get(requestParameters, '$.key', 'string'),
+            try_variant_get(requestParameters, '$.object.key', 'string')
+          )
+      - name: file.url.url_string
+        expr: |
+          CONCAT('s3://',
+            COALESCE(
+              try_variant_get(requestParameters, '$.bucketName', 'string'),
+              try_variant_get(requestParameters, '$.bucket', 'string')
+            ),
+            '/',
+            COALESCE(
+              try_variant_get(requestParameters, '$.key', 'string'),
+              try_variant_get(requestParameters, '$.object.key', 'string')
+            )
+          )
+      - name: dst_endpoint.hostname
+        expr: split_part(eventSource, '.', 1)
+      - name: dst_endpoint.name
+        expr: COALESCE(tlsDetails_clientProvidedHostHeader, eventSource)
+      - name: dst_endpoint.svc_name
+        expr: split_part(eventSource, '.', 1)
+      - name: dst_endpoint.type
+        literal: "Unknown"
+      - name: dst_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: src_endpoint.ip
+        expr: NULLIF(sourceIPAddress, '')
+      - name: src_endpoint.type
+        literal: "Unknown"
+      - name: src_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: actor
+        from: actor
+      - name: cloud
+        from: cloud
+      - name: metadata
+        from: metadata
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(sourceIPAddress, '')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', actor.user.name),
+            named_struct('name', 'file.name', 'type', 'File Name', 'value',
+              COALESCE(
+                try_variant_get(requestParameters, '$.key', 'string'),
+                try_variant_get(requestParameters, '$.object.key', 'string'))),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', cloud.account.uid)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'eventType', eventType,
+            'eventCategory', eventCategory,
+            'sharedEventID', sharedEventID,
+            'responseElements', responseElements,
+            'additionalEventData', additionalEventData,
+            'tlsDetails_cipherSuite', tlsDetails_cipherSuite,
+            'tlsDetails_tlsVersion', tlsDetails_tlsVersion,
+            'apiVersion', apiVersion
+          ))
+
+  # ==========================================================================
+  # AUTHENTICATION — Console login, federated auth, STS token issuance
+  # ==========================================================================
+  - name: authentication
+    input: aws_cloudtrail_silver
+    filter: |
+      (
+        eventSource = 'signin.amazonaws.com'
+        AND eventName IN (
+          'ConsoleLogin','Federate','GetSigninToken',
+          'CredentialProvider','SAMLSignIn','OIDCSignIn'
+        )
+      )
+      OR (
+        eventSource = 'sts.amazonaws.com'
+        AND eventName IN ('AssumeRole','AssumeRoleWithSAML','AssumeRoleWithWebIdentity')
+      )
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN eventSource = 'signin.amazonaws.com'
+                AND eventName IN ('ConsoleLogin','Federate','GetSigninToken',
+                    'CredentialProvider','SAMLSignIn','OIDCSignIn') THEN 1
+            WHEN eventSource = 'sts.amazonaws.com'
+                AND eventName IN ('AssumeRole','AssumeRoleWithSAML','AssumeRoleWithWebIdentity') THEN 3
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 1 THEN 'Logon'
+            WHEN activity_id = 2 THEN 'Logoff'
+            WHEN activity_id = 3 THEN 'Authentication Ticket'
+            ELSE eventName
+          END
+      - name: category_name
+        literal: 'Identity & Access Management'
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: class_name
+        literal: 'Authentication'
+      - name: class_uid
+        expr: CAST(3002 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity
+        literal: 'Informational'
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: logon_type
+        expr: |
+          CASE
+            WHEN eventSource = 'signin.amazonaws.com'
+                AND eventName = 'ConsoleLogin' THEN 'Interactive'
+            WHEN eventSource = 'sts.amazonaws.com' THEN 'Programmatic'
+            ELSE 'Unknown'
+          END
+      - name: logon_type_id
+        expr: |
+          CAST(CASE
+            WHEN eventSource = 'signin.amazonaws.com'
+                AND eventName = 'ConsoleLogin' THEN 2
+            WHEN eventSource = 'sts.amazonaws.com' THEN 3
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 'Success'
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 'Failure'
+                ELSE 'Other'
+              END
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Success'
+            ELSE 'Failure'
+          END
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 1
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 2
+                ELSE 99
+              END
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 99
+          END AS INT)
+      - name: status_code
+        expr: |
+          CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN '0x0'
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN '0x1'
+                ELSE NULL
+              END
+            ELSE NULLIF(errorCode, '')
+          END
+      - name: status_detail
+        expr: |
+          CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 'LOGON_SUCCESS'
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 'LOGON_FAILURE'
+                ELSE NULL
+              END
+            ELSE NULLIF(errorMessage, '')
+          END
+      - name: message
+        expr: |
+          CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success'
+                  THEN 'AWS Console login successful'
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure'
+                  THEN 'AWS Console login failed'
+                ELSE CONCAT('AWS Console ', eventName, ' event')
+              END
+            ELSE NULLIF(errorMessage, '')
+          END
+      - name: disposition
+        expr: |
+          CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 'Allowed'
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 'Error'
+                ELSE 'Other'
+              END
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Error'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 1
+                ELSE 27
+              END
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 27
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 'Allowed'
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 'Denied'
+                ELSE 'Other'
+              END
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Denied'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
+              CASE
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 1
+                ELSE 2
+              END
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: is_mfa
+        from: userIdentity_sessionContext_attributes_mfaAuthenticated
+      - name: user.uid
+        from: userIdentity_arn
+      - name: user.name
+        expr: NULLIF(userIdentity_userName, '')
+      - name: user.has_mfa
+        expr: |
+          CASE
+            WHEN CAST(userIdentity_sessionContext_attributes_mfaAuthenticated AS STRING) = 'true' THEN TRUE
+            WHEN CAST(userIdentity_sessionContext_attributes_mfaAuthenticated AS STRING) = 'false' THEN FALSE
+          END
+      - name: user.type
+        expr: NULLIF(userIdentity_type, '')
+      - name: user.account.uid
+        expr: COALESCE(recipientAccountId, userIdentity_accountId)
+      - name: session.uid
+        expr: try_variant_get(additionalEventData, '$.MFAIdentifier', 'string')
+      - name: session.is_mfa
+        expr: |
+          CASE
+            WHEN try_variant_get(additionalEventData, '$.MFAUsed', 'string') = 'Yes' THEN TRUE
+            WHEN try_variant_get(additionalEventData, '$.MFAUsed', 'string') = 'No' THEN FALSE
+            ELSE userIdentity_sessionContext_attributes_mfaAuthenticated
+          END
+      - name: src_endpoint.ip
+        expr: NULLIF(sourceIPAddress, '')
+      - name: src_endpoint.type
+        literal: 'Unknown'
+      - name: src_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: dst_endpoint.hostname
+        expr: NULLIF(eventSource, '')
+      - name: dst_endpoint.name
+        expr: NULLIF(eventSource, '')
+      - name: dst_endpoint.svc_name
+        expr: NULLIF(split_part(eventSource, '.', 1), '')
+      - name: dst_endpoint.type
+        literal: 'Unknown'
+      - name: dst_endpoint.type_id
+        expr: CAST(0 AS INT)
+      - name: service.name
+        from: eventSource
+      - name: actor
+        from: actor
+      - name: cloud
+        from: cloud
+      - name: metadata
+        from: metadata
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(sourceIPAddress, '')),
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', NULLIF(userIdentity_userName, '')),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', cloud.account.uid)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'eventType', eventType,
+            'eventCategory', eventCategory,
+            'sharedEventID', sharedEventID,
+            'additionalEventData', additionalEventData,
+            'responseElements', responseElements,
+            'apiVersion', apiVersion
+          ))
+
+  # ==========================================================================
+  # GROUP MANAGEMENT — IAM group lifecycle and membership changes
+  # ==========================================================================
+  - name: group_management
+    input: aws_cloudtrail_silver
+    filter: |
+      eventSource = 'iam.amazonaws.com'
+      AND eventName IN (
+        'CreateGroup','DeleteGroup','UpdateGroup',
+        'AddUserToGroup','RemoveUserFromGroup',
+        'AttachGroupPolicy','DetachGroupPolicy',
+        'PutGroupPolicy','DeleteGroupPolicy'
+      )
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN eventName = 'CreateGroup' THEN 6
+            WHEN eventName = 'DeleteGroup' THEN 5
+            WHEN eventName = 'AddUserToGroup' THEN 3
+            WHEN eventName = 'RemoveUserFromGroup' THEN 4
+            WHEN eventName IN ('AttachGroupPolicy','PutGroupPolicy') THEN 1
+            WHEN eventName IN ('DetachGroupPolicy','DeleteGroupPolicy') THEN 2
+            WHEN eventName = 'UpdateGroup' THEN 99
+            ELSE 0
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 6 THEN 'Create'
+            WHEN activity_id = 5 THEN 'Delete'
+            WHEN activity_id = 3 THEN 'Add User'
+            WHEN activity_id = 4 THEN 'Remove User'
+            WHEN activity_id = 1 THEN 'Assign Privileges'
+            WHEN activity_id = 2 THEN 'Revoke Privileges'
+            ELSE eventName
+          END
+      - name: category_name
+        literal: "Identity & Access Management"
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: class_name
+        literal: "Group Management"
+      - name: class_uid
+        expr: CAST(3006 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity
+        literal: "Informational"
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Success'
+            ELSE 'Failure'
+          END
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: status_code
+        expr: NULLIF(errorCode, '')
+      - name: status_detail
+        expr: NULLIF(errorMessage, '')
+      - name: message
+        expr: NULLIF(errorMessage, '')
+      - name: action
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Denied'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Error'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 27
+          END AS INT)
+      - name: group.name
+        expr: NULLIF(try_variant_get(requestParameters, '$.groupName', 'string'), '')
+      - name: group.uid
+        expr: NULLIF(try_variant_get(responseElements, '$.group.groupId', 'string'), '')
+      - name: user.name
+        expr: NULLIF(try_variant_get(requestParameters, '$.userName', 'string'), '')
+      - name: privileges
+        expr: |
+          CASE
+            WHEN eventName IN ('AttachGroupPolicy','DetachGroupPolicy','PutGroupPolicy','DeleteGroupPolicy') THEN
+              array(COALESCE(
+                try_variant_get(requestParameters, '$.policyName', 'string'),
+                try_variant_get(requestParameters, '$.policyArn', 'string')))
+          END
+      - name: api.operation
+        from: eventName
+      - name: api.request.uid
+        from: requestID
+      - name: api.request.data
+        from: requestParameters
+      - name: api.response.error
+        expr: NULLIF(errorCode, '')
+      - name: api.response.message
+        expr: NULLIF(errorMessage, '')
+      - name: src_endpoint.ip
+        expr: NULLIF(sourceIPAddress, '')
+      - name: actor
+        from: actor
+      - name: cloud
+        from: cloud
+      - name: metadata
+        from: metadata
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(sourceIPAddress, '')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', actor.user.name),
+            named_struct('name', 'group.name', 'type', 'Resource UID', 'value',
+              NULLIF(try_variant_get(requestParameters, '$.groupName', 'string'), '')),
+            named_struct('name', 'user.name', 'type', 'User Name', 'value',
+              NULLIF(try_variant_get(requestParameters, '$.userName', 'string'), '')),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', cloud.account.uid)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'eventType', eventType,
+            'eventCategory', eventCategory,
+            'sharedEventID', sharedEventID,
+            'responseElements', responseElements,
+            'additionalEventData', additionalEventData,
+            'apiVersion', apiVersion
+          ))
+
+  # ==========================================================================
+  # NETWORK ACTIVITY — VPC endpoint events (eventCategory = NetworkActivity)
+  # ==========================================================================
+  - name: network_activity
+    input: aws_cloudtrail_silver
+    filter: |
+      eventCategory = 'NetworkActivity'
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NOT NULL THEN 5
+            ELSE 6
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN activity_id = 5 THEN 'Refuse'
+            ELSE 'Traffic'
+          END
+      - name: category_name
+        literal: "Network Activity"
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: class_name
+        literal: "Network Activity"
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IN ('VpceAccessDenied','AccessDenied','AccessDeniedException') THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Success'
+            ELSE 'Failure'
+          END
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: status_code
+        expr: NULLIF(errorCode, '')
+      - name: status_detail
+        expr: NULLIF(errorMessage, '')
+      - name: message
+        expr: NULLIF(errorMessage, '')
+      - name: action
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            ELSE 'Denied'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            ELSE 2
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode = 'VpceAccessDenied' THEN 'Blocked'
+            ELSE 'Error'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode = 'VpceAccessDenied' THEN 2
+            ELSE 27
+          END AS INT)
+      - name: src_endpoint.ip
+        expr: NULLIF(sourceIPAddress, '')
+      - name: dst_endpoint.hostname
+        expr: NULLIF(eventSource, '')
+      - name: dst_endpoint.svc_name
+        expr: NULLIF(split_part(eventSource, '.', 1), '')
+      - name: connection_info.uid
+        expr: NULLIF(try_variant_get(data, '$.vpcEndpointId', 'STRING'), '')
+      - name: cloud
+        from: cloud
+      - name: metadata
+        from: metadata
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(sourceIPAddress, '')),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', cloud.account.uid),
+            named_struct('name', 'dst_endpoint.svc_name', 'type', 'Hostname', 'value',
+              NULLIF(split_part(eventSource, '.', 1), ''))
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'eventType', eventType,
+            'managementEvent', managementEvent,
+            'sharedEventID', sharedEventID,
+            'requestParameters', requestParameters,
+            'responseElements', responseElements,
+            'additionalEventData', additionalEventData,
+            'apiVersion', apiVersion
+          ))
