@@ -339,7 +339,7 @@ gold:
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
-        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+        literal: 'CloudTrail'
       - name: metadata.product.vendor_name
         literal: 'AWS'
       - name: metadata.product.version
@@ -351,7 +351,7 @@ gold:
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+        literal: "aws@cloudtrail:version@1.0"
       - name: metadata.uid
         from: eventID
       - name: metadata.correlation_uid
@@ -600,7 +600,7 @@ gold:
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
-        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+        literal: 'CloudTrail'
       - name: metadata.product.vendor_name
         literal: 'AWS'
       - name: metadata.product.version
@@ -612,7 +612,7 @@ gold:
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+        literal: "aws@cloudtrail:version@1.0"
       - name: metadata.uid
         from: eventID
       - name: metadata.correlation_uid
@@ -862,7 +862,7 @@ gold:
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
-        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+        literal: 'CloudTrail'
       - name: metadata.product.vendor_name
         literal: 'AWS'
       - name: metadata.product.version
@@ -874,7 +874,7 @@ gold:
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+        literal: "aws@cloudtrail:version@1.0"
       - name: metadata.uid
         from: eventID
       - name: metadata.correlation_uid
@@ -956,33 +956,30 @@ gold:
         expr: |
           CAST(CASE
             WHEN eventName IN ('CreateUser','CreateRole') THEN 1
-            WHEN eventName IN ('DeleteUser','DeleteRole') THEN 4
-            WHEN eventName IN ('ChangePassword') THEN 5
-            WHEN eventName IN ('CreateLoginProfile','UpdateLoginProfile','DeleteLoginProfile',
-                               'TagUser','UntagUser','UpdateUser') THEN 6
-            WHEN eventName IN ('AttachUserPolicy','DetachUserPolicy','PutUserPolicy','DeleteUserPolicy',
-                               'AttachRolePolicy','DetachRolePolicy','PutRolePolicy','DeleteRolePolicy',
-                               'AddUserToGroup','RemoveUserFromGroup','UpdateAssumeRolePolicy') THEN 7
-            WHEN eventName IN ('CreateAccessKey','UpdateAccessKey','DeleteAccessKey',
-                               'CreateServiceSpecificCredential','UpdateServiceSpecificCredential',
-                               'DeleteServiceSpecificCredential') THEN 7
-            WHEN eventName IN ('CreateVirtualMFADevice','EnableMFADevice') THEN 8
-            WHEN eventName IN ('DeactivateMFADevice','DeleteVirtualMFADevice') THEN 9
-            WHEN eventName = 'UpdateRole' THEN 3
+            WHEN eventName = 'ChangePassword' THEN 3
+            WHEN eventName = 'UpdateLoginProfile' THEN 4
+            WHEN eventName IN ('DeleteUser','DeleteRole','DeleteLoginProfile') THEN 6
+            WHEN eventName IN ('AttachUserPolicy','PutUserPolicy',
+                               'AttachRolePolicy','PutRolePolicy',
+                               'AddUserToGroup','UpdateAssumeRolePolicy') THEN 7
+            WHEN eventName IN ('DetachUserPolicy','DeleteUserPolicy',
+                               'DetachRolePolicy','DeleteRolePolicy',
+                               'RemoveUserFromGroup') THEN 8
+            WHEN eventName IN ('CreateVirtualMFADevice','EnableMFADevice') THEN 10
+            WHEN eventName IN ('DeactivateMFADevice','DeleteVirtualMFADevice') THEN 11
             ELSE 99
           END AS INT)
       - name: activity_name
         expr: |
           CASE
             WHEN activity_id = 1 THEN 'Create'
-            WHEN activity_id = 2 THEN 'Read'
-            WHEN activity_id = 3 THEN 'Modify'
-            WHEN activity_id = 4 THEN 'Delete'
-            WHEN activity_id = 5 THEN 'Password Change'
-            WHEN activity_id = 6 THEN 'Profile Change'
-            WHEN activity_id = 7 THEN 'Policy Change'
-            WHEN activity_id = 8 THEN 'Enroll MFA'
-            WHEN activity_id = 9 THEN 'Unenroll MFA'
+            WHEN activity_id = 3 THEN 'Password Change'
+            WHEN activity_id = 4 THEN 'Password Reset'
+            WHEN activity_id = 6 THEN 'Delete'
+            WHEN activity_id = 7 THEN 'Attach Policy'
+            WHEN activity_id = 8 THEN 'Detach Policy'
+            WHEN activity_id = 10 THEN 'MFA Enable'
+            WHEN activity_id = 11 THEN 'MFA Disable'
             ELSE eventName
           END
       - name: category_name
@@ -1073,20 +1070,6 @@ gold:
             WHEN eventName LIKE '%Group%' THEN 'AWS IAM Group'
             ELSE 'AWS IAM User'
           END
-      - name: user.account.name
-        expr: |
-          COALESCE(
-            try_variant_get(requestParameters, '$.userName', 'string'),
-            try_variant_get(requestParameters, '$.roleName', 'string'),
-            try_variant_get(requestParameters, '$.groupName', 'string')
-          )
-      - name: user.account.uid
-        expr: |
-          COALESCE(
-            try_variant_get(requestParameters, '$.userId', 'string'),
-            try_variant_get(requestParameters, '$.roleId', 'string'),
-            try_variant_get(requestParameters, '$.groupId', 'string')
-          )
       - name: src_endpoint.ip
         expr: NULLIF(sourceIPAddress, '')
       - name: src_endpoint.type
@@ -1129,7 +1112,7 @@ gold:
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
-        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+        literal: 'CloudTrail'
       - name: metadata.product.vendor_name
         literal: 'AWS'
       - name: metadata.product.version
@@ -1141,7 +1124,7 @@ gold:
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+        literal: "aws@cloudtrail:version@1.0"
       - name: metadata.uid
         from: eventID
       - name: metadata.correlation_uid
@@ -1366,7 +1349,7 @@ gold:
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
-        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+        literal: 'CloudTrail'
       - name: metadata.product.vendor_name
         literal: 'AWS'
       - name: metadata.product.version
@@ -1378,7 +1361,7 @@ gold:
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+        literal: "aws@cloudtrail:version@1.0"
       - name: metadata.uid
         from: eventID
       - name: metadata.correlation_uid
@@ -1610,8 +1593,6 @@ gold:
           END
       - name: user.type
         expr: NULLIF(userIdentity_type, '')
-      - name: user.account.uid
-        expr: COALESCE(recipientAccountId, userIdentity_accountId)
       - name: session.uid
         expr: try_variant_get(additionalEventData, '$.MFAIdentifier', 'string')
       - name: session.is_mfa
@@ -1675,7 +1656,7 @@ gold:
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
-        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+        literal: 'CloudTrail'
       - name: metadata.product.vendor_name
         literal: 'AWS'
       - name: metadata.product.version
@@ -1687,7 +1668,7 @@ gold:
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+        literal: "aws@cloudtrail:version@1.0"
       - name: metadata.uid
         from: eventID
       - name: metadata.correlation_uid
@@ -1883,7 +1864,7 @@ gold:
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
-        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+        literal: 'CloudTrail'
       - name: metadata.product.vendor_name
         literal: 'AWS'
       - name: metadata.product.version
@@ -1895,7 +1876,7 @@ gold:
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+        literal: "aws@cloudtrail:version@1.0"
       - name: metadata.uid
         from: eventID
       - name: metadata.correlation_uid
@@ -2050,7 +2031,7 @@ gold:
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
-        expr: COALESCE(NULLIF(eventSource, ''), 'CloudTrail')
+        literal: 'CloudTrail'
       - name: metadata.product.vendor_name
         literal: 'AWS'
       - name: metadata.product.version
@@ -2062,7 +2043,7 @@ gold:
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        expr: CONCAT('aws@cloudtrail:version@', COALESCE(NULLIF(eventVersion, ''), '1.0'))
+        literal: "aws@cloudtrail:version@1.0"
       - name: metadata.uid
         from: eventID
       - name: metadata.correlation_uid
