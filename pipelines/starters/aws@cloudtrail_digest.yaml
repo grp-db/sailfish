@@ -22,7 +22,7 @@ bronze:
   preTransform:
     -
       - "data as envelope"
-      - "explode_outer(data:logFiles) as logFile"
+      - "explode_outer(try_variant_get(data, '$.logFiles', 'ARRAY<VARIANT>')) as logFile"
     -
       - CAST('aws' AS STRING) AS source
       - CAST('cloudtrail_digest' AS STRING) AS sourcetype
