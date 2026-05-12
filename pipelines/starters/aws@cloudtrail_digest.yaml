@@ -8,8 +8,9 @@ autoloader:
   inputs:
     - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail_digest/   # CHANGE ME
   format: json
-  formatOptions:
+  options:
     multiLine: "true"
+    pathGlobFilter: "*CloudTrail-Digest*"   # digest files only — regular CloudTrail logs share the same bucket
 
 bronze:
   name: aws_cloudtrail_digest_bronze
