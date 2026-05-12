@@ -5,7 +5,6 @@ name: gcp_vpc_flowlogs
 title: "GCP VPC Flow Logs"
 author: "Databricks Community"
 description: "GCP VPC Flow Logs in JSON format exported from Cloud Logging to Cloud Storage"
-iconURL: "https://raw.githubusercontent.com/antimatterhq/dasl-content-packs/refs/heads/icons/icons/gcp-vpc-flow-logs.png"
 
 autoloader:
   inputs:

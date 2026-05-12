@@ -1,6 +1,5 @@
 # Log documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-digest-file-structure.html
 title: AWS CloudTrail Digest
-iconURL: "https://raw.githubusercontent.com/antimatterhq/dasl-content-packs/refs/heads/icons/icons/aws-cloudtrail.png"
 name: aws_cloudtrail_digest
 description: "AWS CloudTrail Integrity Digest files — hourly log-integrity attestations recording file hashes and chain-of-trust metadata for CloudTrail log files. Useful for detecting log tampering (MITRE T1562.008) and providing SOC2/PCI/HIPAA audit evidence."
 author: "Databricks Community"
