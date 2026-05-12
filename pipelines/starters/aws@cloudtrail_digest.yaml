@@ -204,7 +204,7 @@ gold:
         from: envelope_awsAccountId
       # ---- Raw data ----
       - name: raw_data
-        from: data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       # Chain-of-trust fields are the core forensic value of digest records. Preserving them in
       # unmapped lets rules detect chain breaks and key rotation across consecutive digests.
       - name: unmapped
