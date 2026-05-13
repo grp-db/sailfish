@@ -1,6 +1,9 @@
-# Log documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html
-title: AWS CloudTrail
+# AWS CloudTrail → OCSF API Activity, Authentication, Account Change, File Hosting Activity, Network Activity, and more
+# Format: JSON (Records[] wrapped) delivered to S3 via CloudTrail
+# Covers: management and data events — authentication, IAM changes, S3 data access, and all AWS API calls (8 OCSF classes)
+# Documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-examples.html
 name: aws_cloudtrail
+title: "AWS CloudTrail"
 description: "AWS CloudTrail management and data event logs — API activity records covering authentication, IAM changes, S3 data access, and all AWS API calls. Useful for threat detection (MITRE T1078, T1530), compliance (SOC2/PCI), and forensic investigation."
 author: "Databricks Community"
 

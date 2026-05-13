@@ -5,7 +5,7 @@
 name: aws_guard_duty
 title: "AWS GuardDuty"
 description: "AWS GuardDuty security findings exported as JSON"
-author: "grp"
+author: "Databricks Community"
 
 autoloader:
   inputs:

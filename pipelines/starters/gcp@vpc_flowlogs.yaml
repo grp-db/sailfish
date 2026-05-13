@@ -1,8 +1,9 @@
-# GCP VPC Flow Logs preset
+# GCP VPC Flow Logs → OCSF Network Activity
 # Format: NDJSON (one Cloud Logging log entry per line) exported from Cloud Logging to Cloud Storage
+# Covers: VPC network flow records including src/dst IP, ports, bytes, packets, and connection state
 # Documentation: https://cloud.google.com/vpc/docs/about-flow-logs-records
-title: "GCP VPC Flow Logs"
 name: gcp_vpc_flowlogs
+title: "GCP VPC Flow Logs"
 description: "GCP VPC Flow Logs in JSON format exported from Cloud Logging to Cloud Storage"
 author: "Databricks Community"
 

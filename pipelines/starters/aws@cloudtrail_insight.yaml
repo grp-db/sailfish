@@ -1,0 +1,241 @@
+# AWS CloudTrail Insights → OCSF Detection Finding
+# Format: JSON (Records[] wrapped) delivered to S3 via CloudTrail publishing destination
+# Covers: ApiCallRateInsight and ApiErrorRateInsight anomaly detection events (Start + End pairs)
+# Documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-insights-fields-trails.html
+name: aws_cloudtrail_insight
+title: "AWS CloudTrail Insights"
+description: "AWS CloudTrail Insights anomaly detection events for unusual API call rates and error rates"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail/   # CHANGE ME
+  format: json
+  options:
+    multiLine: "true"
+    pathGlobFilter: "*CloudTrail-Insight*"
+
+bronze:
+  name: aws_cloudtrail_insight_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  eventId: "try_variant_get(data, '$.eventID', 'STRING')"
+  preTransform:
+    -
+      - "explode(try_variant_get(data, '$.Records', 'ARRAY<VARIANT>')) as data"
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('cloudtrail_insight' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.eventTime', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"
+
+silver:
+  transform:
+    - name: aws_cloudtrail_insight_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Envelope ------------
+        - name: eventVersion
+          expr: try_variant_get(data, '$.eventVersion', 'STRING')
+        - name: eventType
+          expr: try_variant_get(data, '$.eventType', 'STRING')
+        - name: eventID
+          expr: try_variant_get(data, '$.eventID', 'STRING')
+        - name: eventCategory
+          expr: try_variant_get(data, '$.eventCategory', 'STRING')
+        - name: awsRegion
+          expr: try_variant_get(data, '$.awsRegion', 'STRING')
+        - name: recipientAccountId
+          expr: try_variant_get(data, '$.recipientAccountId', 'STRING')
+        - name: sharedEventID
+          expr: try_variant_get(data, '$.sharedEventID', 'STRING')
+        # ------------ Insight details ------------
+        - name: insightDetails_state
+          expr: try_variant_get(data, '$.insightDetails.state', 'STRING')
+        - name: insightDetails_eventSource
+          expr: try_variant_get(data, '$.insightDetails.eventSource', 'STRING')
+        - name: insightDetails_eventName
+          expr: try_variant_get(data, '$.insightDetails.eventName', 'STRING')
+        - name: insightDetails_insightType
+          expr: try_variant_get(data, '$.insightDetails.insightType', 'STRING')
+        - name: insightDetails_errorCode
+          expr: try_variant_get(data, '$.insightDetails.errorCode', 'STRING')
+        # ------------ Statistics ------------
+        - name: insightDetails_insightContext_statistics_baseline_average
+          expr: try_variant_get(data, '$.insightDetails.insightContext.statistics.baseline.average', 'DOUBLE')
+        - name: insightDetails_insightContext_statistics_insight_average
+          expr: try_variant_get(data, '$.insightDetails.insightContext.statistics.insight.average', 'DOUBLE')
+        - name: insightDetails_insightContext_statistics_insightDuration
+          expr: try_variant_get(data, '$.insightDetails.insightContext.statistics.insightDuration', 'INT')
+        - name: insightDetails_insightContext_statistics_baselineDuration
+          expr: try_variant_get(data, '$.insightDetails.insightContext.statistics.baselineDuration', 'INT')
+        # ------------ Attributions (top-5 userIdentityArns, userAgents, errorCodes) ------------
+        - name: insightDetails_insightContext_attributions
+          expr: try_variant_get(data, '$.insightDetails.insightContext.attributions', 'VARIANT')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # DETECTION FINDING — Start and End Insights events
+  # sharedEventID links the Start/End pair for a single anomaly incident
+  # ==========================================================================
+  - name: detection_finding
+    input: aws_cloudtrail_insight_silver
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN insightDetails_state = 'Start' THEN 1
+            WHEN insightDetails_state = 'End'   THEN 3
+            ELSE 0
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN insightDetails_state = 'Start' THEN 'Create'
+            WHEN insightDetails_state = 'End'   THEN 'Close'
+            ELSE 'Unknown'
+          END
+      - name: activity
+        expr: |
+          CASE
+            WHEN insightDetails_state = 'Start' THEN 'Create'
+            WHEN insightDetails_state = 'End'   THEN 'Close'
+            ELSE 'Unknown'
+          END
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: is_alert
+        expr: TRUE
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN insightDetails_insightType = 'ApiErrorRateInsight' THEN 4
+            WHEN insightDetails_insightType = 'ApiCallRateInsight'  THEN 3
+            ELSE 2
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN insightDetails_insightType = 'ApiErrorRateInsight' THEN 'High'
+            WHEN insightDetails_insightType = 'ApiCallRateInsight'  THEN 'Medium'
+            ELSE 'Low'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      - name: message
+        expr: |
+          concat(
+            'CloudTrail Insights: ', COALESCE(insightDetails_insightType, ''),
+            ' on ', COALESCE(insightDetails_eventName, ''),
+            ' (', COALESCE(insightDetails_eventSource, ''), ')',
+            ' — ', COALESCE(insightDetails_state, ''))
+      # ------------ Finding info ------------
+      - name: finding_info.title
+        expr: |
+          concat(
+            COALESCE(insightDetails_insightType, ''), ': ',
+            COALESCE(insightDetails_eventName, ''),
+            ' on ', COALESCE(insightDetails_eventSource, ''))
+      - name: finding_info.uid
+        from: eventID
+      - name: finding_info.related_events
+        expr: |
+          array(named_struct('uid', sharedEventID, 'type', 'sharedEventID'))
+      - name: finding_info.desc
+        expr: |
+          concat(
+            'Unusual ', COALESCE(insightDetails_insightType, ''),
+            ' detected on ', COALESCE(insightDetails_eventName, ''),
+            '. Insight avg: ', COALESCE(CAST(insightDetails_insightContext_statistics_insight_average AS STRING), 'N/A'),
+            ' calls/min vs baseline avg: ', COALESCE(CAST(insightDetails_insightContext_statistics_baseline_average AS STRING), 'N/A'),
+            ' calls/min over ', COALESCE(CAST(insightDetails_insightContext_statistics_insightDuration AS STRING), 'N/A'),
+            ' min')
+      - name: finding_info.analytic.name
+        from: insightDetails_insightType
+      - name: finding_info.analytic.type
+        literal: Statistical
+      - name: finding_info.analytic.type_id
+        expr: CAST(3 AS INT)
+      - name: finding_info.analytic.category
+        from: insightDetails_eventSource
+      # ------------ Cloud context ------------
+      - name: cloud.provider
+        literal: AWS
+      - name: cloud.account.uid
+        from: recipientAccountId
+      - name: cloud.region
+        from: awsRegion
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: CloudTrail Insights
+      - name: metadata.product.vendor_name
+        literal: AWS
+      - name: metadata.uid
+        from: eventID
+      - name: metadata.tenant_uid
+        from: recipientAccountId
+      - name: metadata.log_provider
+        literal: aws
+      - name: metadata.log_name
+        literal: cloudtrail_insight
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "aws@cloudtrail_insight:version@1.0"
+      - name: metadata.event_code
+        from: insightDetails_insightType
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'cloud.account.uid', 'type', 'Account Object: uid', 'value',
+              recipientAccountId),
+            named_struct('name', 'finding_info.analytic.category', 'type', 'Resource UID', 'value',
+              insightDetails_eventSource),
+            named_struct('name', 'finding_info.analytic.name', 'type', 'Resource UID', 'value',
+              insightDetails_insightType)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'sharedEventID', sharedEventID,
+            'insightDetails_state', insightDetails_state,
+            'insightDetails_errorCode', insightDetails_errorCode,
+            'insightDetails_insightContext_statistics_baseline_average', insightDetails_insightContext_statistics_baseline_average,
+            'insightDetails_insightContext_statistics_insight_average', insightDetails_insightContext_statistics_insight_average,
+            'insightDetails_insightContext_statistics_insightDuration', insightDetails_insightContext_statistics_insightDuration,
+            'insightDetails_insightContext_statistics_baselineDuration', insightDetails_insightContext_statistics_baselineDuration,
+            'insightDetails_insightContext_attributions', insightDetails_insightContext_attributions,
+            'eventVersion', eventVersion
+          ))

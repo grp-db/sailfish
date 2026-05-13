@@ -1,10 +1,11 @@
 # Cloudflare HTTP Requests → OCSF HTTP Activity, Detection Finding
 # Format: JSONL delivered via Logpush to cloud storage
+# Covers: all HTTP/HTTPS requests evaluated by Cloudflare; firewall block/challenge actions also emit a Detection Finding
 # Documentation: https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/zone/http_requests/
 name: cloudflare_http_requests
 title: "Cloudflare HTTP Requests"
 description: "Cloudflare HTTP Requests logs from Logpush"
-author: "grp"
+author: "Databricks Community"
 
 autoloader:
   inputs:

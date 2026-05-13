@@ -5,7 +5,7 @@
 name: azure_firewall
 title: "Azure Firewall"
 description: "Azure Firewall logs from Azure Monitor diagnostic settings"
-author: "grp"
+author: "Databricks Community"
 
 autoloader:
   inputs:

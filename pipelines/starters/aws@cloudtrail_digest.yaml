@@ -1,6 +1,9 @@
-# Log documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-digest-file-structure.html
-title: AWS CloudTrail Digest
+# AWS CloudTrail Digest → OCSF File Hosting Activity
+# Format: JSON (DigestLogFiles[] wrapped) delivered to S3 by CloudTrail
+# Covers: hourly log-integrity attestations recording file hashes and chain-of-trust metadata (MITRE T1562.008)
+# Documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-digest-file-structure.html
 name: aws_cloudtrail_digest
+title: "AWS CloudTrail Digest"
 description: "AWS CloudTrail Integrity Digest files — hourly log-integrity attestations recording file hashes and chain-of-trust metadata for CloudTrail log files. Useful for detecting log tampering (MITRE T1562.008) and providing SOC2/PCI/HIPAA audit evidence."
 author: "Databricks Community"
 

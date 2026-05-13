@@ -1,11 +1,11 @@
-# AWS WAF v2 Logs → OCSF HTTP Activity + Detection Finding
+# AWS WAF Logs → OCSF HTTP Activity + Detection Finding
 # Format: JSONL delivered to S3 via Kinesis Firehose or direct logging
 # Covers: all WAF-evaluated HTTP requests; block/challenge actions also emit a Detection Finding
 # Documentation: https://docs.aws.amazon.com/waf/latest/developerguide/logging-fields.html
-name: aws_waf_v2
-title: "AWS WAF v2"
-description: "AWS WAF v2 logs from S3 or Kinesis Firehose delivery"
-author: "grp"
+name: aws_waf
+title: "AWS WAF"
+description: "AWS WAF logs from S3 or Kinesis Firehose delivery"
+author: "Databricks Community"
 
 autoloader:
   inputs:
@@ -13,19 +13,19 @@ autoloader:
   format: json
 
 bronze:
-  name: aws_waf_v2_bronze
+  name: aws_waf_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
   preTransform:
     -
       - CAST('aws' AS STRING) AS source
-      - CAST('waf_v2' AS STRING) AS sourcetype
+      - CAST('waf' AS STRING) AS sourcetype
       - CAST(try_variant_get(data, '$.timestamp', 'long') / 1000.0 AS TIMESTAMP) as time
       - "data"
 
 silver:
   transform:
-    - name: aws_waf_v2_silver
+    - name: aws_waf_silver
       clusterBy: [time]
       filter: data is not null
       fields:
@@ -101,7 +101,7 @@ gold:
   # HTTP ACTIVITY — all WAF-evaluated requests
   # ==========================================================================
   - name: http_activity
-    input: aws_waf_v2_silver
+    input: aws_waf_silver
     fields:
       - name: time
         from: time
@@ -250,11 +250,11 @@ gold:
       - name: metadata.log_provider
         literal: aws
       - name: metadata.log_name
-        literal: waf_v2
+        literal: waf
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        literal: "aws@waf_v2:version@1.0"
+        literal: "aws@waf:version@1.0"
       - name: metadata.event_code
         from: action
       - name: metadata.processed_time
@@ -295,7 +295,7 @@ gold:
   # DETECTION FINDING — WAF block/challenge actions (security findings)
   # ==========================================================================
   - name: detection_finding
-    input: aws_waf_v2_silver
+    input: aws_waf_silver
     filter: action IN ('BLOCK', 'CAPTCHA', 'CHALLENGE')
     fields:
       - name: time
@@ -431,11 +431,11 @@ gold:
       - name: metadata.log_provider
         literal: aws
       - name: metadata.log_name
-        literal: waf_v2
+        literal: waf
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
-        literal: "aws@waf_v2:version@1.0"
+        literal: "aws@waf:version@1.0"
       - name: metadata.event_code
         from: action
       - name: metadata.processed_time
