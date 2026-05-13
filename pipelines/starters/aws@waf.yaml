@@ -1,0 +1,462 @@
+# AWS WAF v2 Logs → OCSF HTTP Activity + Detection Finding
+# Format: JSONL delivered to S3 via Kinesis Firehose or direct logging
+# Covers: all WAF-evaluated HTTP requests; block/challenge actions also emit a Detection Finding
+# Documentation: https://docs.aws.amazon.com/waf/latest/developerguide/logging-fields.html
+name: aws_waf_v2
+title: "AWS WAF v2"
+description: "AWS WAF v2 logs from S3 or Kinesis Firehose delivery"
+author: "grp"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/waf/   # CHANGE ME
+  format: json
+
+bronze:
+  name: aws_waf_v2_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('waf_v2' AS STRING) AS sourcetype
+      - CAST(try_variant_get(data, '$.timestamp', 'long') / 1000.0 AS TIMESTAMP) as time
+      - "data"
+
+silver:
+  transform:
+    - name: aws_waf_v2_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Core fields ------------
+        - name: action
+          expr: try_variant_get(data, '$.action', 'string')
+        - name: formatVersion
+          expr: try_variant_get(data, '$.formatVersion', 'int')
+        - name: timestamp
+          expr: try_variant_get(data, '$.timestamp', 'long')
+        - name: webaclId
+          expr: try_variant_get(data, '$.webaclId', 'string')
+        # ------------ Rule fields ------------
+        - name: terminatingRuleId
+          expr: try_variant_get(data, '$.terminatingRuleId', 'string')
+        - name: terminatingRuleType
+          expr: try_variant_get(data, '$.terminatingRuleType', 'string')
+        - name: terminatingRuleMatchDetails
+          expr: try_variant_get(data, '$.terminatingRuleMatchDetails', 'variant')
+        - name: nonTerminatingMatchingRules
+          expr: try_variant_get(data, '$.nonTerminatingMatchingRules', 'variant')
+        - name: rateBasedRuleList
+          expr: try_variant_get(data, '$.rateBasedRuleList', 'variant')
+        - name: ruleGroupList
+          expr: try_variant_get(data, '$.ruleGroupList', 'variant')
+        - name: labels
+          expr: try_variant_get(data, '$.labels', 'variant')
+        # ------------ HTTP request fields ------------
+        - name: httpRequest_clientIp
+          expr: try_variant_get(data, '$.httpRequest.clientIp', 'string')
+        - name: httpRequest_country
+          expr: NULLIF(try_variant_get(data, '$.httpRequest.country', 'string'), '-')
+        - name: httpRequest_httpMethod
+          expr: try_variant_get(data, '$.httpRequest.httpMethod', 'string')
+        - name: httpRequest_httpVersion
+          expr: try_variant_get(data, '$.httpRequest.httpVersion', 'string')
+        - name: httpRequest_uri
+          expr: try_variant_get(data, '$.httpRequest.uri', 'string')
+        - name: httpRequest_args
+          expr: NULLIF(try_variant_get(data, '$.httpRequest.args', 'string'), '')
+        - name: httpRequest_requestId
+          expr: try_variant_get(data, '$.httpRequest.requestId', 'string')
+        - name: httpRequest_headers
+          expr: try_variant_get(data, '$.httpRequest.headers', 'variant')
+        # ------------ Source / TLS fields ------------
+        - name: httpSourceName
+          expr: try_variant_get(data, '$.httpSourceName', 'string')
+        - name: httpSourceId
+          expr: try_variant_get(data, '$.httpSourceId', 'string')
+        - name: ja3Fingerprint
+          expr: NULLIF(try_variant_get(data, '$.ja3Fingerprint', 'string'), '')
+        - name: ja4Fingerprint
+          expr: NULLIF(try_variant_get(data, '$.ja4Fingerprint', 'string'), '')
+        # ------------ Response fields ------------
+        - name: responseCodeSent
+          expr: try_variant_get(data, '$.responseCodeSent', 'int')
+        - name: requestHeadersInserted
+          expr: try_variant_get(data, '$.requestHeadersInserted', 'variant')
+        # ------------ CAPTCHA / Challenge ------------
+        - name: captchaResponse
+          expr: try_variant_get(data, '$.captchaResponse', 'variant')
+        - name: challengeResponse
+          expr: try_variant_get(data, '$.challengeResponse', 'variant')
+        # ------------ Oversize fields ------------
+        - name: oversizeFields
+          expr: try_variant_get(data, '$.oversizeFields', 'variant')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # HTTP ACTIVITY — all WAF-evaluated requests
+  # ==========================================================================
+  - name: http_activity
+    input: aws_waf_v2_silver
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN httpRequest_httpMethod = 'CONNECT' THEN 1
+            WHEN httpRequest_httpMethod = 'DELETE'  THEN 2
+            WHEN httpRequest_httpMethod = 'GET'     THEN 3
+            WHEN httpRequest_httpMethod = 'HEAD'    THEN 4
+            WHEN httpRequest_httpMethod = 'OPTIONS' THEN 5
+            WHEN httpRequest_httpMethod = 'POST'    THEN 6
+            WHEN httpRequest_httpMethod = 'PUT'     THEN 7
+            WHEN httpRequest_httpMethod = 'TRACE'   THEN 8
+            WHEN httpRequest_httpMethod = 'PATCH'   THEN 99
+            ELSE 0
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN httpRequest_httpMethod IS NULL THEN 'Unknown'
+            ELSE CONCAT(UPPER(SUBSTRING(httpRequest_httpMethod, 1, 1)),
+              LOWER(SUBSTRING(httpRequest_httpMethod, 2)))
+          END
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4002 AS INT)
+      - name: class_name
+        literal: HTTP Activity
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'BLOCK' THEN 3
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 2
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN action = 'BLOCK' THEN 'Medium'
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Low'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'ALLOW' THEN 1
+            WHEN action = 'BLOCK' THEN 2
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 99
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN action = 'ALLOW' THEN 'Success'
+            WHEN action = 'BLOCK' THEN 'Failure'
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        expr: CAST(responseCodeSent AS STRING)
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'ALLOW' THEN 1
+            WHEN action = 'BLOCK' THEN 2
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 99
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action = 'ALLOW' THEN 'Allowed'
+            WHEN action = 'BLOCK' THEN 'Denied'
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'ALLOW' THEN 1
+            WHEN action = 'BLOCK' THEN 2
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 14
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN action = 'ALLOW' THEN 'Allowed'
+            WHEN action = 'BLOCK' THEN 'Blocked'
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Delayed'
+            ELSE 'Unknown'
+          END
+      - name: message
+        expr: |
+          concat(
+            action, ' ', COALESCE(httpRequest_httpMethod, ''), ' ',
+            COALESCE(httpRequest_uri, ''),
+            ' rule=', COALESCE(terminatingRuleId, 'Default_Action'),
+            ' (', COALESCE(terminatingRuleType, ''), ')')
+      # ------------ HTTP request ------------
+      - name: http_request.http_method
+        from: httpRequest_httpMethod
+      - name: http_request.url
+        from: httpRequest_uri
+      - name: http_request.args
+        from: httpRequest_args
+      - name: http_request.version
+        from: httpRequest_httpVersion
+      # ------------ Source endpoint (client) ------------
+      - name: src_endpoint.ip
+        from: httpRequest_clientIp
+      - name: src_endpoint.location.country
+        from: httpRequest_country
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        literal: tcp
+      - name: connection_info.protocol_num
+        expr: CAST(6 AS INT)
+      - name: connection_info.direction_id
+        expr: CAST(1 AS INT)
+      - name: connection_info.direction
+        literal: Inbound
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: AWS WAF
+      - name: metadata.product.vendor_name
+        literal: AWS
+      - name: metadata.uid
+        from: httpRequest_requestId
+      - name: metadata.tenant_uid
+        expr: REGEXP_EXTRACT(webaclId, ':([0-9]+):', 1)
+      - name: metadata.log_provider
+        literal: aws
+      - name: metadata.log_name
+        literal: waf_v2
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "aws@waf_v2:version@1.0"
+      - name: metadata.event_code
+        from: action
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
+              httpRequest_clientIp),
+            named_struct('name', 'http_request.url', 'type', 'URL String', 'value',
+              httpRequest_uri),
+            named_struct('name', 'ja3_fingerprint', 'type', 'Hash', 'value',
+              ja3Fingerprint),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Account Object: uid', 'value',
+              REGEXP_EXTRACT(webaclId, ':([0-9]+):', 1))
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'httpSourceName', httpSourceName,
+            'httpSourceId', httpSourceId,
+            'terminatingRuleId', terminatingRuleId,
+            'terminatingRuleType', terminatingRuleType,
+            'ja3Fingerprint', ja3Fingerprint,
+            'ja4Fingerprint', ja4Fingerprint,
+            'webaclId', webaclId,
+            'formatVersion', formatVersion
+          ))
+
+  # ==========================================================================
+  # DETECTION FINDING — WAF block/challenge actions (security findings)
+  # ==========================================================================
+  - name: detection_finding
+    input: aws_waf_v2_silver
+    filter: action IN ('BLOCK', 'CAPTCHA', 'CHALLENGE')
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: activity
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: is_alert
+        expr: TRUE
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'BLOCK' THEN 4
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN action = 'BLOCK' THEN 'High'
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Medium'
+            ELSE 'Informational'
+          END
+      - name: confidence_id
+        expr: |
+          CAST(CASE
+            WHEN terminatingRuleType IN ('MANAGED_RULE_GROUP', 'RATE_BASED') THEN 3
+            WHEN terminatingRuleType = 'REGULAR' THEN 2
+            ELSE 1
+          END AS INT)
+      - name: confidence
+        expr: |
+          CASE
+            WHEN terminatingRuleType IN ('MANAGED_RULE_GROUP', 'RATE_BASED') THEN 'High'
+            WHEN terminatingRuleType = 'REGULAR' THEN 'Medium'
+            ELSE 'Low'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'BLOCK' THEN 2
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 99
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action = 'BLOCK' THEN 'Denied'
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'BLOCK' THEN 2
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 14
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN action = 'BLOCK' THEN 'Blocked'
+            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Delayed'
+            ELSE 'Unknown'
+          END
+      - name: message
+        expr: |
+          concat(
+            'AWS WAF ', action, ': ',
+            COALESCE(httpRequest_httpMethod, ''), ' ', COALESCE(httpRequest_uri, ''),
+            ' from ', COALESCE(httpRequest_clientIp, ''),
+            ' rule=', COALESCE(terminatingRuleId, ''),
+            ' (', COALESCE(terminatingRuleType, ''), ')')
+      # ------------ Finding info ------------
+      - name: finding_info.title
+        expr: |
+          concat('AWS WAF ', action, ' by ',
+            COALESCE(terminatingRuleType, ''), ' rule: ',
+            COALESCE(terminatingRuleId, ''))
+      - name: finding_info.uid
+        from: httpRequest_requestId
+      - name: finding_info.desc
+        expr: |
+          concat(action, ' ', COALESCE(httpRequest_httpMethod, ''), ' ',
+            COALESCE(httpRequest_uri, ''), ' from ', COALESCE(httpRequest_clientIp, ''),
+            ' (', COALESCE(httpRequest_country, ''), ')')
+      - name: finding_info.analytic.name
+        literal: AWS WAF
+      - name: finding_info.analytic.type
+        literal: Rule
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      - name: finding_info.analytic.category
+        from: terminatingRuleType
+      # ------------ Device ------------
+      - name: device.name
+        from: httpSourceId
+      - name: device.type
+        from: httpSourceName
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: AWS WAF
+      - name: metadata.product.vendor_name
+        literal: AWS
+      - name: metadata.uid
+        from: httpRequest_requestId
+      - name: metadata.tenant_uid
+        expr: REGEXP_EXTRACT(webaclId, ':([0-9]+):', 1)
+      - name: metadata.log_provider
+        literal: aws
+      - name: metadata.log_name
+        literal: waf_v2
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "aws@waf_v2:version@1.0"
+      - name: metadata.event_code
+        from: action
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
+              httpRequest_clientIp),
+            named_struct('name', 'http_request.url', 'type', 'URL String', 'value',
+              httpRequest_uri),
+            named_struct('name', 'finding_info.uid', 'type', 'Resource UID', 'value',
+              terminatingRuleId),
+            named_struct('name', 'src_endpoint.location.country', 'type', 'Country', 'value',
+              httpRequest_country),
+            named_struct('name', 'ja3_fingerprint', 'type', 'Hash', 'value',
+              ja3Fingerprint)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
