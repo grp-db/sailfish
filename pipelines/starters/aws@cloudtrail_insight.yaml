@@ -3,7 +3,7 @@
 # Covers: ApiCallRateInsight and ApiErrorRateInsight anomaly detection events (Start + End pairs)
 # Documentation: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-insights-fields-trails.html
 name: aws_cloudtrail_insight
-title: "AWS CloudTrail Insights"
+title: "AWS CloudTrail Insight"
 description: "AWS CloudTrail Insights anomaly detection events for unusual API call rates and error rates"
 author: "Databricks Community"
 
@@ -104,13 +104,7 @@ gold:
             WHEN insightDetails_state = 'End'   THEN 'Close'
             ELSE 'Unknown'
           END
-      - name: activity
-        expr: |
-          CASE
-            WHEN insightDetails_state = 'Start' THEN 'Create'
-            WHEN insightDetails_state = 'End'   THEN 'Close'
-            ELSE 'Unknown'
-          END
+
       - name: category_uid
         expr: CAST(2 AS INT)
       - name: category_name

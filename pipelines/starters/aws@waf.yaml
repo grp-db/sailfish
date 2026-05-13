@@ -306,8 +306,6 @@ gold:
         expr: CAST(1 AS INT)
       - name: activity_name
         literal: Create
-      - name: activity
-        literal: Create
       - name: category_uid
         expr: CAST(2 AS INT)
       - name: category_name
