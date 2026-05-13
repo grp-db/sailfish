@@ -22,6 +22,7 @@ resources:
       catalog:    ${var.gold_catalog}
       schema:     ${var.gold_database}
       serverless: true
+      # usage_policy: ""
       continuous: false
 
       event_log:
@@ -31,9 +32,9 @@ resources:
 
       # ── Custom tags (optional) ────────────────────────────────────────────
       # tags:
-      #   team:        security
       #   environment: ${bundle.target}
-      #   source:      ${var.source}
+      #   project:     ""
+      #   team:        ""
 
       permissions:
         - level: CAN_VIEW

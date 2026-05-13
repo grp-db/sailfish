@@ -114,6 +114,10 @@ targets:
     presets:
       pipelines_development: true
       trigger_pause_status: PAUSED
+      # tags:
+      #   environment: ${bundle.target}
+      #   project:     dsl_lite
+      #   team:        ""
 
   stg:
     mode: production
@@ -121,15 +125,19 @@ targets:
       host: ""
       profile: DEFAULT
       root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # run_as:
+    #   service_principal_name: ""
     variables:
       bronze_catalog: ""
       silver_catalog: ""
       gold_catalog:   ""
-      bronze_database: ""
-      silver_database: ""
-      gold_database:   ""
     presets:
+      pipelines_development: false
       trigger_pause_status: PAUSED
+      # tags:
+      #   environment: ${bundle.target}
+      #   project:     dsl_lite
+      #   team:        ""
 
   prd:
     mode: production
@@ -137,12 +145,16 @@ targets:
       host: ""
       profile: DEFAULT
       root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # run_as:
+    #   service_principal_name: ""
     variables:
       bronze_catalog: ""
       silver_catalog: ""
       gold_catalog:   ""
-      bronze_database: ""
-      silver_database: ""
-      gold_database:   ""
     presets:
+      pipelines_development: false
       trigger_pause_status: UNPAUSED
+      # tags:
+      #   environment: ${bundle.target}
+      #   project:     dsl_lite
+      #   team:        ""
