@@ -123,7 +123,6 @@ targets:
     mode: production
     workspace:
       host: ""
-      profile: DEFAULT
       root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
     # run_as:
     #   service_principal_name: ""
@@ -143,7 +142,6 @@ targets:
     mode: production
     workspace:
       host: ""
-      profile: DEFAULT
       root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
     # run_as:
     #   service_principal_name: ""

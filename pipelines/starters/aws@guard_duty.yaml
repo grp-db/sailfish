@@ -2,7 +2,7 @@
 # Format: JSON exported to S3 via GuardDuty publishing destination
 # Covers: findings including threat type, severity, and resource detail; supports EventBridge delivery (detail.*)
 # Documentation: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-summary.html
-name: aws_guardduty
+name: aws_guard_duty
 title: "AWS GuardDuty"
 description: "AWS GuardDuty security findings exported as JSON"
 author: "grp"
@@ -13,7 +13,7 @@ autoloader:
   format: json
 
 bronze:
-  name: aws_guardduty_bronze
+  name: aws_guard_duty_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
   preTransform:
@@ -28,7 +28,7 @@ bronze:
 
 silver:
   transform:
-    - name: aws_guardduty_silver
+    - name: aws_guard_duty_silver
       clusterBy: [time]
       filter: data is not null
       fields:
@@ -201,7 +201,7 @@ gold:
   # DETECTION FINDING — all GuardDuty findings
   # ==========================================================================
   - name: detection_finding
-    input: aws_guardduty_silver
+    input: aws_guard_duty_silver
     fields:
       - name: time
         from: time
