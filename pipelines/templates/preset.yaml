@@ -3,9 +3,10 @@
 # Covers: <event types or OCSF tables this preset populates>
 # Documentation: <vendor log format documentation URL>
 
+title: "<Source> <Source_type>"
 name: <source>_<source_type>
 description: "<Source> <source_type> logs"
-title: "<Source> <Source_type>"
+author: "Databricks Community"
 
 # ── Auto Loader ────────────────────────────────────────────────────────────────
 autoloader:

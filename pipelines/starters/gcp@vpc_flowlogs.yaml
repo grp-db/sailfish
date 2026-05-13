@@ -1,10 +1,10 @@
 # GCP VPC Flow Logs preset
 # Format: NDJSON (one Cloud Logging log entry per line) exported from Cloud Logging to Cloud Storage
 # Documentation: https://cloud.google.com/vpc/docs/about-flow-logs-records
-name: gcp_vpc_flowlogs
 title: "GCP VPC Flow Logs"
-author: "Databricks Community"
+name: gcp_vpc_flowlogs
 description: "GCP VPC Flow Logs in JSON format exported from Cloud Logging to Cloud Storage"
+author: "Databricks Community"
 
 autoloader:
   inputs:
