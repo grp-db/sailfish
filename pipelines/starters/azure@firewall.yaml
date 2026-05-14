@@ -37,30 +37,30 @@ silver:
         - name: resourceId
           expr: try_variant_get(data, '$.resourceId', 'string')
         # ------------ Structured fields (AZFWxxx categories) ------------
-        - name: Action
+        - name: properties_Action
           expr: try_variant_get(data, '$.properties.Action', 'string')
-        - name: SourceIp
+        - name: properties_SourceIp
           expr: try_variant_get(data, '$.properties.SourceIp', 'string')
-        - name: SourcePort
+        - name: properties_SourcePort
           expr: try_variant_get(data, '$.properties.SourcePort', 'int')
-        - name: DestinationIp
+        - name: properties_DestinationIp
           expr: try_variant_get(data, '$.properties.DestinationIp', 'string')
-        - name: DestinationPort
+        - name: properties_DestinationPort
           expr: try_variant_get(data, '$.properties.DestinationPort', 'int')
-        - name: Protocol
+        - name: properties_Protocol
           expr: UPPER(try_variant_get(data, '$.properties.Protocol', 'string'))
-        - name: Fqdn
+        - name: properties_Fqdn
           expr: NULLIF(try_variant_get(data, '$.properties.Fqdn', 'string'), '')
-        - name: PolicyName
+        - name: properties_PolicyName
           expr: try_variant_get(data, '$.properties.PolicyName', 'string')
-        - name: RuleName
+        - name: properties_RuleName
           expr: try_variant_get(data, '$.properties.RuleName', 'string')
-        - name: RuleCollectionName
+        - name: properties_RuleCollectionName
           expr: try_variant_get(data, '$.properties.RuleCollectionName', 'string')
-        - name: RuleCollectionGroupName
+        - name: properties_RuleCollectionGroupName
           expr: try_variant_get(data, '$.properties.RuleCollectionGroupName', 'string')
         # ------------ DNS query fields (AZFWDnsQuery + legacy AzureFirewallDnsProxy) ------------
-        - name: QueryName
+        - name: properties_QueryName
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.QueryName', 'string'),
@@ -70,7 +70,7 @@ silver:
               NULLIF(REGEXP_EXTRACT(
                 try_variant_get(data, '$.properties.msg', 'string'),
                 'Error: \\d+ ([^ .]+\\.[^ ]+)\\.', 1), ''))
-        - name: QueryType
+        - name: properties_QueryType
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.QueryType', 'string'),
@@ -80,20 +80,20 @@ silver:
               NULLIF(REGEXP_EXTRACT(
                 try_variant_get(data, '$.properties.msg', 'string'),
                 'Error: \\d+ [^ ]+\\. (\\w+):', 1), ''))
-        - name: ResponseCode
+        - name: properties_ResponseCode
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.ResponseCode', 'string'),
               NULLIF(REGEXP_EXTRACT(
                 try_variant_get(data, '$.properties.msg', 'string'),
                 '(?:true|false) \\d+ (\\w+) ', 1), ''))
-        - name: ResponseFlags
+        - name: properties_ResponseFlags
           expr: try_variant_get(data, '$.properties.ResponseFlags', 'string')
-        - name: RequestSize
+        - name: properties_RequestSize
           expr: try_variant_get(data, '$.properties.RequestSize', 'int')
-        - name: ResponseSize
+        - name: properties_ResponseSize
           expr: try_variant_get(data, '$.properties.ResponseSize', 'int')
-        - name: DnsServerIp
+        - name: properties_DnsServerIp
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.DnsServerIp', 'string'),
@@ -116,22 +116,22 @@ silver:
               try_variant_get(data, '$.properties.msg', 'string'),
               'Error: (.*)', 1), '')
         # ------------ NAT fields (AZFWNatRule) ------------
-        - name: TranslatedIp
+        - name: properties_TranslatedIp
           expr: try_variant_get(data, '$.properties.TranslatedIp', 'string')
-        - name: TranslatedPort
+        - name: properties_TranslatedPort
           expr: try_variant_get(data, '$.properties.TranslatedPort', 'int')
         # ------------ Threat Intel fields (AZFWThreatIntel) ------------
-        - name: ThreatDescription
+        - name: properties_ThreatDescription
           expr: try_variant_get(data, '$.properties.ThreatDescription', 'string')
         # ------------ IDPS fields (AZFWIdpsSignature) ------------
-        - name: SignatureId
+        - name: properties_SignatureId
           expr: try_variant_get(data, '$.properties.SignatureId', 'string')
-        - name: Description
+        - name: properties_Description
           expr: try_variant_get(data, '$.properties.Description', 'string')
-        - name: Severity
+        - name: properties_Severity
           expr: try_variant_get(data, '$.properties.Severity', 'int')
         # ------------ Legacy msg field (AzureFirewallxxx categories) ------------
-        - name: msg
+        - name: properties_msg
           expr: try_variant_get(data, '$.properties.msg', 'string')
       utils:
         unreferencedColumns:
@@ -168,8 +168,8 @@ gold:
       - name: severity_id
         expr: |
           CAST(CASE
-            WHEN COALESCE(Action, '') = 'Deny'
-              OR msg LIKE '%Action: Deny%' THEN 3
+            WHEN COALESCE(properties_Action, '') = 'Deny'
+              OR properties_msg LIKE '%Action: Deny%' THEN 3
             ELSE 1
           END AS INT)
       - name: severity
@@ -187,21 +187,21 @@ gold:
       - name: message
         expr: |
           CASE
-            WHEN msg IS NOT NULL THEN msg
+            WHEN properties_msg IS NOT NULL THEN properties_msg
             ELSE concat(
-              COALESCE(Action, ''), ' ',
-              COALESCE(Protocol, ''), ' ',
-              COALESCE(SourceIp, ''), ':', COALESCE(CAST(SourcePort AS STRING), ''),
+              COALESCE(properties_Action, ''), ' ',
+              COALESCE(properties_Protocol, ''), ' ',
+              COALESCE(properties_SourceIp, ''), ':', COALESCE(CAST(properties_SourcePort AS STRING), ''),
               ' -> ',
-              COALESCE(COALESCE(Fqdn, DestinationIp), ''), ':', COALESCE(CAST(DestinationPort AS STRING), ''),
-              ' rule=', COALESCE(RuleName, ''))
+              COALESCE(COALESCE(properties_Fqdn, properties_DestinationIp), ''), ':', COALESCE(CAST(properties_DestinationPort AS STRING), ''),
+              ' rule=', COALESCE(properties_RuleName, ''))
           END
       # ------------ Status / Action / Disposition ------------
       - name: status_id
         expr: |
           CAST(CASE
-            WHEN Action = 'Allow' OR msg LIKE '%Action: Allow%' THEN 1
-            WHEN Action = 'Deny' OR msg LIKE '%Action: Deny%' THEN 2
+            WHEN properties_Action = 'Allow' OR properties_msg LIKE '%Action: Allow%' THEN 1
+            WHEN properties_Action = 'Deny' OR properties_msg LIKE '%Action: Deny%' THEN 2
             ELSE 0
           END AS INT)
       - name: status
@@ -214,8 +214,8 @@ gold:
       - name: action_id
         expr: |
           CAST(CASE
-            WHEN Action = 'Allow' OR msg LIKE '%Action: Allow%' THEN 1
-            WHEN Action = 'Deny' OR msg LIKE '%Action: Deny%' THEN 2
+            WHEN properties_Action = 'Allow' OR properties_msg LIKE '%Action: Allow%' THEN 1
+            WHEN properties_Action = 'Deny' OR properties_msg LIKE '%Action: Deny%' THEN 2
             ELSE 0
           END AS INT)
       - name: action
@@ -242,29 +242,29 @@ gold:
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
         expr: |
-          COALESCE(SourceIp,
-            NULLIF(REGEXP_EXTRACT(msg, 'from (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))
+          COALESCE(properties_SourceIp,
+            NULLIF(REGEXP_EXTRACT(properties_msg, 'from (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))
       - name: src_endpoint.port
         expr: |
-          COALESCE(SourcePort,
-            TRY_CAST(NULLIF(REGEXP_EXTRACT(msg, 'from \\d+\\.\\d+\\.\\d+\\.\\d+:(\\d+)', 1), '') AS INT))
+          COALESCE(properties_SourcePort,
+            TRY_CAST(NULLIF(REGEXP_EXTRACT(properties_msg, 'from \\d+\\.\\d+\\.\\d+\\.\\d+:(\\d+)', 1), '') AS INT))
       - name: dst_endpoint.ip
         expr: |
-          COALESCE(DestinationIp,
-            NULLIF(REGEXP_EXTRACT(msg, 'to (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))
+          COALESCE(properties_DestinationIp,
+            NULLIF(REGEXP_EXTRACT(properties_msg, 'to (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))
       - name: dst_endpoint.port
         expr: |
-          COALESCE(DestinationPort,
-            TRY_CAST(NULLIF(REGEXP_EXTRACT(msg, 'to \\d+\\.\\d+\\.\\d+\\.\\d+:(\\d+)', 1), '') AS INT))
+          COALESCE(properties_DestinationPort,
+            TRY_CAST(NULLIF(REGEXP_EXTRACT(properties_msg, 'to \\d+\\.\\d+\\.\\d+\\.\\d+:(\\d+)', 1), '') AS INT))
       - name: dst_endpoint.domain
         expr: |
-          COALESCE(Fqdn,
-            NULLIF(REGEXP_EXTRACT(msg, 'to ([a-zA-Z][a-zA-Z0-9.-]+):', 1), ''))
+          COALESCE(properties_Fqdn,
+            NULLIF(REGEXP_EXTRACT(properties_msg, 'to ([a-zA-Z][a-zA-Z0-9.-]+):', 1), ''))
       # ------------ Connection info ------------
       - name: connection_info.protocol_name
         expr: |
-          LOWER(COALESCE(Protocol,
-            NULLIF(REGEXP_EXTRACT(msg, '^(\\w+) request', 1), '')))
+          LOWER(COALESCE(properties_Protocol,
+            NULLIF(REGEXP_EXTRACT(properties_msg, '^(\\w+) request', 1), '')))
       - name: connection_info.direction_id
         expr: CAST(1 AS INT)
       - name: connection_info.direction
@@ -272,8 +272,8 @@ gold:
       # ------------ Policy ------------
       - name: policy.name
         expr: |
-          COALESCE(RuleName,
-            NULLIF(REGEXP_EXTRACT(msg, 'Rule: (\\S+)', 1), ''))
+          COALESCE(properties_RuleName,
+            NULLIF(REGEXP_EXTRACT(properties_msg, 'Rule: (\\S+)', 1), ''))
       # ------------ Cloud context ------------
       - name: cloud.provider
         literal: Azure
@@ -305,17 +305,17 @@ gold:
         expr: |
           filter(array(
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
-              COALESCE(SourceIp,
-                NULLIF(REGEXP_EXTRACT(msg, 'from (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))),
+              COALESCE(properties_SourceIp,
+                NULLIF(REGEXP_EXTRACT(properties_msg, 'from (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))),
             named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value',
-              COALESCE(DestinationIp,
-                NULLIF(REGEXP_EXTRACT(msg, 'to (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))),
+              COALESCE(properties_DestinationIp,
+                NULLIF(REGEXP_EXTRACT(properties_msg, 'to (\\d+\\.\\d+\\.\\d+\\.\\d+)', 1), ''))),
             named_struct('name', 'dst_endpoint.domain', 'type', 'Hostname', 'value',
-              COALESCE(Fqdn,
-                NULLIF(REGEXP_EXTRACT(msg, 'to ([a-zA-Z][a-zA-Z0-9.-]+):', 1), ''))),
+              COALESCE(properties_Fqdn,
+                NULLIF(REGEXP_EXTRACT(properties_msg, 'to ([a-zA-Z][a-zA-Z0-9.-]+):', 1), ''))),
             named_struct('name', 'policy.name', 'type', 'Resource UID', 'value',
-              COALESCE(RuleName,
-                NULLIF(REGEXP_EXTRACT(msg, 'Rule: (\\S+)', 1), '')))
+              COALESCE(properties_RuleName,
+                NULLIF(REGEXP_EXTRACT(properties_msg, 'Rule: (\\S+)', 1), '')))
           ), x -> x.value IS NOT NULL)
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
@@ -325,10 +325,10 @@ gold:
             'category', category,
             'operationName', operationName,
             'resourceId', resourceId,
-            'RuleCollectionName', RuleCollectionName,
-            'RuleCollectionGroupName', RuleCollectionGroupName,
-            'TranslatedIp', TranslatedIp,
-            'TranslatedPort', TranslatedPort
+            'RuleCollectionName', properties_RuleCollectionName,
+            'RuleCollectionGroupName', properties_RuleCollectionGroupName,
+            'TranslatedIp', properties_TranslatedIp,
+            'TranslatedPort', properties_TranslatedPort
           ))
 
   # ==========================================================================
@@ -367,18 +367,18 @@ gold:
       - name: message
         expr: |
           CASE
-            WHEN msg IS NOT NULL THEN msg
+            WHEN properties_msg IS NOT NULL THEN properties_msg
             ELSE concat(
-              'DNS ', COALESCE(QueryType, ''), ' ',
-              COALESCE(QueryName, ''),
-              ' -> ', COALESCE(ResponseCode, ''))
+              'DNS ', COALESCE(properties_QueryType, ''), ' ',
+              COALESCE(properties_QueryName, ''),
+              ' -> ', COALESCE(properties_ResponseCode, ''))
           END
       # ------------ Status ------------
       - name: status_id
         expr: |
           CAST(CASE
-            WHEN ResponseCode = 'NOERROR' THEN 1
-            WHEN ResponseCode IS NOT NULL THEN 2
+            WHEN properties_ResponseCode = 'NOERROR' THEN 1
+            WHEN properties_ResponseCode IS NOT NULL THEN 2
             ELSE 0
           END AS INT)
       - name: status
@@ -389,12 +389,12 @@ gold:
             ELSE 'Unknown'
           END
       - name: status_code
-        from: ResponseCode
+        from: properties_ResponseCode
       - name: action_id
         expr: |
           CAST(CASE
-            WHEN Action = 'Allow' THEN 1
-            WHEN Action = 'Deny' THEN 2
+            WHEN properties_Action = 'Allow' THEN 1
+            WHEN properties_Action = 'Deny' THEN 2
             ELSE 0
           END AS INT)
       - name: action
@@ -408,16 +408,16 @@ gold:
         from: dns_error
       # ------------ DNS fields ------------
       - name: query.hostname
-        from: QueryName
+        from: properties_QueryName
       - name: query.type
-        from: QueryType
+        from: properties_QueryType
       - name: rcode
-        from: ResponseCode
+        from: properties_ResponseCode
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
-        expr: COALESCE(SourceIp, dns_src_ip)
+        expr: COALESCE(properties_SourceIp, dns_src_ip)
       - name: dst_endpoint.ip
-        from: DnsServerIp
+        from: properties_DnsServerIp
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -445,10 +445,10 @@ gold:
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'query.hostname', 'type', 'Hostname', 'value', QueryName),
+            named_struct('name', 'query.hostname', 'type', 'Hostname', 'value', properties_QueryName),
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
-              COALESCE(SourceIp, dns_src_ip)),
-            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', DnsServerIp)
+              COALESCE(properties_SourceIp, dns_src_ip)),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', properties_DnsServerIp)
           ), x -> x.value IS NOT NULL)
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
@@ -457,9 +457,9 @@ gold:
           to_variant_object(named_struct(
             'category', category,
             'resourceId', resourceId,
-            'RequestSize', RequestSize,
-            'ResponseSize', ResponseSize,
-            'ResponseFlags', ResponseFlags
+            'RequestSize', properties_RequestSize,
+            'ResponseSize', properties_ResponseSize,
+            'ResponseFlags', properties_ResponseFlags
           ))
 
   # ==========================================================================
@@ -489,9 +489,9 @@ gold:
         expr: |
           CAST(CASE
             WHEN category = 'AZFWThreatIntel' THEN 4
-            WHEN Severity = 1 THEN 5
-            WHEN Severity = 2 THEN 4
-            WHEN Severity = 3 THEN 3
+            WHEN properties_Severity = 1 THEN 5
+            WHEN properties_Severity = 2 THEN 4
+            WHEN properties_Severity = 3 THEN 3
             ELSE 3
           END AS INT)
       - name: severity
@@ -521,30 +521,30 @@ gold:
           CASE
             WHEN category = 'AZFWThreatIntel' THEN
               concat('Threat Intelligence: ',
-                COALESCE(ThreatDescription, ''),
-                ' from ', COALESCE(SourceIp, ''),
-                ' to ', COALESCE(COALESCE(Fqdn, DestinationIp), ''))
+                COALESCE(properties_ThreatDescription, ''),
+                ' from ', COALESCE(properties_SourceIp, ''),
+                ' to ', COALESCE(COALESCE(properties_Fqdn, properties_DestinationIp), ''))
             ELSE
               concat('IDPS Signature: ',
-                COALESCE(Description, ''),
-                ' (SID:', COALESCE(SignatureId, ''), ')')
+                COALESCE(properties_Description, ''),
+                ' (SID:', COALESCE(properties_SignatureId, ''), ')')
           END
       # ------------ Finding info ------------
       - name: finding_info.title
         expr: |
           CASE
             WHEN category = 'AZFWThreatIntel' THEN
-              COALESCE(ThreatDescription, 'Threat Intelligence Match')
+              COALESCE(properties_ThreatDescription, 'Threat Intelligence Match')
             ELSE
-              COALESCE(Description, 'IDPS Signature Match')
+              COALESCE(properties_Description, 'IDPS Signature Match')
           END
       - name: finding_info.uid
         expr: |
           CASE
-            WHEN category = 'AZFWIdpsSignature' THEN SignatureId
+            WHEN category = 'AZFWIdpsSignature' THEN properties_SignatureId
           END
       - name: finding_info.desc
-        expr: COALESCE(ThreatDescription, Description)
+        expr: COALESCE(properties_ThreatDescription, properties_Description)
       - name: finding_info.analytic.name
         expr: |
           CASE
@@ -565,7 +565,7 @@ gold:
       - name: disposition_id
         expr: |
           CASE
-            WHEN Action = 'Deny' THEN 2
+            WHEN properties_Action = 'Deny' THEN 2
             ELSE 10
           END
       - name: disposition
@@ -577,7 +577,7 @@ gold:
       - name: action_id
         expr: |
           CAST(CASE
-            WHEN Action = 'Deny' THEN 2
+            WHEN properties_Action = 'Deny' THEN 2
             ELSE 0
           END AS INT)
       - name: action
@@ -616,11 +616,11 @@ gold:
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', SourceIp),
-            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', DestinationIp),
-            named_struct('name', 'dst_endpoint.domain', 'type', 'Hostname', 'value', Fqdn),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', properties_SourceIp),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', properties_DestinationIp),
+            named_struct('name', 'dst_endpoint.domain', 'type', 'Hostname', 'value', properties_Fqdn),
             named_struct('name', 'finding_info.title', 'type', 'Resource UID', 'value',
-              COALESCE(ThreatDescription, Description))
+              COALESCE(properties_ThreatDescription, properties_Description))
           ), x -> x.value IS NOT NULL)
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
@@ -629,7 +629,7 @@ gold:
           to_variant_object(named_struct(
             'category', category,
             'operationName', operationName,
-            'SignatureId', SignatureId,
-            'Severity', Severity,
-            'ThreatDescription', ThreatDescription
+            'SignatureId', properties_SignatureId,
+            'Severity', properties_Severity,
+            'ThreatDescription', properties_ThreatDescription
           ))

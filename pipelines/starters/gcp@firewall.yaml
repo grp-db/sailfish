@@ -32,89 +32,89 @@ silver:
         # ------------ Log envelope ------------
         - name: logName
           expr: try_variant_get(data, '$.logName', 'string')
-        - name: log_severity
+        - name: severity
           expr: try_variant_get(data, '$.severity', 'string')
         - name: insertId
           expr: try_variant_get(data, '$.insertId', 'string')
         # ------------ Resource labels ------------
-        - name: resource_project_id
+        - name: resource_labels_project_id
           expr: try_variant_get(data, '$.resource.labels.project_id', 'string')
-        - name: resource_zone
+        - name: resource_labels_zone
           expr: try_variant_get(data, '$.resource.labels.zone', 'string')
-        - name: resource_subnetwork_name
+        - name: resource_labels_subnetwork_name
           expr: try_variant_get(data, '$.resource.labels.subnetwork_name', 'string')
         # ------------ Connection ------------
-        - name: src_ip
+        - name: jsonPayload_connection_src_ip
           expr: try_variant_get(data, '$.jsonPayload.connection.src_ip', 'string')
-        - name: src_port
+        - name: jsonPayload_connection_src_port
           expr: try_variant_get(data, '$.jsonPayload.connection.src_port', 'int')
-        - name: dest_ip
+        - name: jsonPayload_connection_dest_ip
           expr: try_variant_get(data, '$.jsonPayload.connection.dest_ip', 'string')
-        - name: dest_port
+        - name: jsonPayload_connection_dest_port
           expr: try_variant_get(data, '$.jsonPayload.connection.dest_port', 'int')
-        - name: protocol
+        - name: jsonPayload_connection_protocol
           expr: try_variant_get(data, '$.jsonPayload.connection.protocol', 'int')
         # ------------ Disposition ------------
-        - name: disposition
+        - name: jsonPayload_disposition
           expr: try_variant_get(data, '$.jsonPayload.disposition', 'string')
         # ------------ Rule details ------------
-        - name: rule_reference
+        - name: jsonPayload_rule_details_reference
           expr: try_variant_get(data, '$.jsonPayload.rule_details.reference', 'string')
-        - name: rule_priority
+        - name: jsonPayload_rule_details_priority
           expr: try_variant_get(data, '$.jsonPayload.rule_details.priority', 'int')
-        - name: rule_action
+        - name: jsonPayload_rule_details_action
           expr: try_variant_get(data, '$.jsonPayload.rule_details.action', 'string')
-        - name: rule_direction
+        - name: jsonPayload_rule_details_direction
           expr: try_variant_get(data, '$.jsonPayload.rule_details.direction', 'string')
-        - name: rule_ip_port_info
+        - name: jsonPayload_rule_details_ip_port_info
           expr: try_variant_get(data, '$.jsonPayload.rule_details.ip_port_info', 'variant')
-        - name: rule_source_range
+        - name: jsonPayload_rule_details_source_range
           expr: try_variant_get(data, '$.jsonPayload.rule_details.source_range', 'variant')
-        - name: rule_destination_range
+        - name: jsonPayload_rule_details_destination_range
           expr: try_variant_get(data, '$.jsonPayload.rule_details.destination_range', 'variant')
-        - name: rule_source_tag
+        - name: jsonPayload_rule_details_source_tag
           expr: try_variant_get(data, '$.jsonPayload.rule_details.source_tag', 'variant')
-        - name: rule_target_tag
+        - name: jsonPayload_rule_details_target_tag
           expr: try_variant_get(data, '$.jsonPayload.rule_details.target_tag', 'variant')
-        - name: rule_source_service_account
+        - name: jsonPayload_rule_details_source_service_account
           expr: try_variant_get(data, '$.jsonPayload.rule_details.source_service_account', 'variant')
-        - name: rule_target_service_account
+        - name: jsonPayload_rule_details_target_service_account
           expr: try_variant_get(data, '$.jsonPayload.rule_details.target_service_account', 'variant')
         # ------------ Local instance (the protected VM) ------------
-        - name: instance_project_id
+        - name: jsonPayload_instance_project_id
           expr: try_variant_get(data, '$.jsonPayload.instance.project_id', 'string')
-        - name: instance_vm_name
+        - name: jsonPayload_instance_vm_name
           expr: try_variant_get(data, '$.jsonPayload.instance.vm_name', 'string')
-        - name: instance_region
+        - name: jsonPayload_instance_region
           expr: try_variant_get(data, '$.jsonPayload.instance.region', 'string')
-        - name: instance_zone
+        - name: jsonPayload_instance_zone
           expr: try_variant_get(data, '$.jsonPayload.instance.zone', 'string')
         # ------------ Local VPC ------------
-        - name: vpc_name
+        - name: jsonPayload_vpc_vpc_name
           expr: try_variant_get(data, '$.jsonPayload.vpc.vpc_name', 'string')
-        - name: vpc_subnetwork_name
+        - name: jsonPayload_vpc_subnetwork_name
           expr: try_variant_get(data, '$.jsonPayload.vpc.subnetwork_name', 'string')
         # ------------ Remote instance (peer VM, if on GCP) ------------
-        - name: remote_instance_vm_name
+        - name: jsonPayload_remote_instance_vm_name
           expr: try_variant_get(data, '$.jsonPayload.remote_instance.vm_name', 'string')
-        - name: remote_instance_project_id
+        - name: jsonPayload_remote_instance_project_id
           expr: try_variant_get(data, '$.jsonPayload.remote_instance.project_id', 'string')
-        - name: remote_instance_zone
+        - name: jsonPayload_remote_instance_zone
           expr: try_variant_get(data, '$.jsonPayload.remote_instance.zone', 'string')
         # ------------ Remote VPC (if peer is on GCP) ------------
-        - name: remote_vpc_name
+        - name: jsonPayload_remote_vpc_vpc_name
           expr: try_variant_get(data, '$.jsonPayload.remote_vpc.vpc_name', 'string')
         # ------------ Remote location (geo-IP, if peer is external) ------------
-        - name: remote_country
+        - name: jsonPayload_remote_location_country
           expr: try_variant_get(data, '$.jsonPayload.remote_location.country', 'string')
-        - name: remote_region
+        - name: jsonPayload_remote_location_region
           expr: try_variant_get(data, '$.jsonPayload.remote_location.region', 'string')
-        - name: remote_city
+        - name: jsonPayload_remote_location_city
           expr: try_variant_get(data, '$.jsonPayload.remote_location.city', 'string')
-        - name: remote_continent
+        - name: jsonPayload_remote_location_continent
           expr: try_variant_get(data, '$.jsonPayload.remote_location.continent', 'string')
         # ------------ Load balancer context (optional) ------------
-        - name: load_balancer_details
+        - name: jsonPayload_load_balancer_details
           expr: try_variant_get(data, '$.jsonPayload.load_balancer_details', 'variant')
       utils:
         unreferencedColumns:
@@ -146,7 +146,7 @@ gold:
       - name: severity_id
         expr: |
           CAST(CASE
-            WHEN disposition = 'DENIED' THEN 3
+            WHEN jsonPayload_disposition = 'DENIED' THEN 3
             ELSE 1
           END AS INT)
       - name: severity
@@ -163,8 +163,8 @@ gold:
       - name: status_id
         expr: |
           CAST(CASE
-            WHEN disposition = 'ALLOWED' THEN 1
-            WHEN disposition = 'DENIED'  THEN 2
+            WHEN jsonPayload_disposition = 'ALLOWED' THEN 1
+            WHEN jsonPayload_disposition = 'DENIED'  THEN 2
             ELSE 0
           END AS INT)
       - name: status
@@ -177,8 +177,8 @@ gold:
       - name: action_id
         expr: |
           CAST(CASE
-            WHEN disposition = 'ALLOWED' THEN 1
-            WHEN disposition = 'DENIED'  THEN 2
+            WHEN jsonPayload_disposition = 'ALLOWED' THEN 1
+            WHEN jsonPayload_disposition = 'DENIED'  THEN 2
             ELSE 0
           END AS INT)
       - name: action
@@ -191,8 +191,8 @@ gold:
       - name: disposition_id
         expr: |
           CAST(CASE
-            WHEN disposition = 'ALLOWED' THEN 1
-            WHEN disposition = 'DENIED'  THEN 2
+            WHEN jsonPayload_disposition = 'ALLOWED' THEN 1
+            WHEN jsonPayload_disposition = 'DENIED'  THEN 2
             ELSE 0
           END AS INT)
       - name: disposition
@@ -205,83 +205,83 @@ gold:
       - name: message
         expr: |
           concat(
-            COALESCE(disposition, ''), ' ',
+            COALESCE(jsonPayload_disposition, ''), ' ',
             COALESCE(
-              CASE protocol
+              CASE jsonPayload_connection_protocol
                 WHEN 6  THEN 'TCP'
                 WHEN 17 THEN 'UDP'
                 WHEN 1  THEN 'ICMP'
                 WHEN 58 THEN 'ICMPv6'
-                ELSE CAST(protocol AS STRING)
+                ELSE CAST(jsonPayload_connection_protocol AS STRING)
               END, ''), ' ',
-            COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+            COALESCE(jsonPayload_connection_src_ip, ''), ':', COALESCE(CAST(jsonPayload_connection_src_port AS STRING), ''),
             ' -> ',
-            COALESCE(dest_ip, ''), ':', COALESCE(CAST(dest_port AS STRING), ''),
-            ' rule=', COALESCE(REGEXP_EXTRACT(rule_reference, '/firewall:(.+)$', 1), COALESCE(rule_reference, '')))
+            COALESCE(jsonPayload_connection_dest_ip, ''), ':', COALESCE(CAST(jsonPayload_connection_dest_port AS STRING), ''),
+            ' rule=', COALESCE(REGEXP_EXTRACT(jsonPayload_rule_details_reference, '/firewall:(.+)$', 1), COALESCE(jsonPayload_rule_details_reference, '')))
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
-        from: src_ip
+        from: jsonPayload_connection_src_ip
       - name: src_endpoint.port
-        from: src_port
+        from: jsonPayload_connection_src_port
       - name: src_endpoint.location.country
-        from: remote_country
+        from: jsonPayload_remote_location_country
       - name: src_endpoint.location.region
-        from: remote_region
+        from: jsonPayload_remote_location_region
       - name: src_endpoint.location.city
-        from: remote_city
+        from: jsonPayload_remote_location_city
       - name: dst_endpoint.ip
-        from: dest_ip
+        from: jsonPayload_connection_dest_ip
       - name: dst_endpoint.port
-        from: dest_port
+        from: jsonPayload_connection_dest_port
       # ------------ Device (the protected VM) ------------
       - name: device.name
-        from: instance_vm_name
+        from: jsonPayload_instance_vm_name
       - name: device.zone
-        from: instance_zone
+        from: jsonPayload_instance_zone
       - name: device.region
-        from: instance_region
+        from: jsonPayload_instance_region
       # ------------ Connection info ------------
       - name: connection_info.protocol_name
         expr: |
-          CASE protocol
+          CASE jsonPayload_connection_protocol
             WHEN 6  THEN 'tcp'
             WHEN 17 THEN 'udp'
             WHEN 1  THEN 'icmp'
             WHEN 58 THEN 'icmpv6'
-            ELSE LOWER(CAST(protocol AS STRING))
+            ELSE LOWER(CAST(jsonPayload_connection_protocol AS STRING))
           END
       - name: connection_info.protocol_num
-        from: protocol
+        from: jsonPayload_connection_protocol
       - name: connection_info.direction_id
         expr: |
-          CAST(CASE LOWER(rule_direction)
+          CAST(CASE LOWER(jsonPayload_rule_details_direction)
             WHEN 'ingress' THEN 1
             WHEN 'egress'  THEN 2
             ELSE 0
           END AS INT)
       - name: connection_info.direction
         expr: |
-          CASE LOWER(rule_direction)
+          CASE LOWER(jsonPayload_rule_details_direction)
             WHEN 'ingress' THEN 'Inbound'
             WHEN 'egress'  THEN 'Outbound'
             ELSE 'Unknown'
           END
       # ------------ Policy (firewall rule) ------------
       - name: policy.name
-        expr: REGEXP_EXTRACT(rule_reference, '/firewall:(.+)$', 1)
+        expr: REGEXP_EXTRACT(jsonPayload_rule_details_reference, '/firewall:(.+)$', 1)
       - name: policy.uid
-        from: rule_reference
+        from: jsonPayload_rule_details_reference
       - name: policy.desc
-        expr: concat('priority=', COALESCE(CAST(rule_priority AS STRING), ''))
+        expr: concat('priority=', COALESCE(CAST(jsonPayload_rule_details_priority AS STRING), ''))
       # ------------ Cloud context ------------
       - name: cloud.provider
         literal: GCP
       - name: cloud.project.uid
-        expr: COALESCE(instance_project_id, resource_project_id)
+        expr: COALESCE(jsonPayload_instance_project_id, resource_labels_project_id)
       - name: cloud.zone
-        expr: COALESCE(instance_zone, resource_zone)
+        expr: COALESCE(jsonPayload_instance_zone, resource_labels_zone)
       - name: cloud.region
-        from: instance_region
+        from: jsonPayload_instance_region
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -300,7 +300,7 @@ gold:
       - name: metadata.log_version
         literal: "gcp@firewall:version@1.0"
       - name: metadata.event_code
-        from: disposition
+        from: jsonPayload_disposition
       - name: metadata.processed_time
         expr: current_timestamp()
       - name: metadata.logged_time
@@ -309,12 +309,12 @@ gold:
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
-            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dest_ip),
-            named_struct('name', 'device.name', 'type', 'Resource UID', 'value', instance_vm_name),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', jsonPayload_connection_src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', jsonPayload_connection_dest_ip),
+            named_struct('name', 'device.name', 'type', 'Resource UID', 'value', jsonPayload_instance_vm_name),
             named_struct('name', 'cloud.project.uid', 'type', 'Resource UID', 'value',
-              COALESCE(instance_project_id, resource_project_id)),
-            named_struct('name', 'src_endpoint.location.country', 'type', 'Country', 'value', remote_country)
+              COALESCE(jsonPayload_instance_project_id, resource_labels_project_id)),
+            named_struct('name', 'src_endpoint.location.country', 'type', 'Country', 'value', jsonPayload_remote_location_country)
           ), x -> x.value IS NOT NULL)
       # ------------ Raw data ------------
       - name: raw_data
@@ -324,18 +324,18 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'logName', logName,
-            'vpc_name', vpc_name,
-            'vpc_subnetwork_name', vpc_subnetwork_name,
-            'remote_vpc_name', remote_vpc_name,
-            'remote_continent', remote_continent,
-            'remote_instance_vm_name', remote_instance_vm_name,
-            'remote_instance_project_id', remote_instance_project_id,
-            'rule_priority', rule_priority,
-            'rule_source_range', rule_source_range,
-            'rule_destination_range', rule_destination_range,
-            'rule_source_tag', rule_source_tag,
-            'rule_target_tag', rule_target_tag,
-            'rule_source_service_account', rule_source_service_account,
-            'rule_target_service_account', rule_target_service_account,
-            'load_balancer_details', load_balancer_details
+            'vpc_name', jsonPayload_vpc_vpc_name,
+            'vpc_subnetwork_name', jsonPayload_vpc_subnetwork_name,
+            'remote_vpc_name', jsonPayload_remote_vpc_vpc_name,
+            'remote_continent', jsonPayload_remote_location_continent,
+            'remote_instance_vm_name', jsonPayload_remote_instance_vm_name,
+            'remote_instance_project_id', jsonPayload_remote_instance_project_id,
+            'rule_priority', jsonPayload_rule_details_priority,
+            'rule_source_range', jsonPayload_rule_details_source_range,
+            'rule_destination_range', jsonPayload_rule_details_destination_range,
+            'rule_source_tag', jsonPayload_rule_details_source_tag,
+            'rule_target_tag', jsonPayload_rule_details_target_tag,
+            'rule_source_service_account', jsonPayload_rule_details_source_service_account,
+            'rule_target_service_account', jsonPayload_rule_details_target_service_account,
+            'load_balancer_details', jsonPayload_load_balancer_details
           ))

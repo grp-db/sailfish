@@ -48,90 +48,90 @@ silver:
         - name: resource_labels_location
           expr: try_variant_get(data, '$.resource.labels.location', 'string')
         # ------------ Connection 5-tuple ------------
-        - name: src_ip
+        - name: jsonPayload_connection_src_ip
           expr: try_variant_get(data, '$.jsonPayload.connection.src_ip', 'string')
-        - name: dest_ip
+        - name: jsonPayload_connection_dest_ip
           expr: try_variant_get(data, '$.jsonPayload.connection.dest_ip', 'string')
-        - name: src_port
+        - name: jsonPayload_connection_src_port
           expr: try_variant_get(data, '$.jsonPayload.connection.src_port', 'int')
-        - name: dest_port
+        - name: jsonPayload_connection_dest_port
           expr: try_variant_get(data, '$.jsonPayload.connection.dest_port', 'int')
-        - name: protocol
+        - name: jsonPayload_connection_protocol
           expr: try_variant_get(data, '$.jsonPayload.connection.protocol', 'int')
         # ------------ Flow metadata ------------
-        - name: reporter
+        - name: jsonPayload_reporter
           expr: try_variant_get(data, '$.jsonPayload.reporter', 'string')
-        - name: start_time
+        - name: jsonPayload_start_time
           expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.start_time', 'STRING') AS TIMESTAMP)
-        - name: end_time
+        - name: jsonPayload_end_time
           expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.end_time', 'STRING') AS TIMESTAMP)
-        - name: bytes_sent
+        - name: jsonPayload_bytes_sent
           expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.bytes_sent', 'string') AS LONG)
-        - name: packets_sent
+        - name: jsonPayload_packets_sent
           expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.packets_sent', 'string') AS LONG)
-        - name: rtt_msec
+        - name: jsonPayload_rtt_msec
           expr: TRY_CAST(try_variant_get(data, '$.jsonPayload.rtt_msec', 'string') AS LONG)
         # ------------ Source instance ------------
-        - name: src_vm_name
+        - name: jsonPayload_src_instance_vm_name
           expr: try_variant_get(data, '$.jsonPayload.src_instance.vm_name', 'string')
-        - name: src_zone
+        - name: jsonPayload_src_instance_zone
           expr: try_variant_get(data, '$.jsonPayload.src_instance.zone', 'string')
-        - name: src_region
+        - name: jsonPayload_src_instance_region
           expr: try_variant_get(data, '$.jsonPayload.src_instance.region', 'string')
-        - name: src_instance_project_id
+        - name: jsonPayload_src_instance_project_id
           expr: try_variant_get(data, '$.jsonPayload.src_instance.project_id', 'string')
         # ------------ Destination instance ------------
-        - name: dest_vm_name
+        - name: jsonPayload_dest_instance_vm_name
           expr: try_variant_get(data, '$.jsonPayload.dest_instance.vm_name', 'string')
-        - name: dest_zone
+        - name: jsonPayload_dest_instance_zone
           expr: try_variant_get(data, '$.jsonPayload.dest_instance.zone', 'string')
-        - name: dest_region
+        - name: jsonPayload_dest_instance_region
           expr: try_variant_get(data, '$.jsonPayload.dest_instance.region', 'string')
-        - name: dest_instance_project_id
+        - name: jsonPayload_dest_instance_project_id
           expr: try_variant_get(data, '$.jsonPayload.dest_instance.project_id', 'string')
         # ------------ Source VPC ------------
-        - name: src_vpc_name
+        - name: jsonPayload_src_vpc_vpc_name
           expr: try_variant_get(data, '$.jsonPayload.src_vpc.vpc_name', 'string')
-        - name: src_subnet_name
+        - name: jsonPayload_src_vpc_subnetwork_name
           expr: try_variant_get(data, '$.jsonPayload.src_vpc.subnetwork_name', 'string')
         # ------------ Destination VPC ------------
-        - name: dest_vpc_name
+        - name: jsonPayload_dest_vpc_vpc_name
           expr: try_variant_get(data, '$.jsonPayload.dest_vpc.vpc_name', 'string')
-        - name: dest_subnet_name
+        - name: jsonPayload_dest_vpc_subnetwork_name
           expr: try_variant_get(data, '$.jsonPayload.dest_vpc.subnetwork_name', 'string')
         # ------------ Source geo (external IPs only) ------------
-        - name: src_city
+        - name: jsonPayload_src_location_city
           expr: try_variant_get(data, '$.jsonPayload.src_location.city', 'string')
-        - name: src_country
+        - name: jsonPayload_src_location_country
           expr: try_variant_get(data, '$.jsonPayload.src_location.country', 'string')
-        - name: src_continent
+        - name: jsonPayload_src_location_continent
           expr: try_variant_get(data, '$.jsonPayload.src_location.continent', 'string')
-        - name: src_asn
+        - name: jsonPayload_src_location_asn
           expr: try_variant_get(data, '$.jsonPayload.src_location.asn', 'int')
         # ------------ Destination geo (external IPs only) ------------
-        - name: dest_city
+        - name: jsonPayload_dest_location_city
           expr: try_variant_get(data, '$.jsonPayload.dest_location.city', 'string')
-        - name: dest_country
+        - name: jsonPayload_dest_location_country
           expr: try_variant_get(data, '$.jsonPayload.dest_location.country', 'string')
-        - name: dest_continent
+        - name: jsonPayload_dest_location_continent
           expr: try_variant_get(data, '$.jsonPayload.dest_location.continent', 'string')
-        - name: dest_asn
+        - name: jsonPayload_dest_location_asn
           expr: try_variant_get(data, '$.jsonPayload.dest_location.asn', 'int')
         # ------------ GKE details (when source/dest is a GKE pod) ------------
-        - name: src_gke_cluster_name
+        - name: jsonPayload_src_gke_details_cluster_cluster_name
           expr: try_variant_get(data, '$.jsonPayload.src_gke_details.cluster.cluster_name', 'string')
-        - name: src_gke_pod_name
+        - name: jsonPayload_src_gke_details_pod_pod_name
           expr: try_variant_get(data, '$.jsonPayload.src_gke_details.pod.pod_name', 'string')
-        - name: src_gke_namespace
+        - name: jsonPayload_src_gke_details_pod_namespace
           expr: try_variant_get(data, '$.jsonPayload.src_gke_details.pod.namespace', 'string')
-        - name: dest_gke_cluster_name
+        - name: jsonPayload_dest_gke_details_cluster_cluster_name
           expr: try_variant_get(data, '$.jsonPayload.dest_gke_details.cluster.cluster_name', 'string')
-        - name: dest_gke_pod_name
+        - name: jsonPayload_dest_gke_details_pod_pod_name
           expr: try_variant_get(data, '$.jsonPayload.dest_gke_details.pod.pod_name', 'string')
-        - name: dest_gke_namespace
+        - name: jsonPayload_dest_gke_details_pod_namespace
           expr: try_variant_get(data, '$.jsonPayload.dest_gke_details.pod.namespace', 'string')
         # ------------ Google service destination ------------
-        - name: dest_google_service_name
+        - name: jsonPayload_dest_google_service_name
           expr: try_variant_get(data, '$.jsonPayload.dest_google_service.name', 'string')
       utils:
         unreferencedColumns:
@@ -145,9 +145,9 @@ gold:
       - name: time
         from: time
       - name: start_time
-        from: start_time
+        from: jsonPayload_start_time
       - name: end_time
-        from: end_time
+        from: jsonPayload_end_time
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       # ------------ Activity classification ------------
@@ -188,106 +188,106 @@ gold:
         literal: Allowed
       # ------------ Source endpoint ------------
       - name: src_endpoint.ip
-        from: src_ip
+        from: jsonPayload_connection_src_ip
       - name: src_endpoint.port
-        from: src_port
+        from: jsonPayload_connection_src_port
       - name: src_endpoint.instance_uid
         # GCP VM names are only unique within (project, zone); compose them into a globally unique UID
         expr: |
-          CASE WHEN src_vm_name IS NOT NULL
-            THEN concat_ws('/', src_instance_project_id, src_zone, src_vm_name)
+          CASE WHEN jsonPayload_src_instance_vm_name IS NOT NULL
+            THEN concat_ws('/', jsonPayload_src_instance_project_id, jsonPayload_src_instance_zone, jsonPayload_src_instance_vm_name)
           END
       - name: src_endpoint.name
-        from: src_vm_name
+        from: jsonPayload_src_instance_vm_name
       - name: src_endpoint.vpc_uid
-        from: src_vpc_name
+        from: jsonPayload_src_vpc_vpc_name
       - name: src_endpoint.zone
-        from: src_zone
+        from: jsonPayload_src_instance_zone
       - name: src_endpoint.location.city
-        from: src_city
+        from: jsonPayload_src_location_city
       - name: src_endpoint.location.country
-        from: src_country
+        from: jsonPayload_src_location_country
       - name: src_endpoint.location.continent
-        from: src_continent
+        from: jsonPayload_src_location_continent
       # ------------ Destination endpoint ------------
       - name: dst_endpoint.ip
-        from: dest_ip
+        from: jsonPayload_connection_dest_ip
       - name: dst_endpoint.port
-        from: dest_port
+        from: jsonPayload_connection_dest_port
       - name: dst_endpoint.instance_uid
         # Composite UID matching src_endpoint.instance_uid construction
         expr: |
-          CASE WHEN dest_vm_name IS NOT NULL
-            THEN concat_ws('/', dest_instance_project_id, dest_zone, dest_vm_name)
+          CASE WHEN jsonPayload_dest_instance_vm_name IS NOT NULL
+            THEN concat_ws('/', jsonPayload_dest_instance_project_id, jsonPayload_dest_instance_zone, jsonPayload_dest_instance_vm_name)
           END
       - name: dst_endpoint.name
-        from: dest_vm_name
+        from: jsonPayload_dest_instance_vm_name
       - name: dst_endpoint.vpc_uid
-        from: dest_vpc_name
+        from: jsonPayload_dest_vpc_vpc_name
       - name: dst_endpoint.zone
-        from: dest_zone
+        from: jsonPayload_dest_instance_zone
       - name: dst_endpoint.location.city
-        from: dest_city
+        from: jsonPayload_dest_location_city
       - name: dst_endpoint.location.country
-        from: dest_country
+        from: jsonPayload_dest_location_country
       - name: dst_endpoint.location.continent
-        from: dest_continent
+        from: jsonPayload_dest_location_continent
       - name: dst_endpoint.svc_name
-        from: dest_google_service_name
+        from: jsonPayload_dest_google_service_name
       # ------------ Connection info ------------
       - name: connection_info.protocol_num
-        from: protocol
+        from: jsonPayload_connection_protocol
       - name: connection_info.protocol_name
         expr: |
           CASE
-            WHEN protocol = 6 THEN 'tcp'
-            WHEN protocol = 17 THEN 'udp'
-            WHEN protocol = 1 THEN 'icmp'
-            WHEN protocol = 58 THEN 'icmpv6'
-            WHEN protocol = 47 THEN 'gre'
+            WHEN jsonPayload_connection_protocol = 6 THEN 'tcp'
+            WHEN jsonPayload_connection_protocol = 17 THEN 'udp'
+            WHEN jsonPayload_connection_protocol = 1 THEN 'icmp'
+            WHEN jsonPayload_connection_protocol = 58 THEN 'icmpv6'
+            WHEN jsonPayload_connection_protocol = 47 THEN 'gre'
             ELSE NULL
           END
       - name: connection_info.direction_id
         expr: |
           CAST(CASE
-            WHEN reporter = 'DEST' THEN 1
-            WHEN reporter = 'SRC' THEN 2
-            WHEN (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
-              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
-              AND NOT (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
-              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            WHEN jsonPayload_reporter = 'DEST' THEN 1
+            WHEN jsonPayload_reporter = 'SRC' THEN 2
+            WHEN (jsonPayload_connection_src_ip RLIKE '^10\\.' OR jsonPayload_connection_src_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND NOT (jsonPayload_connection_dest_ip RLIKE '^10\\.' OR jsonPayload_connection_dest_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
             THEN 2
-            WHEN NOT (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
-              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
-              AND (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
-              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            WHEN NOT (jsonPayload_connection_src_ip RLIKE '^10\\.' OR jsonPayload_connection_src_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND (jsonPayload_connection_dest_ip RLIKE '^10\\.' OR jsonPayload_connection_dest_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
             THEN 1
-            WHEN (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
-              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
-              AND (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
-              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            WHEN (jsonPayload_connection_src_ip RLIKE '^10\\.' OR jsonPayload_connection_src_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND (jsonPayload_connection_dest_ip RLIKE '^10\\.' OR jsonPayload_connection_dest_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
             THEN 3
             ELSE 0
           END AS INT)
       - name: connection_info.direction
         expr: |
           CASE
-            WHEN reporter = 'DEST' THEN 'Inbound'
-            WHEN reporter = 'SRC' THEN 'Outbound'
-            WHEN (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
-              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
-              AND NOT (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
-              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            WHEN jsonPayload_reporter = 'DEST' THEN 'Inbound'
+            WHEN jsonPayload_reporter = 'SRC' THEN 'Outbound'
+            WHEN (jsonPayload_connection_src_ip RLIKE '^10\\.' OR jsonPayload_connection_src_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND NOT (jsonPayload_connection_dest_ip RLIKE '^10\\.' OR jsonPayload_connection_dest_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
             THEN 'Outbound'
-            WHEN NOT (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
-              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
-              AND (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
-              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            WHEN NOT (jsonPayload_connection_src_ip RLIKE '^10\\.' OR jsonPayload_connection_src_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND (jsonPayload_connection_dest_ip RLIKE '^10\\.' OR jsonPayload_connection_dest_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
             THEN 'Inbound'
-            WHEN (src_ip RLIKE '^10\\.' OR src_ip RLIKE '^192\\.168\\.'
-              OR src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
-              AND (dest_ip RLIKE '^10\\.' OR dest_ip RLIKE '^192\\.168\\.'
-              OR dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+            WHEN (jsonPayload_connection_src_ip RLIKE '^10\\.' OR jsonPayload_connection_src_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_src_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
+              AND (jsonPayload_connection_dest_ip RLIKE '^10\\.' OR jsonPayload_connection_dest_ip RLIKE '^192\\.168\\.'
+              OR jsonPayload_connection_dest_ip RLIKE '^172\\.(1[6-9]|2[0-9]|3[0-1])\\.')
             THEN 'Lateral'
             ELSE 'Unknown'
           END
@@ -296,23 +296,23 @@ gold:
         expr: |
           SHA2(
             CONCAT_WS('|',
-              COALESCE(src_ip, ''),
-              COALESCE(CAST(src_port AS STRING), ''),
-              COALESCE(dest_ip, ''),
-              COALESCE(CAST(dest_port AS STRING), ''),
-              COALESCE(CAST(protocol AS STRING), ''),
-              COALESCE(CAST(unix_seconds(start_time) AS STRING), '')
+              COALESCE(jsonPayload_connection_src_ip, ''),
+              COALESCE(CAST(jsonPayload_connection_src_port AS STRING), ''),
+              COALESCE(jsonPayload_connection_dest_ip, ''),
+              COALESCE(CAST(jsonPayload_connection_dest_port AS STRING), ''),
+              COALESCE(CAST(jsonPayload_connection_protocol AS STRING), ''),
+              COALESCE(CAST(unix_seconds(jsonPayload_start_time) AS STRING), '')
             ), 256)
       # ------------ Traffic metrics ------------
       - name: traffic.bytes
-        from: bytes_sent
+        from: jsonPayload_bytes_sent
       - name: traffic.packets
-        from: packets_sent
+        from: jsonPayload_packets_sent
       # ------------ Cloud context ------------
       - name: cloud.provider
         literal: GCP
       - name: cloud.account.uid
-        expr: COALESCE(resource_labels_project_id, src_instance_project_id, dest_instance_project_id)
+        expr: COALESCE(resource_labels_project_id, jsonPayload_src_instance_project_id, jsonPayload_dest_instance_project_id)
       - name: cloud.region
         # location is the subnetwork's region (GCP subnetworks are regional)
         from: resource_labels_location
@@ -320,17 +320,17 @@ gold:
         # The reporting subnetwork has no zone; surface the reporter VM's zone instead
         expr: |
           CASE
-            WHEN reporter = 'SRC' THEN src_zone
-            WHEN reporter = 'DEST' THEN dest_zone
+            WHEN jsonPayload_reporter = 'SRC' THEN jsonPayload_src_instance_zone
+            WHEN jsonPayload_reporter = 'DEST' THEN jsonPayload_dest_instance_zone
           END
       # ------------ Message ------------
       - name: message
         expr: |
           concat(
-            COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+            COALESCE(jsonPayload_connection_src_ip, ''), ':', COALESCE(CAST(jsonPayload_connection_src_port AS STRING), ''),
             ' -> ',
-            COALESCE(dest_ip, ''), ':', COALESCE(CAST(dest_port AS STRING), ''),
-            CASE WHEN dest_vm_name IS NOT NULL THEN concat(' vm=', dest_vm_name) ELSE '' END
+            COALESCE(jsonPayload_connection_dest_ip, ''), ':', COALESCE(CAST(jsonPayload_connection_dest_port AS STRING), ''),
+            CASE WHEN jsonPayload_dest_instance_vm_name IS NOT NULL THEN concat(' vm=', jsonPayload_dest_instance_vm_name) ELSE '' END
           )
       # ------------ Metadata ------------
       - name: metadata.version
@@ -357,19 +357,19 @@ gold:
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
-            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dest_ip),
-            named_struct('name', 'src_endpoint.port', 'type', 'Port', 'value', CAST(src_port AS STRING)),
-            named_struct('name', 'dst_endpoint.port', 'type', 'Port', 'value', CAST(dest_port AS STRING)),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', jsonPayload_connection_src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', jsonPayload_connection_dest_ip),
+            named_struct('name', 'src_endpoint.port', 'type', 'Port', 'value', CAST(jsonPayload_connection_src_port AS STRING)),
+            named_struct('name', 'dst_endpoint.port', 'type', 'Port', 'value', CAST(jsonPayload_connection_dest_port AS STRING)),
             named_struct('name', 'cloud.account.uid', 'type', 'Account Object: uid', 'value',
-              COALESCE(resource_labels_project_id, src_instance_project_id, dest_instance_project_id)),
+              COALESCE(resource_labels_project_id, jsonPayload_src_instance_project_id, jsonPayload_dest_instance_project_id)),
             named_struct('name', 'src_endpoint.instance_uid', 'type', 'Resource UID', 'value',
-              CASE WHEN src_vm_name IS NOT NULL
-                THEN concat_ws('/', src_instance_project_id, src_zone, src_vm_name)
+              CASE WHEN jsonPayload_src_instance_vm_name IS NOT NULL
+                THEN concat_ws('/', jsonPayload_src_instance_project_id, jsonPayload_src_instance_zone, jsonPayload_src_instance_vm_name)
               END),
             named_struct('name', 'dst_endpoint.instance_uid', 'type', 'Resource UID', 'value',
-              CASE WHEN dest_vm_name IS NOT NULL
-                THEN concat_ws('/', dest_instance_project_id, dest_zone, dest_vm_name)
+              CASE WHEN jsonPayload_dest_instance_vm_name IS NOT NULL
+                THEN concat_ws('/', jsonPayload_dest_instance_project_id, jsonPayload_dest_instance_zone, jsonPayload_dest_instance_vm_name)
               END)
           ), x -> x.value IS NOT NULL)
       # ------------ Raw data ------------
@@ -379,19 +379,19 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'reporter', reporter,
-            'rtt_msec', rtt_msec,
+            'reporter', jsonPayload_reporter,
+            'rtt_msec', jsonPayload_rtt_msec,
             'subnetwork_name', resource_labels_subnetwork_name,
             'subnetwork_id', resource_labels_subnetwork_id,
-            'src_subnet_name', src_subnet_name,
-            'dest_subnet_name', dest_subnet_name,
-            'src_asn', src_asn,
-            'dest_asn', dest_asn,
-            'src_gke_cluster_name', src_gke_cluster_name,
-            'src_gke_pod_name', src_gke_pod_name,
-            'src_gke_namespace', src_gke_namespace,
-            'dest_gke_cluster_name', dest_gke_cluster_name,
-            'dest_gke_pod_name', dest_gke_pod_name,
-            'dest_gke_namespace', dest_gke_namespace,
+            'src_subnet_name', jsonPayload_src_vpc_subnetwork_name,
+            'dest_subnet_name', jsonPayload_dest_vpc_subnetwork_name,
+            'src_asn', jsonPayload_src_location_asn,
+            'dest_asn', jsonPayload_dest_location_asn,
+            'src_gke_cluster_name', jsonPayload_src_gke_details_cluster_cluster_name,
+            'src_gke_pod_name', jsonPayload_src_gke_details_pod_pod_name,
+            'src_gke_namespace', jsonPayload_src_gke_details_pod_namespace,
+            'dest_gke_cluster_name', jsonPayload_dest_gke_details_cluster_cluster_name,
+            'dest_gke_pod_name', jsonPayload_dest_gke_details_pod_pod_name,
+            'dest_gke_namespace', jsonPayload_dest_gke_details_pod_namespace,
             'logName', logName
           ))
