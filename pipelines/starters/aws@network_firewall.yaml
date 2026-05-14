@@ -44,33 +44,33 @@ silver:
         # ------------ Common event fields ------------
         - name: event_type
           expr: try_variant_get(data, '$.event.event_type', 'string')
-        - name: flow_id
+        - name: event_flow_id
           expr: try_variant_get(data, '$.event.flow_id', 'long')
-        - name: src_ip
+        - name: event_src_ip
           expr: try_variant_get(data, '$.event.src_ip', 'string')
-        - name: src_port
+        - name: event_src_port
           expr: |
             COALESCE(
               try_variant_get(data, '$.event.src_port', 'int'),
               TRY_CAST(try_variant_get(data, '$.event.src_port', 'string') AS INT))
-        - name: dest_ip
+        - name: event_dest_ip
           expr: try_variant_get(data, '$.event.dest_ip', 'string')
-        - name: dest_port
+        - name: event_dest_port
           expr: |
             COALESCE(
               try_variant_get(data, '$.event.dest_port', 'int'),
               TRY_CAST(try_variant_get(data, '$.event.dest_port', 'string') AS INT))
-        - name: proto
+        - name: event_proto
           expr: try_variant_get(data, '$.event.proto', 'string')
-        - name: app_proto
+        - name: event_app_proto
           expr: try_variant_get(data, '$.event.app_proto', 'string')
-        - name: direction
+        - name: event_direction
           expr: try_variant_get(data, '$.event.direction', 'string')
-        - name: pkt_src
+        - name: event_pkt_src
           expr: try_variant_get(data, '$.event.pkt_src', 'string')
-        - name: tx_id
+        - name: event_tx_id
           expr: try_variant_get(data, '$.event.tx_id', 'long')
-        - name: tls_inspected
+        - name: event_tls_inspected
           expr: try_variant_get(data, '$.event.tls_inspected', 'boolean')
         - name: event_aws_category
           expr: try_variant_get(data, '$.event.aws_category', 'string')
@@ -177,10 +177,10 @@ gold:
       - name: message
         expr: |
           concat(
-            COALESCE(proto, ''), ' ',
-            COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+            COALESCE(event_proto, ''), ' ',
+            COALESCE(event_src_ip, ''), ':', COALESCE(CAST(event_src_port AS STRING), ''),
             ' -> ',
-            COALESCE(dest_ip, ''), ':', COALESCE(CAST(dest_port AS STRING), ''),
+            COALESCE(event_dest_ip, ''), ':', COALESCE(CAST(event_dest_port AS STRING), ''),
             ' bytes=', COALESCE(CAST(netflow_bytes AS STRING), '0'),
             ' pkts=', COALESCE(CAST(netflow_pkts AS STRING), '0'))
       # ------------ Traffic ------------
@@ -194,36 +194,36 @@ gold:
         from: netflow_end
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
-        from: src_ip
+        from: event_src_ip
       - name: src_endpoint.port
-        from: src_port
+        from: event_src_port
       - name: dst_endpoint.ip
-        from: dest_ip
+        from: event_dest_ip
       - name: dst_endpoint.port
-        from: dest_port
+        from: event_dest_port
       # ------------ Connection info ------------
       - name: connection_info.protocol_name
-        expr: LOWER(proto)
+        expr: LOWER(event_proto)
       - name: connection_info.protocol_num
         expr: |
           CAST(CASE
-            WHEN UPPER(proto) = 'TCP'  THEN 6
-            WHEN UPPER(proto) = 'UDP'  THEN 17
-            WHEN UPPER(proto) = 'ICMP' THEN 1
+            WHEN UPPER(event_proto) = 'TCP'  THEN 6
+            WHEN UPPER(event_proto) = 'UDP'  THEN 17
+            WHEN UPPER(event_proto) = 'ICMP' THEN 1
             ELSE NULL
           END AS INT)
       - name: connection_info.direction_id
         expr: |
           CAST(CASE
-            WHEN direction = 'to_server' THEN 1
-            WHEN direction = 'to_client' THEN 2
+            WHEN event_direction = 'to_server' THEN 1
+            WHEN event_direction = 'to_client' THEN 2
             ELSE 0
           END AS INT)
       - name: connection_info.direction
         expr: |
           CASE
-            WHEN direction = 'to_server' THEN 'Inbound'
-            WHEN direction = 'to_client' THEN 'Outbound'
+            WHEN event_direction = 'to_server' THEN 'Inbound'
+            WHEN event_direction = 'to_client' THEN 'Outbound'
             ELSE 'Unknown'
           END
       # ------------ Cloud context ------------
@@ -237,7 +237,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: AWS
       - name: metadata.uid
-        expr: CAST(flow_id AS STRING)
+        expr: CAST(event_flow_id AS STRING)
       - name: metadata.log_provider
         literal: aws
       - name: metadata.log_name
@@ -256,8 +256,8 @@ gold:
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
-            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dest_ip),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', event_src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', event_dest_ip),
             named_struct('name', 'firewall_name', 'type', 'Resource UID', 'value', firewall_name)
           ), x -> x.value IS NOT NULL)
       # ------------ Raw data ------------
@@ -269,13 +269,13 @@ gold:
           to_variant_object(named_struct(
             'firewall_name', firewall_name,
             'availability_zone', availability_zone,
-            'app_proto', app_proto,
-            'flow_id', flow_id,
+            'event_app_proto', event_app_proto,
+            'event_flow_id', event_flow_id,
             'netflow_age', netflow_age,
             'netflow_min_ttl', netflow_min_ttl,
             'netflow_max_ttl', netflow_max_ttl,
-            'pkt_src', pkt_src,
-            'tls_inspected', tls_inspected
+            'event_pkt_src', event_pkt_src,
+            'event_tls_inspected', event_tls_inspected
           ))
 
   # ==========================================================================
@@ -376,10 +376,10 @@ gold:
             ELSE
               concat(
                 COALESCE(alert_action, ''), ' ',
-                COALESCE(proto, ''), ' ',
-                COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+                COALESCE(event_proto, ''), ' ',
+                COALESCE(event_src_ip, ''), ':', COALESCE(CAST(event_src_port AS STRING), ''),
                 ' -> ',
-                COALESCE(dest_ip, ''), ':', COALESCE(CAST(dest_port AS STRING), ''),
+                COALESCE(event_dest_ip, ''), ':', COALESCE(CAST(event_dest_port AS STRING), ''),
                 ' sig=', COALESCE(alert_signature, ''),
                 ' (sid:', COALESCE(CAST(alert_signature_id AS STRING), ''), ')')
           END
@@ -410,8 +410,8 @@ gold:
             ELSE
               concat(
                 COALESCE(alert_action, ''), ' ',
-                COALESCE(proto, ''), ' from ',
-                COALESCE(src_ip, ''), ' to ', COALESCE(dest_ip, ''),
+                COALESCE(event_proto, ''), ' from ',
+                COALESCE(event_src_ip, ''), ' to ', COALESCE(event_dest_ip, ''),
                 CASE WHEN alert_category IS NOT NULL AND alert_category != ''
                   THEN concat(' category=', alert_category) ELSE '' END)
           END
@@ -438,13 +438,13 @@ gold:
             END)
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
-        from: src_ip
+        from: event_src_ip
       - name: src_endpoint.port
-        from: src_port
+        from: event_src_port
       - name: dst_endpoint.ip
-        from: dest_ip
+        from: event_dest_ip
       - name: dst_endpoint.port
-        from: dest_port
+        from: event_dest_port
       # ------------ TLS context (when present) ------------
       - name: tls.sni
         from: tls_sni
@@ -461,13 +461,13 @@ gold:
           END
       # ------------ Connection info ------------
       - name: connection_info.protocol_name
-        expr: LOWER(proto)
+        expr: LOWER(event_proto)
       - name: connection_info.protocol_num
         expr: |
           CAST(CASE
-            WHEN UPPER(proto) = 'TCP'  THEN 6
-            WHEN UPPER(proto) = 'UDP'  THEN 17
-            WHEN UPPER(proto) = 'ICMP' THEN 1
+            WHEN UPPER(event_proto) = 'TCP'  THEN 6
+            WHEN UPPER(event_proto) = 'UDP'  THEN 17
+            WHEN UPPER(event_proto) = 'ICMP' THEN 1
             ELSE NULL
           END AS INT)
       # ------------ Cloud context ------------
@@ -481,7 +481,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: AWS
       - name: metadata.uid
-        expr: CAST(flow_id AS STRING)
+        expr: CAST(event_flow_id AS STRING)
       - name: metadata.log_provider
         literal: aws
       - name: metadata.log_name
@@ -500,8 +500,8 @@ gold:
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
-            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dest_ip),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', event_src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', event_dest_ip),
             named_struct('name', 'tls.sni', 'type', 'Hostname', 'value', tls_sni),
             named_struct('name', 'finding_info.uid', 'type', 'Resource UID', 'value',
               CAST(alert_signature_id AS STRING)),
@@ -516,12 +516,12 @@ gold:
           to_variant_object(named_struct(
             'firewall_name', firewall_name,
             'availability_zone', availability_zone,
-            'flow_id', flow_id,
-            'app_proto', app_proto,
+            'event_flow_id', event_flow_id,
+            'event_app_proto', event_app_proto,
             'alert_rev', alert_rev,
             'tls_serial', tls_serial,
             'verdict_action', verdict_action,
             'aws_category', COALESCE(outer_aws_category, event_aws_category),
-            'pkt_src', pkt_src,
-            'tls_inspected', tls_inspected
+            'event_pkt_src', event_pkt_src,
+            'event_tls_inspected', event_tls_inspected
           ))
