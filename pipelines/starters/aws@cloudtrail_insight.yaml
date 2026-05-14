@@ -153,9 +153,6 @@ gold:
             ' on ', COALESCE(insightDetails_eventSource, ''))
       - name: finding_info.uid
         from: eventID
-      - name: finding_info.related_events
-        expr: |
-          array(named_struct('uid', sharedEventID, 'type', 'sharedEventID'))
       - name: finding_info.desc
         expr: |
           concat(
