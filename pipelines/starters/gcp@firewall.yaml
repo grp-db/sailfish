@@ -1,0 +1,341 @@
+# GCP VPC Firewall Rules Logs → OCSF Network Activity
+# Format: JSON (Cloud Logging LogEntry) exported to GCS
+# Covers: all firewall rule evaluations — ALLOWED and DENIED traffic; single schema, no log-type branching
+# Documentation: https://cloud.google.com/vpc/docs/firewall-rules-logging
+name: gcp_firewall
+title: "GCP VPC Firewall"
+description: "GCP VPC Firewall Rules logs exported from Cloud Logging — all rule evaluations including allowed and denied traffic. Useful for network visibility, policy enforcement monitoring (MITRE T1071, T1046), and east-west traffic analysis."
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/gcp/firewall/   # CHANGE ME
+  format: json
+
+bronze:
+  name: gcp_firewall_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('gcp' AS STRING) AS source
+      - CAST('firewall' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.timestamp', 'string') AS TIMESTAMP) AS time
+      - "data"
+
+silver:
+  transform:
+    - name: gcp_firewall_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Log envelope ------------
+        - name: logName
+          expr: try_variant_get(data, '$.logName', 'string')
+        - name: log_severity
+          expr: try_variant_get(data, '$.severity', 'string')
+        - name: insertId
+          expr: try_variant_get(data, '$.insertId', 'string')
+        # ------------ Resource labels ------------
+        - name: resource_project_id
+          expr: try_variant_get(data, '$.resource.labels.project_id', 'string')
+        - name: resource_zone
+          expr: try_variant_get(data, '$.resource.labels.zone', 'string')
+        - name: resource_subnetwork_name
+          expr: try_variant_get(data, '$.resource.labels.subnetwork_name', 'string')
+        # ------------ Connection ------------
+        - name: src_ip
+          expr: try_variant_get(data, '$.jsonPayload.connection.src_ip', 'string')
+        - name: src_port
+          expr: try_variant_get(data, '$.jsonPayload.connection.src_port', 'int')
+        - name: dest_ip
+          expr: try_variant_get(data, '$.jsonPayload.connection.dest_ip', 'string')
+        - name: dest_port
+          expr: try_variant_get(data, '$.jsonPayload.connection.dest_port', 'int')
+        - name: protocol
+          expr: try_variant_get(data, '$.jsonPayload.connection.protocol', 'int')
+        # ------------ Disposition ------------
+        - name: disposition
+          expr: try_variant_get(data, '$.jsonPayload.disposition', 'string')
+        # ------------ Rule details ------------
+        - name: rule_reference
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.reference', 'string')
+        - name: rule_priority
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.priority', 'int')
+        - name: rule_action
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.action', 'string')
+        - name: rule_direction
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.direction', 'string')
+        - name: rule_ip_port_info
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.ip_port_info', 'variant')
+        - name: rule_source_range
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.source_range', 'variant')
+        - name: rule_destination_range
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.destination_range', 'variant')
+        - name: rule_source_tag
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.source_tag', 'variant')
+        - name: rule_target_tag
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.target_tag', 'variant')
+        - name: rule_source_service_account
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.source_service_account', 'variant')
+        - name: rule_target_service_account
+          expr: try_variant_get(data, '$.jsonPayload.rule_details.target_service_account', 'variant')
+        # ------------ Local instance (the protected VM) ------------
+        - name: instance_project_id
+          expr: try_variant_get(data, '$.jsonPayload.instance.project_id', 'string')
+        - name: instance_vm_name
+          expr: try_variant_get(data, '$.jsonPayload.instance.vm_name', 'string')
+        - name: instance_region
+          expr: try_variant_get(data, '$.jsonPayload.instance.region', 'string')
+        - name: instance_zone
+          expr: try_variant_get(data, '$.jsonPayload.instance.zone', 'string')
+        # ------------ Local VPC ------------
+        - name: vpc_name
+          expr: try_variant_get(data, '$.jsonPayload.vpc.vpc_name', 'string')
+        - name: vpc_subnetwork_name
+          expr: try_variant_get(data, '$.jsonPayload.vpc.subnetwork_name', 'string')
+        # ------------ Remote instance (peer VM, if on GCP) ------------
+        - name: remote_instance_vm_name
+          expr: try_variant_get(data, '$.jsonPayload.remote_instance.vm_name', 'string')
+        - name: remote_instance_project_id
+          expr: try_variant_get(data, '$.jsonPayload.remote_instance.project_id', 'string')
+        - name: remote_instance_zone
+          expr: try_variant_get(data, '$.jsonPayload.remote_instance.zone', 'string')
+        # ------------ Remote VPC (if peer is on GCP) ------------
+        - name: remote_vpc_name
+          expr: try_variant_get(data, '$.jsonPayload.remote_vpc.vpc_name', 'string')
+        # ------------ Remote location (geo-IP, if peer is external) ------------
+        - name: remote_country
+          expr: try_variant_get(data, '$.jsonPayload.remote_location.country', 'string')
+        - name: remote_region
+          expr: try_variant_get(data, '$.jsonPayload.remote_location.region', 'string')
+        - name: remote_city
+          expr: try_variant_get(data, '$.jsonPayload.remote_location.city', 'string')
+        - name: remote_continent
+          expr: try_variant_get(data, '$.jsonPayload.remote_location.continent', 'string')
+        # ------------ Load balancer context (optional) ------------
+        - name: load_balancer_details
+          expr: try_variant_get(data, '$.jsonPayload.load_balancer_details', 'variant')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # NETWORK ACTIVITY — all firewall rule evaluations (ALLOWED and DENIED)
+  # ==========================================================================
+  - name: network_activity
+    input: gcp_firewall_silver
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN disposition = 'DENIED' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      # ------------ Status / Action / Disposition ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN disposition = 'ALLOWED' THEN 1
+            WHEN disposition = 'DENIED'  THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN status_id = 1 THEN 'Success'
+            WHEN status_id = 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN disposition = 'ALLOWED' THEN 1
+            WHEN disposition = 'DENIED'  THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 1 THEN 'Allowed'
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN disposition = 'ALLOWED' THEN 1
+            WHEN disposition = 'DENIED'  THEN 2
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 1 THEN 'Allowed'
+            WHEN disposition_id = 2 THEN 'Blocked'
+            ELSE 'Unknown'
+          END
+      - name: message
+        expr: |
+          concat(
+            COALESCE(disposition, ''), ' ',
+            COALESCE(
+              CASE protocol
+                WHEN 6  THEN 'TCP'
+                WHEN 17 THEN 'UDP'
+                WHEN 1  THEN 'ICMP'
+                WHEN 58 THEN 'ICMPv6'
+                ELSE CAST(protocol AS STRING)
+              END, ''), ' ',
+            COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+            ' -> ',
+            COALESCE(dest_ip, ''), ':', COALESCE(CAST(dest_port AS STRING), ''),
+            ' rule=', COALESCE(REGEXP_EXTRACT(rule_reference, '/firewall:(.+)$', 1), COALESCE(rule_reference, '')))
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: src_ip
+      - name: src_endpoint.port
+        from: src_port
+      - name: src_endpoint.location.country
+        from: remote_country
+      - name: src_endpoint.location.region
+        from: remote_region
+      - name: src_endpoint.location.city
+        from: remote_city
+      - name: dst_endpoint.ip
+        from: dest_ip
+      - name: dst_endpoint.port
+        from: dest_port
+      # ------------ Device (the protected VM) ------------
+      - name: device.name
+        from: instance_vm_name
+      - name: device.zone
+        from: instance_zone
+      - name: device.region
+        from: instance_region
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: |
+          CASE protocol
+            WHEN 6  THEN 'tcp'
+            WHEN 17 THEN 'udp'
+            WHEN 1  THEN 'icmp'
+            WHEN 58 THEN 'icmpv6'
+            ELSE LOWER(CAST(protocol AS STRING))
+          END
+      - name: connection_info.protocol_num
+        from: protocol
+      - name: connection_info.direction_id
+        expr: |
+          CAST(CASE LOWER(rule_direction)
+            WHEN 'ingress' THEN 1
+            WHEN 'egress'  THEN 2
+            ELSE 0
+          END AS INT)
+      - name: connection_info.direction
+        expr: |
+          CASE LOWER(rule_direction)
+            WHEN 'ingress' THEN 'Inbound'
+            WHEN 'egress'  THEN 'Outbound'
+            ELSE 'Unknown'
+          END
+      # ------------ Policy (firewall rule) ------------
+      - name: policy.name
+        expr: REGEXP_EXTRACT(rule_reference, '/firewall:(.+)$', 1)
+      - name: policy.uid
+        from: rule_reference
+      - name: policy.desc
+        expr: concat('priority=', COALESCE(CAST(rule_priority AS STRING), ''))
+      # ------------ Cloud context ------------
+      - name: cloud.provider
+        literal: GCP
+      - name: cloud.project.uid
+        expr: COALESCE(instance_project_id, resource_project_id)
+      - name: cloud.zone
+        expr: COALESCE(instance_zone, resource_zone)
+      - name: cloud.region
+        from: instance_region
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: GCP VPC Firewall
+      - name: metadata.product.vendor_name
+        literal: Google
+      - name: metadata.uid
+        from: insertId
+      - name: metadata.log_provider
+        literal: gcp
+      - name: metadata.log_name
+        literal: firewall
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "gcp@firewall:version@1.0"
+      - name: metadata.event_code
+        from: disposition
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dest_ip),
+            named_struct('name', 'device.name', 'type', 'Resource UID', 'value', instance_vm_name),
+            named_struct('name', 'cloud.project.uid', 'type', 'Resource UID', 'value',
+              COALESCE(instance_project_id, resource_project_id)),
+            named_struct('name', 'src_endpoint.location.country', 'type', 'Country', 'value', remote_country)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'logName', logName,
+            'vpc_name', vpc_name,
+            'vpc_subnetwork_name', vpc_subnetwork_name,
+            'remote_vpc_name', remote_vpc_name,
+            'remote_continent', remote_continent,
+            'remote_instance_vm_name', remote_instance_vm_name,
+            'remote_instance_project_id', remote_instance_project_id,
+            'rule_priority', rule_priority,
+            'rule_source_range', rule_source_range,
+            'rule_destination_range', rule_destination_range,
+            'rule_source_tag', rule_source_tag,
+            'rule_target_tag', rule_target_tag,
+            'rule_source_service_account', rule_source_service_account,
+            'rule_target_service_account', rule_target_service_account,
+            'load_balancer_details', load_balancer_details
+          ))

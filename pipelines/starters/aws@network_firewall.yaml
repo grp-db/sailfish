@@ -1,0 +1,527 @@
+# AWS Network Firewall Logs → OCSF Network Activity + Detection Finding
+# Format: JSON (Suricata EVE) delivered to S3 via Network Firewall logging destination
+# Covers: flow logs (netflow), alert logs (Suricata rules), and TLS engine events (revocation/error)
+# Documentation: https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-logging-contents.html
+name: aws_network_firewall
+title: "AWS Network Firewall"
+description: "AWS Network Firewall logs from S3 — flow, alert, and TLS events in Suricata EVE JSON format. Useful for network traffic visibility, IDS alerting (MITRE T1071, T1046), and TLS certificate enforcement."
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/network-firewall/path1/   # CHANGE ME
+    - /Volumes/<catalog>/<schema>/raw/aws/network-firewall/path2/   # CHANGE ME
+    - /Volumes/<catalog>/<schema>/raw/aws/network-firewall/path3/   # CHANGE ME
+  format: json
+
+bronze:
+  name: aws_network_firewall_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('network-firewall' AS STRING) AS sourcetype
+      - COALESCE(
+          TRY_CAST(try_variant_get(data, '$.event.timestamp', 'string') AS TIMESTAMP),
+          TIMESTAMP_SECONDS(try_variant_get(data, '$.event_timestamp', 'long'))
+        ) AS time
+      - "data"
+
+silver:
+  transform:
+    - name: aws_network_firewall_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Outer envelope ------------
+        - name: firewall_name
+          expr: try_variant_get(data, '$.firewall_name', 'string')
+        - name: availability_zone
+          expr: try_variant_get(data, '$.availability_zone', 'string')
+        - name: outer_aws_category
+          expr: try_variant_get(data, '$.aws_category', 'string')
+        # ------------ Common event fields ------------
+        - name: event_type
+          expr: try_variant_get(data, '$.event.event_type', 'string')
+        - name: flow_id
+          expr: try_variant_get(data, '$.event.flow_id', 'long')
+        - name: src_ip
+          expr: try_variant_get(data, '$.event.src_ip', 'string')
+        - name: src_port
+          expr: |
+            COALESCE(
+              try_variant_get(data, '$.event.src_port', 'int'),
+              TRY_CAST(try_variant_get(data, '$.event.src_port', 'string') AS INT))
+        - name: dest_ip
+          expr: try_variant_get(data, '$.event.dest_ip', 'string')
+        - name: dest_port
+          expr: |
+            COALESCE(
+              try_variant_get(data, '$.event.dest_port', 'int'),
+              TRY_CAST(try_variant_get(data, '$.event.dest_port', 'string') AS INT))
+        - name: proto
+          expr: try_variant_get(data, '$.event.proto', 'string')
+        - name: app_proto
+          expr: try_variant_get(data, '$.event.app_proto', 'string')
+        - name: direction
+          expr: try_variant_get(data, '$.event.direction', 'string')
+        - name: pkt_src
+          expr: try_variant_get(data, '$.event.pkt_src', 'string')
+        - name: tx_id
+          expr: try_variant_get(data, '$.event.tx_id', 'long')
+        - name: tls_inspected
+          expr: try_variant_get(data, '$.event.tls_inspected', 'boolean')
+        - name: event_aws_category
+          expr: try_variant_get(data, '$.event.aws_category', 'string')
+        # ------------ Alert sub-object (Suricata, event_type='alert') ------------
+        - name: alert_action
+          expr: try_variant_get(data, '$.event.alert.action', 'string')
+        - name: alert_signature_id
+          expr: try_variant_get(data, '$.event.alert.signature_id', 'int')
+        - name: alert_signature
+          expr: try_variant_get(data, '$.event.alert.signature', 'string')
+        - name: alert_category
+          expr: try_variant_get(data, '$.event.alert.category', 'string')
+        - name: alert_severity
+          expr: try_variant_get(data, '$.event.alert.severity', 'int')
+        - name: alert_rev
+          expr: try_variant_get(data, '$.event.alert.rev', 'int')
+        # ------------ Verdict (effective action taken, may differ from alert.action) ------------
+        - name: verdict_action
+          expr: try_variant_get(data, '$.event.verdict.action', 'string')
+        # ------------ Netflow sub-object (event_type='flow') ------------
+        - name: netflow_pkts
+          expr: try_variant_get(data, '$.event.netflow.pkts', 'long')
+        - name: netflow_bytes
+          expr: try_variant_get(data, '$.event.netflow.bytes', 'long')
+        - name: netflow_start
+          expr: TRY_CAST(try_variant_get(data, '$.event.netflow.start', 'string') AS TIMESTAMP)
+        - name: netflow_end
+          expr: TRY_CAST(try_variant_get(data, '$.event.netflow.end', 'string') AS TIMESTAMP)
+        - name: netflow_age
+          expr: try_variant_get(data, '$.event.netflow.age', 'int')
+        - name: netflow_min_ttl
+          expr: try_variant_get(data, '$.event.netflow.min_ttl', 'int')
+        - name: netflow_max_ttl
+          expr: try_variant_get(data, '$.event.netflow.max_ttl', 'int')
+        # ------------ TLS sub-object (Suricata TLS metadata on alert/flow) ------------
+        - name: tls_sni
+          expr: |
+            COALESCE(
+              try_variant_get(data, '$.event.tls.sni', 'string'),
+              try_variant_get(data, '$.event.sni', 'string'))
+        - name: tls_version
+          expr: try_variant_get(data, '$.event.tls.version', 'string')
+        - name: tls_subject
+          expr: try_variant_get(data, '$.event.tls.subject', 'string')
+        - name: tls_issuerdn
+          expr: try_variant_get(data, '$.event.tls.issuerdn', 'string')
+        - name: tls_serial
+          expr: try_variant_get(data, '$.event.tls.serial', 'string')
+        - name: tls_fingerprint
+          expr: try_variant_get(data, '$.event.tls.fingerprint', 'string')
+        # ------------ TLS engine events (no event_type — revocation check or SNI error) ------------
+        - name: revocation_status
+          expr: try_variant_get(data, '$.event.revocation_check.status', 'string')
+        - name: revocation_action
+          expr: try_variant_get(data, '$.event.revocation_check.action', 'string')
+        - name: revocation_leaf_cert_fpr
+          expr: try_variant_get(data, '$.event.revocation_check.leaf_cert_fpr', 'string')
+        - name: tls_error
+          expr: try_variant_get(data, '$.event.tls_error', 'variant')
+        # ------------ HTTP sub-object (application layer on alert events) ------------
+        - name: http
+          expr: try_variant_get(data, '$.event.http', 'variant')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # NETWORK ACTIVITY — flow logs (event_type = 'flow')
+  # Suricata netflow is unidirectional: each record represents one direction
+  # ==========================================================================
+  - name: network_activity
+    input: aws_network_firewall_silver
+    filter: event_type = 'flow'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: status_id
+        expr: CAST(0 AS INT)
+      - name: status
+        literal: Unknown
+      - name: message
+        expr: |
+          concat(
+            COALESCE(proto, ''), ' ',
+            COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+            ' -> ',
+            COALESCE(dest_ip, ''), ':', COALESCE(CAST(dest_port AS STRING), ''),
+            ' bytes=', COALESCE(CAST(netflow_bytes AS STRING), '0'),
+            ' pkts=', COALESCE(CAST(netflow_pkts AS STRING), '0'))
+      # ------------ Traffic ------------
+      - name: traffic.bytes
+        from: netflow_bytes
+      - name: traffic.packets
+        from: netflow_pkts
+      - name: start_time
+        from: netflow_start
+      - name: end_time
+        from: netflow_end
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: src_ip
+      - name: src_endpoint.port
+        from: src_port
+      - name: dst_endpoint.ip
+        from: dest_ip
+      - name: dst_endpoint.port
+        from: dest_port
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: LOWER(proto)
+      - name: connection_info.protocol_num
+        expr: |
+          CAST(CASE
+            WHEN UPPER(proto) = 'TCP'  THEN 6
+            WHEN UPPER(proto) = 'UDP'  THEN 17
+            WHEN UPPER(proto) = 'ICMP' THEN 1
+            ELSE NULL
+          END AS INT)
+      - name: connection_info.direction_id
+        expr: |
+          CAST(CASE
+            WHEN direction = 'to_server' THEN 1
+            WHEN direction = 'to_client' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: connection_info.direction
+        expr: |
+          CASE
+            WHEN direction = 'to_server' THEN 'Inbound'
+            WHEN direction = 'to_client' THEN 'Outbound'
+            ELSE 'Unknown'
+          END
+      # ------------ Cloud context ------------
+      - name: cloud.zone
+        from: availability_zone
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: AWS Network Firewall
+      - name: metadata.product.vendor_name
+        literal: AWS
+      - name: metadata.uid
+        expr: CAST(flow_id AS STRING)
+      - name: metadata.log_provider
+        literal: aws
+      - name: metadata.log_name
+        literal: network-firewall
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "aws@network_firewall:version@1.0"
+      - name: metadata.event_code
+        from: event_type
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dest_ip),
+            named_struct('name', 'firewall_name', 'type', 'Resource UID', 'value', firewall_name)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'firewall_name', firewall_name,
+            'availability_zone', availability_zone,
+            'app_proto', app_proto,
+            'flow_id', flow_id,
+            'netflow_age', netflow_age,
+            'netflow_min_ttl', netflow_min_ttl,
+            'netflow_max_ttl', netflow_max_ttl,
+            'pkt_src', pkt_src,
+            'tls_inspected', tls_inspected
+          ))
+
+  # ==========================================================================
+  # DETECTION FINDING — alert logs (Suricata rule matches, event_type = 'alert')
+  #   AND TLS engine events (revocation check failures, SNI errors — no event_type)
+  # Suricata severity is inverted: 1 = most severe, 5 = informational
+  # ==========================================================================
+  - name: detection_finding
+    input: aws_network_firewall_silver
+    filter: event_type = 'alert' OR revocation_status IS NOT NULL OR tls_error IS NOT NULL
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: is_alert
+        expr: CAST(TRUE AS BOOLEAN)
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN revocation_status = 'REVOKED' THEN 4
+            WHEN tls_error IS NOT NULL THEN 3
+            WHEN alert_severity = 1 THEN 5
+            WHEN alert_severity = 2 THEN 4
+            WHEN alert_severity = 3 THEN 3
+            WHEN alert_severity = 4 THEN 2
+            WHEN alert_severity = 5 THEN 1
+            ELSE 0
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 5 THEN 'Critical'
+            WHEN severity_id = 4 THEN 'High'
+            WHEN severity_id = 3 THEN 'Medium'
+            WHEN severity_id = 2 THEN 'Low'
+            WHEN severity_id = 1 THEN 'Informational'
+            ELSE 'Unknown'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN COALESCE(verdict_action, alert_action, revocation_action) IN ('blocked', 'drop', 'DROP') THEN 2
+            WHEN COALESCE(verdict_action, alert_action) = 'allowed' THEN 1
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 2 THEN 'Denied'
+            WHEN action_id = 1 THEN 'Allowed'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 2 THEN 2
+            WHEN action_id = 1 THEN 1
+            ELSE 10
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 2 THEN 'Blocked'
+            WHEN disposition_id = 1 THEN 'Allowed'
+            ELSE 'Detected'
+          END
+      - name: message
+        expr: |
+          CASE
+            WHEN revocation_status IS NOT NULL THEN
+              concat('TLS Certificate ', revocation_status, ' for ', COALESCE(tls_sni, ''),
+                ' action=', COALESCE(revocation_action, ''))
+            WHEN tls_error IS NOT NULL THEN
+              concat('TLS Error: ', CAST(tls_error AS STRING),
+                ' sni=', COALESCE(tls_sni, ''))
+            ELSE
+              concat(
+                COALESCE(alert_action, ''), ' ',
+                COALESCE(proto, ''), ' ',
+                COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+                ' -> ',
+                COALESCE(dest_ip, ''), ':', COALESCE(CAST(dest_port AS STRING), ''),
+                ' sig=', COALESCE(alert_signature, ''),
+                ' (sid:', COALESCE(CAST(alert_signature_id AS STRING), ''), ')')
+          END
+      # ------------ Finding info ------------
+      - name: finding_info.uid
+        expr: |
+          COALESCE(
+            CAST(alert_signature_id AS STRING),
+            revocation_leaf_cert_fpr)
+      - name: finding_info.title
+        expr: |
+          CASE
+            WHEN revocation_status IS NOT NULL THEN
+              concat('Certificate ', revocation_status, ': ', COALESCE(tls_sni, ''))
+            WHEN tls_error IS NOT NULL THEN
+              concat('TLS Error — ', COALESCE(tls_sni, 'unknown SNI'))
+            ELSE
+              COALESCE(NULLIF(alert_signature, ''),
+                concat('Signature ID ', COALESCE(CAST(alert_signature_id AS STRING), '')))
+          END
+      - name: finding_info.desc
+        expr: |
+          CASE
+            WHEN revocation_status IS NOT NULL THEN
+              concat('Revocation check failed: status=', revocation_status,
+                ' sni=', COALESCE(tls_sni, ''),
+                ' cert=', COALESCE(revocation_leaf_cert_fpr, ''))
+            ELSE
+              concat(
+                COALESCE(alert_action, ''), ' ',
+                COALESCE(proto, ''), ' from ',
+                COALESCE(src_ip, ''), ' to ', COALESCE(dest_ip, ''),
+                CASE WHEN alert_category IS NOT NULL AND alert_category != ''
+                  THEN concat(' category=', alert_category) ELSE '' END)
+          END
+      - name: finding_info.analytic.name
+        literal: AWS Network Firewall
+      - name: finding_info.analytic.type
+        expr: |
+          CASE
+            WHEN revocation_status IS NOT NULL OR tls_error IS NOT NULL THEN 'Policy'
+            ELSE 'Rule'
+          END
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      - name: finding_info.analytic.uid
+        expr: CAST(alert_signature_id AS STRING)
+      - name: finding_info.analytic.category
+        expr: |
+          COALESCE(
+            NULLIF(alert_category, ''),
+            CASE
+              WHEN revocation_status IS NOT NULL THEN 'TLS Certificate Revocation'
+              WHEN tls_error IS NOT NULL THEN 'TLS Error'
+              ELSE NULL
+            END)
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: src_ip
+      - name: src_endpoint.port
+        from: src_port
+      - name: dst_endpoint.ip
+        from: dest_ip
+      - name: dst_endpoint.port
+        from: dest_port
+      # ------------ TLS context (when present) ------------
+      - name: tls.sni
+        from: tls_sni
+      - name: tls.version
+        from: tls_version
+      - name: tls.certificate.subject
+        from: tls_subject
+      - name: tls.certificate.issuer
+        from: tls_issuerdn
+      - name: tls.certificate.fingerprints
+        expr: |
+          CASE WHEN tls_fingerprint IS NOT NULL
+            THEN array(named_struct('algorithm', 'SHA1', 'value', tls_fingerprint))
+          END
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: LOWER(proto)
+      - name: connection_info.protocol_num
+        expr: |
+          CAST(CASE
+            WHEN UPPER(proto) = 'TCP'  THEN 6
+            WHEN UPPER(proto) = 'UDP'  THEN 17
+            WHEN UPPER(proto) = 'ICMP' THEN 1
+            ELSE NULL
+          END AS INT)
+      # ------------ Cloud context ------------
+      - name: cloud.zone
+        from: availability_zone
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: AWS Network Firewall
+      - name: metadata.product.vendor_name
+        literal: AWS
+      - name: metadata.uid
+        expr: CAST(flow_id AS STRING)
+      - name: metadata.log_provider
+        literal: aws
+      - name: metadata.log_name
+        literal: network-firewall
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "aws@network_firewall:version@1.0"
+      - name: metadata.event_code
+        expr: COALESCE(alert_action, revocation_status)
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dest_ip),
+            named_struct('name', 'tls.sni', 'type', 'Hostname', 'value', tls_sni),
+            named_struct('name', 'finding_info.uid', 'type', 'Resource UID', 'value',
+              CAST(alert_signature_id AS STRING)),
+            named_struct('name', 'firewall_name', 'type', 'Resource UID', 'value', firewall_name)
+          ), x -> x.value IS NOT NULL)
+      # ------------ Raw data ------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'firewall_name', firewall_name,
+            'availability_zone', availability_zone,
+            'flow_id', flow_id,
+            'app_proto', app_proto,
+            'alert_rev', alert_rev,
+            'tls_serial', tls_serial,
+            'verdict_action', verdict_action,
+            'aws_category', COALESCE(outer_aws_category, event_aws_category),
+            'pkt_src', pkt_src,
+            'tls_inspected', tls_inspected
+          ))
