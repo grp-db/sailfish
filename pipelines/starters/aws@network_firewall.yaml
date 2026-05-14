@@ -39,10 +39,10 @@ silver:
           expr: try_variant_get(data, '$.firewall_name', 'string')
         - name: availability_zone
           expr: try_variant_get(data, '$.availability_zone', 'string')
-        - name: outer_aws_category
+        - name: aws_category
           expr: try_variant_get(data, '$.aws_category', 'string')
         # ------------ Common event fields ------------
-        - name: event_type
+        - name: event_event_type
           expr: try_variant_get(data, '$.event.event_type', 'string')
         - name: event_flow_id
           expr: try_variant_get(data, '$.event.flow_id', 'long')
@@ -74,64 +74,64 @@ silver:
           expr: try_variant_get(data, '$.event.tls_inspected', 'boolean')
         - name: event_aws_category
           expr: try_variant_get(data, '$.event.aws_category', 'string')
-        # ------------ Alert sub-object (Suricata, event_type='alert') ------------
-        - name: alert_action
+        # ------------ Alert sub-object (Suricata, event_event_type='alert') ------------
+        - name: event_alert_action
           expr: try_variant_get(data, '$.event.alert.action', 'string')
-        - name: alert_signature_id
+        - name: event_alert_signature_id
           expr: try_variant_get(data, '$.event.alert.signature_id', 'int')
-        - name: alert_signature
+        - name: event_alert_signature
           expr: try_variant_get(data, '$.event.alert.signature', 'string')
-        - name: alert_category
+        - name: event_alert_category
           expr: try_variant_get(data, '$.event.alert.category', 'string')
-        - name: alert_severity
+        - name: event_alert_severity
           expr: try_variant_get(data, '$.event.alert.severity', 'int')
-        - name: alert_rev
+        - name: event_alert_rev
           expr: try_variant_get(data, '$.event.alert.rev', 'int')
-        # ------------ Verdict (effective action taken, may differ from alert.action) ------------
-        - name: verdict_action
+        # ------------ Verdict (effective action taken, may differ from alert action) ------------
+        - name: event_verdict_action
           expr: try_variant_get(data, '$.event.verdict.action', 'string')
-        # ------------ Netflow sub-object (event_type='flow') ------------
-        - name: netflow_pkts
+        # ------------ Netflow sub-object (event_event_type='flow') ------------
+        - name: event_netflow_pkts
           expr: try_variant_get(data, '$.event.netflow.pkts', 'long')
-        - name: netflow_bytes
+        - name: event_netflow_bytes
           expr: try_variant_get(data, '$.event.netflow.bytes', 'long')
-        - name: netflow_start
+        - name: event_netflow_start
           expr: TRY_CAST(try_variant_get(data, '$.event.netflow.start', 'string') AS TIMESTAMP)
-        - name: netflow_end
+        - name: event_netflow_end
           expr: TRY_CAST(try_variant_get(data, '$.event.netflow.end', 'string') AS TIMESTAMP)
-        - name: netflow_age
+        - name: event_netflow_age
           expr: try_variant_get(data, '$.event.netflow.age', 'int')
-        - name: netflow_min_ttl
+        - name: event_netflow_min_ttl
           expr: try_variant_get(data, '$.event.netflow.min_ttl', 'int')
-        - name: netflow_max_ttl
+        - name: event_netflow_max_ttl
           expr: try_variant_get(data, '$.event.netflow.max_ttl', 'int')
         # ------------ TLS sub-object (Suricata TLS metadata on alert/flow) ------------
-        - name: tls_sni
+        - name: event_tls_sni
           expr: |
             COALESCE(
               try_variant_get(data, '$.event.tls.sni', 'string'),
               try_variant_get(data, '$.event.sni', 'string'))
-        - name: tls_version
+        - name: event_tls_version
           expr: try_variant_get(data, '$.event.tls.version', 'string')
-        - name: tls_subject
+        - name: event_tls_subject
           expr: try_variant_get(data, '$.event.tls.subject', 'string')
-        - name: tls_issuerdn
+        - name: event_tls_issuerdn
           expr: try_variant_get(data, '$.event.tls.issuerdn', 'string')
-        - name: tls_serial
+        - name: event_tls_serial
           expr: try_variant_get(data, '$.event.tls.serial', 'string')
-        - name: tls_fingerprint
+        - name: event_tls_fingerprint
           expr: try_variant_get(data, '$.event.tls.fingerprint', 'string')
-        # ------------ TLS engine events (no event_type — revocation check or SNI error) ------------
-        - name: revocation_status
+        # ------------ TLS engine events (no event_event_type — revocation check or SNI error) ------------
+        - name: event_revocation_check_status
           expr: try_variant_get(data, '$.event.revocation_check.status', 'string')
-        - name: revocation_action
+        - name: event_revocation_check_action
           expr: try_variant_get(data, '$.event.revocation_check.action', 'string')
-        - name: revocation_leaf_cert_fpr
+        - name: event_revocation_check_leaf_cert_fpr
           expr: try_variant_get(data, '$.event.revocation_check.leaf_cert_fpr', 'string')
-        - name: tls_error
+        - name: event_tls_error
           expr: try_variant_get(data, '$.event.tls_error', 'variant')
         # ------------ HTTP sub-object (application layer on alert events) ------------
-        - name: http
+        - name: event_http
           expr: try_variant_get(data, '$.event.http', 'variant')
       utils:
         unreferencedColumns:
@@ -139,12 +139,12 @@ silver:
 
 gold:
   # ==========================================================================
-  # NETWORK ACTIVITY — flow logs (event_type = 'flow')
+  # NETWORK ACTIVITY — flow logs (event_event_type = 'flow')
   # Suricata netflow is unidirectional: each record represents one direction
   # ==========================================================================
   - name: network_activity
     input: aws_network_firewall_silver
-    filter: event_type = 'flow'
+    filter: event_event_type = 'flow'
     fields:
       - name: time
         from: time
@@ -181,17 +181,17 @@ gold:
             COALESCE(event_src_ip, ''), ':', COALESCE(CAST(event_src_port AS STRING), ''),
             ' -> ',
             COALESCE(event_dest_ip, ''), ':', COALESCE(CAST(event_dest_port AS STRING), ''),
-            ' bytes=', COALESCE(CAST(netflow_bytes AS STRING), '0'),
-            ' pkts=', COALESCE(CAST(netflow_pkts AS STRING), '0'))
+            ' bytes=', COALESCE(CAST(event_netflow_bytes AS STRING), '0'),
+            ' pkts=', COALESCE(CAST(event_netflow_pkts AS STRING), '0'))
       # ------------ Traffic ------------
       - name: traffic.bytes
-        from: netflow_bytes
+        from: event_netflow_bytes
       - name: traffic.packets
-        from: netflow_pkts
+        from: event_netflow_pkts
       - name: start_time
-        from: netflow_start
+        from: event_netflow_start
       - name: end_time
-        from: netflow_end
+        from: event_netflow_end
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
         from: event_src_ip
@@ -247,7 +247,7 @@ gold:
       - name: metadata.log_version
         literal: "aws@network_firewall:version@1.0"
       - name: metadata.event_code
-        from: event_type
+        from: event_event_type
       - name: metadata.processed_time
         expr: current_timestamp()
       - name: metadata.logged_time
@@ -271,21 +271,21 @@ gold:
             'availability_zone', availability_zone,
             'event_app_proto', event_app_proto,
             'event_flow_id', event_flow_id,
-            'netflow_age', netflow_age,
-            'netflow_min_ttl', netflow_min_ttl,
-            'netflow_max_ttl', netflow_max_ttl,
+            'event_netflow_age', event_netflow_age,
+            'event_netflow_min_ttl', event_netflow_min_ttl,
+            'event_netflow_max_ttl', event_netflow_max_ttl,
             'event_pkt_src', event_pkt_src,
             'event_tls_inspected', event_tls_inspected
           ))
 
   # ==========================================================================
-  # DETECTION FINDING — alert logs (Suricata rule matches, event_type = 'alert')
-  #   AND TLS engine events (revocation check failures, SNI errors — no event_type)
+  # DETECTION FINDING — alert logs (Suricata rule matches, event_event_type = 'alert')
+  #   AND TLS engine events (revocation check failures, SNI errors — no event_event_type)
   # Suricata severity is inverted: 1 = most severe, 5 = informational
   # ==========================================================================
   - name: detection_finding
     input: aws_network_firewall_silver
-    filter: event_type = 'alert' OR revocation_status IS NOT NULL OR tls_error IS NOT NULL
+    filter: event_event_type = 'alert' OR event_revocation_check_status IS NOT NULL OR event_tls_error IS NOT NULL
     fields:
       - name: time
         from: time
@@ -308,13 +308,13 @@ gold:
       - name: severity_id
         expr: |
           CAST(CASE
-            WHEN revocation_status = 'REVOKED' THEN 4
-            WHEN tls_error IS NOT NULL THEN 3
-            WHEN alert_severity = 1 THEN 5
-            WHEN alert_severity = 2 THEN 4
-            WHEN alert_severity = 3 THEN 3
-            WHEN alert_severity = 4 THEN 2
-            WHEN alert_severity = 5 THEN 1
+            WHEN event_revocation_check_status = 'REVOKED' THEN 4
+            WHEN event_tls_error IS NOT NULL THEN 3
+            WHEN event_alert_severity = 1 THEN 5
+            WHEN event_alert_severity = 2 THEN 4
+            WHEN event_alert_severity = 3 THEN 3
+            WHEN event_alert_severity = 4 THEN 2
+            WHEN event_alert_severity = 5 THEN 1
             ELSE 0
           END AS INT)
       - name: severity
@@ -339,8 +339,8 @@ gold:
       - name: action_id
         expr: |
           CAST(CASE
-            WHEN COALESCE(verdict_action, alert_action, revocation_action) IN ('blocked', 'drop', 'DROP') THEN 2
-            WHEN COALESCE(verdict_action, alert_action) = 'allowed' THEN 1
+            WHEN COALESCE(event_verdict_action, event_alert_action, event_revocation_check_action) IN ('blocked', 'drop', 'DROP') THEN 2
+            WHEN COALESCE(event_verdict_action, event_alert_action) = 'allowed' THEN 1
             ELSE 0
           END AS INT)
       - name: action
@@ -367,73 +367,73 @@ gold:
       - name: message
         expr: |
           CASE
-            WHEN revocation_status IS NOT NULL THEN
-              concat('TLS Certificate ', revocation_status, ' for ', COALESCE(tls_sni, ''),
-                ' action=', COALESCE(revocation_action, ''))
-            WHEN tls_error IS NOT NULL THEN
-              concat('TLS Error: ', CAST(tls_error AS STRING),
-                ' sni=', COALESCE(tls_sni, ''))
+            WHEN event_revocation_check_status IS NOT NULL THEN
+              concat('TLS Certificate ', event_revocation_check_status, ' for ', COALESCE(event_tls_sni, ''),
+                ' action=', COALESCE(event_revocation_check_action, ''))
+            WHEN event_tls_error IS NOT NULL THEN
+              concat('TLS Error: ', CAST(event_tls_error AS STRING),
+                ' sni=', COALESCE(event_tls_sni, ''))
             ELSE
               concat(
-                COALESCE(alert_action, ''), ' ',
+                COALESCE(event_alert_action, ''), ' ',
                 COALESCE(event_proto, ''), ' ',
                 COALESCE(event_src_ip, ''), ':', COALESCE(CAST(event_src_port AS STRING), ''),
                 ' -> ',
                 COALESCE(event_dest_ip, ''), ':', COALESCE(CAST(event_dest_port AS STRING), ''),
-                ' sig=', COALESCE(alert_signature, ''),
-                ' (sid:', COALESCE(CAST(alert_signature_id AS STRING), ''), ')')
+                ' sig=', COALESCE(event_alert_signature, ''),
+                ' (sid:', COALESCE(CAST(event_alert_signature_id AS STRING), ''), ')')
           END
       # ------------ Finding info ------------
       - name: finding_info.uid
         expr: |
           COALESCE(
-            CAST(alert_signature_id AS STRING),
-            revocation_leaf_cert_fpr)
+            CAST(event_alert_signature_id AS STRING),
+            event_revocation_check_leaf_cert_fpr)
       - name: finding_info.title
         expr: |
           CASE
-            WHEN revocation_status IS NOT NULL THEN
-              concat('Certificate ', revocation_status, ': ', COALESCE(tls_sni, ''))
-            WHEN tls_error IS NOT NULL THEN
-              concat('TLS Error — ', COALESCE(tls_sni, 'unknown SNI'))
+            WHEN event_revocation_check_status IS NOT NULL THEN
+              concat('Certificate ', event_revocation_check_status, ': ', COALESCE(event_tls_sni, ''))
+            WHEN event_tls_error IS NOT NULL THEN
+              concat('TLS Error — ', COALESCE(event_tls_sni, 'unknown SNI'))
             ELSE
-              COALESCE(NULLIF(alert_signature, ''),
-                concat('Signature ID ', COALESCE(CAST(alert_signature_id AS STRING), '')))
+              COALESCE(NULLIF(event_alert_signature, ''),
+                concat('Signature ID ', COALESCE(CAST(event_alert_signature_id AS STRING), '')))
           END
       - name: finding_info.desc
         expr: |
           CASE
-            WHEN revocation_status IS NOT NULL THEN
-              concat('Revocation check failed: status=', revocation_status,
-                ' sni=', COALESCE(tls_sni, ''),
-                ' cert=', COALESCE(revocation_leaf_cert_fpr, ''))
+            WHEN event_revocation_check_status IS NOT NULL THEN
+              concat('Revocation check failed: status=', event_revocation_check_status,
+                ' sni=', COALESCE(event_tls_sni, ''),
+                ' cert=', COALESCE(event_revocation_check_leaf_cert_fpr, ''))
             ELSE
               concat(
-                COALESCE(alert_action, ''), ' ',
+                COALESCE(event_alert_action, ''), ' ',
                 COALESCE(event_proto, ''), ' from ',
                 COALESCE(event_src_ip, ''), ' to ', COALESCE(event_dest_ip, ''),
-                CASE WHEN alert_category IS NOT NULL AND alert_category != ''
-                  THEN concat(' category=', alert_category) ELSE '' END)
+                CASE WHEN event_alert_category IS NOT NULL AND event_alert_category != ''
+                  THEN concat(' category=', event_alert_category) ELSE '' END)
           END
       - name: finding_info.analytic.name
         literal: AWS Network Firewall
       - name: finding_info.analytic.type
         expr: |
           CASE
-            WHEN revocation_status IS NOT NULL OR tls_error IS NOT NULL THEN 'Policy'
+            WHEN event_revocation_check_status IS NOT NULL OR event_tls_error IS NOT NULL THEN 'Policy'
             ELSE 'Rule'
           END
       - name: finding_info.analytic.type_id
         expr: CAST(1 AS INT)
       - name: finding_info.analytic.uid
-        expr: CAST(alert_signature_id AS STRING)
+        expr: CAST(event_alert_signature_id AS STRING)
       - name: finding_info.analytic.category
         expr: |
           COALESCE(
-            NULLIF(alert_category, ''),
+            NULLIF(event_alert_category, ''),
             CASE
-              WHEN revocation_status IS NOT NULL THEN 'TLS Certificate Revocation'
-              WHEN tls_error IS NOT NULL THEN 'TLS Error'
+              WHEN event_revocation_check_status IS NOT NULL THEN 'TLS Certificate Revocation'
+              WHEN event_tls_error IS NOT NULL THEN 'TLS Error'
               ELSE NULL
             END)
       # ------------ Endpoints ------------
@@ -447,17 +447,17 @@ gold:
         from: event_dest_port
       # ------------ TLS context (when present) ------------
       - name: tls.sni
-        from: tls_sni
+        from: event_tls_sni
       - name: tls.version
-        from: tls_version
+        from: event_tls_version
       - name: tls.certificate.subject
-        from: tls_subject
+        from: event_tls_subject
       - name: tls.certificate.issuer
-        from: tls_issuerdn
+        from: event_tls_issuerdn
       - name: tls.certificate.fingerprints
         expr: |
-          CASE WHEN tls_fingerprint IS NOT NULL
-            THEN array(named_struct('algorithm', 'SHA1', 'value', tls_fingerprint))
+          CASE WHEN event_tls_fingerprint IS NOT NULL
+            THEN array(named_struct('algorithm', 'SHA1', 'value', event_tls_fingerprint))
           END
       # ------------ Connection info ------------
       - name: connection_info.protocol_name
@@ -491,7 +491,7 @@ gold:
       - name: metadata.log_version
         literal: "aws@network_firewall:version@1.0"
       - name: metadata.event_code
-        expr: COALESCE(alert_action, revocation_status)
+        expr: COALESCE(event_alert_action, event_revocation_check_status)
       - name: metadata.processed_time
         expr: current_timestamp()
       - name: metadata.logged_time
@@ -502,9 +502,9 @@ gold:
           filter(array(
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', event_src_ip),
             named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', event_dest_ip),
-            named_struct('name', 'tls.sni', 'type', 'Hostname', 'value', tls_sni),
+            named_struct('name', 'tls.sni', 'type', 'Hostname', 'value', event_tls_sni),
             named_struct('name', 'finding_info.uid', 'type', 'Resource UID', 'value',
-              CAST(alert_signature_id AS STRING)),
+              CAST(event_alert_signature_id AS STRING)),
             named_struct('name', 'firewall_name', 'type', 'Resource UID', 'value', firewall_name)
           ), x -> x.value IS NOT NULL)
       # ------------ Raw data ------------
@@ -518,10 +518,10 @@ gold:
             'availability_zone', availability_zone,
             'event_flow_id', event_flow_id,
             'event_app_proto', event_app_proto,
-            'alert_rev', alert_rev,
-            'tls_serial', tls_serial,
-            'verdict_action', verdict_action,
-            'aws_category', COALESCE(outer_aws_category, event_aws_category),
+            'event_alert_rev', event_alert_rev,
+            'event_tls_serial', event_tls_serial,
+            'event_verdict_action', event_verdict_action,
+            'aws_category', COALESCE(aws_category, event_aws_category),
             'event_pkt_src', event_pkt_src,
             'event_tls_inspected', event_tls_inspected
           ))
