@@ -441,35 +441,6 @@ gold:
         from: event_src_ip
       - name: src_endpoint.port
         from: event_src_port
-      - name: dst_endpoint.ip
-        from: event_dest_ip
-      - name: dst_endpoint.port
-        from: event_dest_port
-      # ------------ TLS context (when present) ------------
-      - name: tls.sni
-        from: event_tls_sni
-      - name: tls.version
-        from: event_tls_version
-      - name: tls.certificate.subject
-        from: event_tls_subject
-      - name: tls.certificate.issuer
-        from: event_tls_issuerdn
-      - name: tls.certificate.fingerprints
-        expr: |
-          CASE WHEN event_tls_fingerprint IS NOT NULL
-            THEN array(named_struct('algorithm', 'SHA1', 'value', event_tls_fingerprint))
-          END
-      # ------------ Connection info ------------
-      - name: connection_info.protocol_name
-        expr: LOWER(event_proto)
-      - name: connection_info.protocol_num
-        expr: |
-          CAST(CASE
-            WHEN UPPER(event_proto) = 'TCP'  THEN 6
-            WHEN UPPER(event_proto) = 'UDP'  THEN 17
-            WHEN UPPER(event_proto) = 'ICMP' THEN 1
-            ELSE NULL
-          END AS INT)
       # ------------ Cloud context ------------
       - name: cloud.zone
         from: availability_zone
@@ -523,5 +494,13 @@ gold:
             'event_verdict_action', event_verdict_action,
             'aws_category', COALESCE(aws_category, event_aws_category),
             'event_pkt_src', event_pkt_src,
-            'event_tls_inspected', event_tls_inspected
+            'event_tls_inspected', event_tls_inspected,
+            'dst_ip', event_dest_ip,
+            'dst_port', event_dest_port,
+            'tls_sni', event_tls_sni,
+            'tls_version', event_tls_version,
+            'tls_subject', event_tls_subject,
+            'tls_issuerdn', event_tls_issuerdn,
+            'tls_fingerprint', event_tls_fingerprint,
+            'protocol', event_proto
           ))
