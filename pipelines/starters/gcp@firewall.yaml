@@ -233,13 +233,6 @@ gold:
         from: jsonPayload_connection_dest_ip
       - name: dst_endpoint.port
         from: jsonPayload_connection_dest_port
-      # ------------ Device (the protected VM) ------------
-      - name: device.name
-        from: jsonPayload_instance_vm_name
-      - name: device.zone
-        from: jsonPayload_instance_zone
-      - name: device.region
-        from: jsonPayload_instance_region
       # ------------ Connection info ------------
       - name: connection_info.protocol_name
         expr: |
@@ -271,12 +264,10 @@ gold:
         expr: REGEXP_EXTRACT(jsonPayload_rule_details_reference, '/firewall:(.+)$', 1)
       - name: policy.uid
         from: jsonPayload_rule_details_reference
-      - name: policy.desc
-        expr: concat('priority=', COALESCE(CAST(jsonPayload_rule_details_priority AS STRING), ''))
       # ------------ Cloud context ------------
       - name: cloud.provider
         literal: GCP
-      - name: cloud.project.uid
+      - name: cloud.project_uid
         expr: COALESCE(jsonPayload_instance_project_id, resource_labels_project_id)
       - name: cloud.zone
         expr: COALESCE(jsonPayload_instance_zone, resource_labels_zone)
@@ -324,6 +315,9 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'logName', logName,
+            'instance_vm_name', jsonPayload_instance_vm_name,
+            'instance_zone', jsonPayload_instance_zone,
+            'instance_region', jsonPayload_instance_region,
             'vpc_name', jsonPayload_vpc_vpc_name,
             'vpc_subnetwork_name', jsonPayload_vpc_subnetwork_name,
             'remote_vpc_name', jsonPayload_remote_vpc_vpc_name,
