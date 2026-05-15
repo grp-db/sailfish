@@ -239,17 +239,17 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'previousDigestS3Bucket', envelope_previousDigestS3Bucket,
-            'previousDigestS3Object', envelope_previousDigestS3Object,
-            'previousDigestHashValue', envelope_previousDigestHashValue,
-            'previousDigestHashAlgorithm', envelope_previousDigestHashAlgorithm,
-            'previousDigestSignature', envelope_previousDigestSignature,
-            'digestEndTime', CAST(envelope_digestEndTime AS STRING),
-            'digestStartTime', CAST(envelope_digestStartTime AS STRING),
-            'digestNewestEventTime', CAST(envelope_newestEventTime AS STRING),
-            'digestOldestEventTime', CAST(envelope_oldestEventTime AS STRING),
-            'digestPublicKeyFingerprint', envelope_digestPublicKeyFingerprint,
-            'digestSignatureAlgorithm', envelope_digestSignatureAlgorithm,
-            'digestS3Bucket', envelope_digestS3Bucket,
-            'digestS3Object', envelope_digestS3Object
+            'envelope_previousDigestS3Bucket', envelope_previousDigestS3Bucket,
+            'envelope_previousDigestS3Object', envelope_previousDigestS3Object,
+            'envelope_previousDigestHashValue', envelope_previousDigestHashValue,
+            'envelope_previousDigestHashAlgorithm', envelope_previousDigestHashAlgorithm,
+            'envelope_previousDigestSignature', envelope_previousDigestSignature,
+            'envelope_digestEndTime', CAST(envelope_digestEndTime AS STRING),
+            'envelope_digestStartTime', CAST(envelope_digestStartTime AS STRING),
+            'envelope_newestEventTime', CAST(envelope_newestEventTime AS STRING),
+            'envelope_oldestEventTime', CAST(envelope_oldestEventTime AS STRING),
+            'envelope_digestPublicKeyFingerprint', envelope_digestPublicKeyFingerprint,
+            'envelope_digestSignatureAlgorithm', envelope_digestSignatureAlgorithm,
+            'envelope_digestS3Bucket', envelope_digestS3Bucket,
+            'envelope_digestS3Object', envelope_digestS3Object
           ))
