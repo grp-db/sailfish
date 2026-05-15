@@ -683,6 +683,37 @@ security or operational value — don't dump every column.
 original casing (PascalCase, camelCase, snake_case). Never rename to snake_case. Analysts query
 `unmapped` by the vendor field name they know from the source documentation.
 
+> **Why it matters**: the key IS the queryable field name in the resulting VARIANT. Writing
+> `'dst_ip', event_dest_ip` produces `unmapped.dst_ip` — a made-up name that nobody would search
+> for. The correct key `'event_dest_ip'` produces `unmapped.event_dest_ip`, which mirrors the silver
+> field and the vendor source name analysts already know.
+
+**Anti-pattern** — invented shorthand keys (WRONG):
+
+```yaml
+- name: unmapped
+  expr: |
+    to_variant_object(named_struct(
+      'dst_ip', event_dest_ip,           -- ❌ invented alias; not queryable by source field name
+      'tls_sni', event_tls_sni,          -- ❌ strips the event_ prefix from the silver field
+      'protocol', event_proto,           -- ❌ completely different name
+      'rule_priority', jsonPayload_rule_details_priority  -- ❌ abbreviated; drops path segments
+    ))
+```
+
+**Correct pattern** — key equals silver field name exactly:
+
+```yaml
+- name: unmapped
+  expr: |
+    to_variant_object(named_struct(
+      'event_dest_ip', event_dest_ip,
+      'event_tls_sni', event_tls_sni,
+      'event_proto', event_proto,
+      'jsonPayload_rule_details_priority', jsonPayload_rule_details_priority
+    ))
+```
+
 **Preferred pattern** — `to_variant_object`:
 
 ```yaml
