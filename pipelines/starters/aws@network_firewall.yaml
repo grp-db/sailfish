@@ -495,12 +495,12 @@ gold:
             'aws_category', COALESCE(aws_category, event_aws_category),
             'event_pkt_src', event_pkt_src,
             'event_tls_inspected', event_tls_inspected,
-            'dst_ip', event_dest_ip,
-            'dst_port', event_dest_port,
-            'tls_sni', event_tls_sni,
-            'tls_version', event_tls_version,
-            'tls_subject', event_tls_subject,
-            'tls_issuerdn', event_tls_issuerdn,
-            'tls_fingerprint', event_tls_fingerprint,
-            'protocol', event_proto
+            'event_dest_ip', event_dest_ip,
+            'event_dest_port', event_dest_port,
+            'event_tls_sni', event_tls_sni,
+            'event_tls_version', event_tls_version,
+            'event_tls_subject', event_tls_subject,
+            'event_tls_issuerdn', event_tls_issuerdn,
+            'event_tls_fingerprint', event_tls_fingerprint,
+            'event_proto', event_proto
           ))

@@ -379,19 +379,19 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'reporter', jsonPayload_reporter,
-            'rtt_msec', jsonPayload_rtt_msec,
-            'subnetwork_name', resource_labels_subnetwork_name,
-            'subnetwork_id', resource_labels_subnetwork_id,
-            'src_subnet_name', jsonPayload_src_vpc_subnetwork_name,
-            'dest_subnet_name', jsonPayload_dest_vpc_subnetwork_name,
-            'src_asn', jsonPayload_src_location_asn,
-            'dest_asn', jsonPayload_dest_location_asn,
-            'src_gke_cluster_name', jsonPayload_src_gke_details_cluster_cluster_name,
-            'src_gke_pod_name', jsonPayload_src_gke_details_pod_pod_name,
-            'src_gke_namespace', jsonPayload_src_gke_details_pod_namespace,
-            'dest_gke_cluster_name', jsonPayload_dest_gke_details_cluster_cluster_name,
-            'dest_gke_pod_name', jsonPayload_dest_gke_details_pod_pod_name,
-            'dest_gke_namespace', jsonPayload_dest_gke_details_pod_namespace,
+            'jsonPayload_reporter', jsonPayload_reporter,
+            'jsonPayload_rtt_msec', jsonPayload_rtt_msec,
+            'resource_labels_subnetwork_name', resource_labels_subnetwork_name,
+            'resource_labels_subnetwork_id', resource_labels_subnetwork_id,
+            'jsonPayload_src_vpc_subnetwork_name', jsonPayload_src_vpc_subnetwork_name,
+            'jsonPayload_dest_vpc_subnetwork_name', jsonPayload_dest_vpc_subnetwork_name,
+            'jsonPayload_src_location_asn', jsonPayload_src_location_asn,
+            'jsonPayload_dest_location_asn', jsonPayload_dest_location_asn,
+            'jsonPayload_src_gke_details_cluster_cluster_name', jsonPayload_src_gke_details_cluster_cluster_name,
+            'jsonPayload_src_gke_details_pod_pod_name', jsonPayload_src_gke_details_pod_pod_name,
+            'jsonPayload_src_gke_details_pod_namespace', jsonPayload_src_gke_details_pod_namespace,
+            'jsonPayload_dest_gke_details_cluster_cluster_name', jsonPayload_dest_gke_details_cluster_cluster_name,
+            'jsonPayload_dest_gke_details_pod_pod_name', jsonPayload_dest_gke_details_pod_pod_name,
+            'jsonPayload_dest_gke_details_pod_namespace', jsonPayload_dest_gke_details_pod_namespace,
             'logName', logName
           ))

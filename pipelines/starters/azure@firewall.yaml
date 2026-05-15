@@ -325,10 +325,10 @@ gold:
             'category', category,
             'operationName', operationName,
             'resourceId', resourceId,
-            'RuleCollectionName', properties_RuleCollectionName,
-            'RuleCollectionGroupName', properties_RuleCollectionGroupName,
-            'TranslatedIp', properties_TranslatedIp,
-            'TranslatedPort', properties_TranslatedPort
+            'properties_RuleCollectionName', properties_RuleCollectionName,
+            'properties_RuleCollectionGroupName', properties_RuleCollectionGroupName,
+            'properties_TranslatedIp', properties_TranslatedIp,
+            'properties_TranslatedPort', properties_TranslatedPort
           ))
 
   # ==========================================================================
@@ -457,9 +457,9 @@ gold:
           to_variant_object(named_struct(
             'category', category,
             'resourceId', resourceId,
-            'RequestSize', properties_RequestSize,
-            'ResponseSize', properties_ResponseSize,
-            'ResponseFlags', properties_ResponseFlags
+            'properties_RequestSize', properties_RequestSize,
+            'properties_ResponseSize', properties_ResponseSize,
+            'properties_ResponseFlags', properties_ResponseFlags
           ))
 
   # ==========================================================================
@@ -629,7 +629,7 @@ gold:
           to_variant_object(named_struct(
             'category', category,
             'operationName', operationName,
-            'SignatureId', properties_SignatureId,
-            'Severity', properties_Severity,
-            'ThreatDescription', properties_ThreatDescription
+            'properties_SignatureId', properties_SignatureId,
+            'properties_Severity', properties_Severity,
+            'properties_ThreatDescription', properties_ThreatDescription
           ))
