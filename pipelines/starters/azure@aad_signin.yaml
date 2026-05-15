@@ -1,0 +1,386 @@
+# Azure AD Sign-in Logs → OCSF Authentication
+# Format: Avro (Azure Event Hubs Avro capture); JSON payload in binary Body field
+# Covers all 4 Azure AD sign-in log types (discriminated by category field):
+#   SignInLogs                    — interactive user sign-ins (browser, desktop)
+#   NonInteractiveUserSignInLogs  — silent user sign-ins (token refresh, background)
+#   ServicePrincipalSignInLogs    — app / service principal sign-ins
+#   ManagedIdentitySignInLogs     — Azure managed identity sign-ins
+# All four route to a single authentication gold table (OCSF 3002).
+# Type-specific fields null out gracefully for categories that do not emit them.
+# Documentation: https://learn.microsoft.com/en-us/azure/active-directory/reports-monitoring/concept-sign-ins
+name: azure_aad_signin
+title: "Azure AD Sign-in Logs"
+description: "Azure Active Directory sign-in logs (all 4 types) delivered via Avro (Event Hubs capture)"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/azure/aad_signin/   # CHANGE ME
+  format: avro
+
+bronze:
+  name: azure_aad_signin_bronze
+  clusterBy: [time]
+  # loadAsSingleVariant: true   # NOT used — bodyField: Body handles the Avro payload instead
+  bodyField: Body
+  eventId: "try_variant_get(data, '$.properties.id', 'STRING')"
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('aad_signin' AS STRING) AS sourcetype
+      - TRY_CAST(COALESCE(
+          try_variant_get(data, '$.time', 'STRING'),
+          try_variant_get(data, '$.properties.createdDateTime', 'STRING')) AS TIMESTAMP) AS time
+      - "data"
+
+silver:
+  transform:
+    - name: azure_aad_signin_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ---------------- Envelope ----------------
+        - name: tenantId
+          expr: try_variant_get(data, '$.tenantId', 'string')
+        - name: operationName
+          expr: try_variant_get(data, '$.operationName', 'string')
+        - name: category
+          expr: try_variant_get(data, '$.category', 'string')
+        - name: resultType
+          expr: try_variant_get(data, '$.resultType', 'string')
+        - name: resultDescription
+          expr: try_variant_get(data, '$.resultDescription', 'string')
+        - name: correlationId
+          expr: try_variant_get(data, '$.correlationId', 'string')
+        - name: level
+          expr: try_variant_get(data, '$.level', 'string')
+        - name: location
+          expr: try_variant_get(data, '$.location', 'string')
+        - name: callerIpAddress
+          expr: NULLIF(try_variant_get(data, '$.callerIpAddress', 'string'), '')
+        - name: time
+          from: time
+        # ---------------- Properties — event identity ----------------
+        - name: properties_id
+          expr: try_variant_get(data, '$.properties.id', 'string')
+        - name: properties_createdDateTime
+          expr: try_variant_get(data, '$.properties.createdDateTime', 'string')
+        # ---------------- Properties — user (SignInLogs + NonInteractive) ----------------
+        - name: properties_userId
+          expr: try_variant_get(data, '$.properties.userId', 'string')
+        - name: properties_userPrincipalName
+          expr: try_variant_get(data, '$.properties.userPrincipalName', 'string')
+        - name: properties_userDisplayName
+          expr: try_variant_get(data, '$.properties.userDisplayName', 'string')
+        - name: properties_isInteractive
+          expr: TRY_CAST(try_variant_get(data, '$.properties.isInteractive', 'string') AS BOOLEAN)
+        # ---------------- Properties — service principal / managed identity ----------------
+        - name: properties_servicePrincipalId
+          expr: try_variant_get(data, '$.properties.servicePrincipalId', 'string')
+        - name: properties_servicePrincipalName
+          expr: try_variant_get(data, '$.properties.servicePrincipalName', 'string')
+        - name: properties_managedIdentityType
+          expr: try_variant_get(data, '$.properties.managedIdentityType', 'string')
+        - name: properties_federatedCredentialId
+          expr: try_variant_get(data, '$.properties.federatedCredentialId', 'string')
+        # ---------------- Properties — app / resource ----------------
+        - name: properties_appId
+          expr: try_variant_get(data, '$.properties.appId', 'string')
+        - name: properties_appDisplayName
+          expr: try_variant_get(data, '$.properties.appDisplayName', 'string')
+        - name: properties_resourceId
+          expr: try_variant_get(data, '$.properties.resourceId', 'string')
+        - name: properties_resourceDisplayName
+          expr: try_variant_get(data, '$.properties.resourceDisplayName', 'string')
+        - name: properties_clientAppUsed
+          expr: try_variant_get(data, '$.properties.clientAppUsed', 'string')
+        # ---------------- Properties — status ----------------
+        - name: properties_status_errorCode
+          expr: try_variant_get(data, '$.properties.status.errorCode', 'int')
+        - name: properties_status_failureReason
+          expr: try_variant_get(data, '$.properties.status.failureReason', 'string')
+        - name: properties_status_additionalDetails
+          expr: try_variant_get(data, '$.properties.status.additionalDetails', 'string')
+        # ---------------- Properties — MFA (SignInLogs only) ----------------
+        - name: properties_mfaDetail_authMethod
+          expr: try_variant_get(data, '$.properties.mfaDetail.authMethod', 'string')
+        - name: properties_mfaDetail_authDetail
+          expr: try_variant_get(data, '$.properties.mfaDetail.authDetail', 'string')
+        # ---------------- Properties — device (SignInLogs only) ----------------
+        - name: properties_deviceDetail_deviceId
+          expr: try_variant_get(data, '$.properties.deviceDetail.deviceId', 'string')
+        - name: properties_deviceDetail_displayName
+          expr: try_variant_get(data, '$.properties.deviceDetail.displayName', 'string')
+        - name: properties_deviceDetail_operatingSystem
+          expr: try_variant_get(data, '$.properties.deviceDetail.operatingSystem', 'string')
+        - name: properties_deviceDetail_browser
+          expr: try_variant_get(data, '$.properties.deviceDetail.browser', 'string')
+        - name: properties_deviceDetail_isCompliant
+          expr: TRY_CAST(try_variant_get(data, '$.properties.deviceDetail.isCompliant', 'string') AS BOOLEAN)
+        - name: properties_deviceDetail_isManaged
+          expr: TRY_CAST(try_variant_get(data, '$.properties.deviceDetail.isManaged', 'string') AS BOOLEAN)
+        - name: properties_deviceDetail_trustType
+          expr: try_variant_get(data, '$.properties.deviceDetail.trustType', 'string')
+        # ---------------- Properties — location ----------------
+        - name: properties_location_city
+          expr: try_variant_get(data, '$.properties.location.city', 'string')
+        - name: properties_location_state
+          expr: try_variant_get(data, '$.properties.location.state', 'string')
+        - name: properties_location_countryOrRegion
+          expr: try_variant_get(data, '$.properties.location.countryOrRegion', 'string')
+        - name: properties_location_geoCoordinates_latitude
+          expr: try_variant_get(data, '$.properties.location.geoCoordinates.latitude', 'double')
+        - name: properties_location_geoCoordinates_longitude
+          expr: try_variant_get(data, '$.properties.location.geoCoordinates.longitude', 'double')
+        # ---------------- Properties — conditional access / risk ----------------
+        - name: properties_conditionalAccessStatus
+          expr: try_variant_get(data, '$.properties.conditionalAccessStatus', 'string')
+        - name: properties_riskLevel
+          expr: try_variant_get(data, '$.properties.riskLevel', 'string')
+        - name: properties_riskLevelDuringSignIn
+          expr: try_variant_get(data, '$.properties.riskLevelDuringSignIn', 'string')
+        - name: properties_riskState
+          expr: try_variant_get(data, '$.properties.riskState', 'string')
+        - name: properties_riskDetail
+          expr: try_variant_get(data, '$.properties.riskDetail', 'string')
+        - name: properties_appliedConditionalAccessPolicies
+          expr: try_variant_get(data, '$.properties.appliedConditionalAccessPolicies', 'variant')
+        - name: properties_networkLocationDetails
+          expr: try_variant_get(data, '$.properties.networkLocationDetails', 'variant')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # AUTHENTICATION — all 4 sign-in log categories (OCSF 3002).
+  # actor.user / user fields populated for user sign-ins; actor.user.uid falls
+  # back to servicePrincipalId for SP / managed identity categories.
+  # ==========================================================================
+  - name: authentication
+    input: azure_aad_signin_silver
+    filter: data is not null
+    fields:
+      # ---------------- Core classification ----------------
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Logon
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3002 AS INT)
+      - name: class_name
+        literal: Authentication
+      - name: type_uid
+        expr: CAST(300201 AS BIGINT)
+      - name: type_name
+        literal: "Authentication: Logon"
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN level = 'Critical' THEN 5
+            WHEN level = 'Error' THEN 3
+            WHEN level = 'Warning' THEN 2
+            WHEN level = 'Information' THEN 1
+            WHEN level = 'Verbose' THEN 1
+            ELSE 0
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 1 THEN 'Informational'
+            WHEN 2 THEN 'Low'
+            WHEN 3 THEN 'Medium'
+            WHEN 5 THEN 'Critical'
+            ELSE 'Unknown'
+          END
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN resultType = '0' THEN 1
+            WHEN resultType IS NULL THEN 0
+            ELSE 2
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        expr: CAST(properties_status_errorCode AS STRING)
+      - name: status_detail
+        expr: COALESCE(properties_status_failureReason, properties_status_additionalDetails, resultDescription)
+      - name: is_mfa
+        expr: |
+          CAST(properties_mfaDetail_authMethod IS NOT NULL AS BOOLEAN)
+      # ---------------- Auth protocol ----------------
+      - name: auth_protocol_id
+        expr: CAST(6 AS INT)
+      - name: auth_protocol
+        literal: OAuth 2.0
+      # ---------------- Logon type ----------------
+      - name: logon_type_id
+        expr: |
+          CAST(CASE category
+            WHEN 'SignInLogs' THEN 2
+            WHEN 'NonInteractiveUserSignInLogs' THEN 3
+            WHEN 'ServicePrincipalSignInLogs' THEN 5
+            WHEN 'ManagedIdentitySignInLogs' THEN 5
+            ELSE 0
+          END AS INT)
+      - name: logon_type
+        expr: |
+          CASE logon_type_id
+            WHEN 2 THEN 'Interactive'
+            WHEN 3 THEN 'Network'
+            WHEN 5 THEN 'Service'
+            ELSE 'Unknown'
+          END
+      - name: time
+        from: time
+      - name: message
+        expr: |
+          concat(
+            COALESCE(properties_userPrincipalName, properties_servicePrincipalName, ''),
+            ' signed in to ', COALESCE(properties_appDisplayName, properties_resourceDisplayName, ''),
+            CASE WHEN status_id = 2 THEN concat(' [FAILED: ', COALESCE(properties_status_failureReason, resultType, ''), ']') ELSE '' END)
+      # ---------------- Actor ----------------
+      - name: actor.app_name
+        from: properties_appDisplayName
+      - name: actor.app_uid
+        from: properties_appId
+      - name: actor.user.uid
+        expr: COALESCE(properties_userId, properties_servicePrincipalId)
+      - name: actor.user.name
+        expr: COALESCE(properties_userPrincipalName, properties_servicePrincipalName)
+      - name: actor.user.full_name
+        from: properties_userDisplayName
+      - name: actor.user.type
+        expr: |
+          CASE category
+            WHEN 'SignInLogs' THEN 'User'
+            WHEN 'NonInteractiveUserSignInLogs' THEN 'User'
+            WHEN 'ServicePrincipalSignInLogs' THEN 'Service Account'
+            WHEN 'ManagedIdentitySignInLogs' THEN 'Service Account'
+            ELSE 'Unknown'
+          END
+      # ---------------- Top-level user (mirrors actor.user) ----------------
+      - name: user.uid
+        expr: COALESCE(properties_userId, properties_servicePrincipalId)
+      - name: user.name
+        expr: COALESCE(properties_userPrincipalName, properties_servicePrincipalName)
+      - name: user.full_name
+        from: properties_userDisplayName
+      - name: user.type
+        expr: |
+          CASE category
+            WHEN 'SignInLogs' THEN 'User'
+            WHEN 'NonInteractiveUserSignInLogs' THEN 'User'
+            WHEN 'ServicePrincipalSignInLogs' THEN 'Service Account'
+            WHEN 'ManagedIdentitySignInLogs' THEN 'Service Account'
+            ELSE 'Unknown'
+          END
+      # ---------------- Service (resource being authenticated to) ----------------
+      - name: service.name
+        from: properties_resourceDisplayName
+      - name: service.uid
+        from: properties_resourceId
+      # ---------------- Source endpoint ----------------
+      - name: src_endpoint.ip
+        from: callerIpAddress
+      - name: src_endpoint.location.city
+        from: properties_location_city
+      - name: src_endpoint.location.region
+        from: properties_location_state
+      - name: src_endpoint.location.country
+        from: properties_location_countryOrRegion
+      - name: src_endpoint.location.lat
+        from: properties_location_geoCoordinates_latitude
+      - name: src_endpoint.location.long
+        from: properties_location_geoCoordinates_longitude
+      # ---------------- Destination endpoint (app being signed into) ----------------
+      - name: dst_endpoint.svc_name
+        from: properties_appDisplayName
+      - name: dst_endpoint.uid
+        from: properties_appId
+      - name: dst_endpoint.hostname
+        literal: login.microsoftonline.com
+      - name: dst_endpoint.domain
+        literal: microsoftonline.com
+      # ---------------- Session ----------------
+      - name: session.uid
+        from: correlationId
+      # ---------------- Cloud ----------------
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        from: tenantId
+      # ---------------- Metadata ----------------
+      - name: metadata.product.name
+        literal: Azure AD Sign-in Logs
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.uid
+        expr: COALESCE(properties_id, correlationId)
+      - name: metadata.correlation_uid
+        from: correlationId
+      - name: metadata.event_code
+        from: category
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.log_name
+        literal: aad_signin
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_level
+        from: level
+      - name: metadata.tenant_uid
+        from: tenantId
+      # ---------------- Observables ----------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', callerIpAddress),
+            named_struct('name', 'user.uid', 'type', 'User Object: uid', 'value',
+              COALESCE(properties_userId, properties_servicePrincipalId)),
+            named_struct('name', 'user.name', 'type', 'User Name', 'value',
+              COALESCE(properties_userPrincipalName, properties_servicePrincipalName)),
+            named_struct('name', 'actor.app_uid', 'type', 'Resource UID', 'value', properties_appId),
+            named_struct('name', 'service.uid', 'type', 'Resource UID', 'value', properties_resourceId)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      # ---------------- Raw / Unmapped ----------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'category', category,
+            'resultType', resultType,
+            'resultDescription', resultDescription,
+            'properties_clientAppUsed', properties_clientAppUsed,
+            'properties_conditionalAccessStatus', properties_conditionalAccessStatus,
+            'properties_riskLevel', properties_riskLevel,
+            'properties_riskLevelDuringSignIn', properties_riskLevelDuringSignIn,
+            'properties_riskState', properties_riskState,
+            'properties_riskDetail', properties_riskDetail,
+            'properties_isInteractive', properties_isInteractive,
+            'properties_deviceDetail_deviceId', properties_deviceDetail_deviceId,
+            'properties_deviceDetail_displayName', properties_deviceDetail_displayName,
+            'properties_deviceDetail_operatingSystem', properties_deviceDetail_operatingSystem,
+            'properties_deviceDetail_browser', properties_deviceDetail_browser,
+            'properties_deviceDetail_isCompliant', properties_deviceDetail_isCompliant,
+            'properties_deviceDetail_isManaged', properties_deviceDetail_isManaged,
+            'properties_deviceDetail_trustType', properties_deviceDetail_trustType,
+            'properties_mfaDetail_authMethod', properties_mfaDetail_authMethod,
+            'properties_mfaDetail_authDetail', properties_mfaDetail_authDetail,
+            'properties_managedIdentityType', properties_managedIdentityType,
+            'properties_federatedCredentialId', properties_federatedCredentialId,
+            'properties_appliedConditionalAccessPolicies', properties_appliedConditionalAccessPolicies,
+            'properties_networkLocationDetails', properties_networkLocationDetails))

@@ -1,0 +1,617 @@
+# Azure Activity Logs → OCSF API Activity, Detection Finding
+# Format: Avro (e.g. Azure Event Hubs Avro capture); JSON payload in binary Body field
+# Covers: management-plane (control-plane) operations on Azure resources, similar to AWS CloudTrail.
+#   Routes Administrative and Policy events to api_activity (OCSF 3005).
+#   Routes Security (Microsoft Defender for Cloud alerts) to detection_finding (OCSF 2004).
+#   Operational categories (Recommendation, ResourceHealth, ServiceHealth, Autoscale, Alert)
+#   are not routed to gold — they remain available in the silver table.
+# Documentation: https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log-schema
+name: azure_activity_logs
+title: "Azure Activity Logs"
+description: "Azure Activity Logs (management-plane audit) delivered via Avro (Event Hubs capture)"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/azure/activity_logs/   # CHANGE ME
+  format: avro
+
+bronze:
+  name: azure_activity_logs_bronze
+  clusterBy: [time]
+  # loadAsSingleVariant: true   # NOT used — bodyField: Body handles the Avro payload instead
+  bodyField: Body
+  eventId: "try_variant_get(data, '$.eventDataId', 'STRING')"
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('activity_logs' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+
+silver:
+  transform:
+    - name: azure_activity_logs_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ---------------- Envelope ----------------
+        - name: tenantId
+          expr: try_variant_get(data, '$.tenantId', 'string')
+        - name: eventDataId
+          expr: try_variant_get(data, '$.eventDataId', 'string')
+        - name: operationVersion
+          expr: try_variant_get(data, '$.operationVersion', 'string')
+        - name: time
+          from: time
+        - name: resourceId
+          expr: try_variant_get(data, '$.resourceId', 'string')
+        - name: operationName
+          expr: try_variant_get(data, '$.operationName', 'string')
+        - name: category
+          expr: try_variant_get(data, '$.category', 'string')
+        - name: resultType
+          expr: try_variant_get(data, '$.resultType', 'string')
+        - name: resultSignature
+          expr: try_variant_get(data, '$.resultSignature', 'string')
+        - name: resultDescription
+          expr: try_variant_get(data, '$.resultDescription', 'string')
+        - name: durationMs
+          expr: |
+            COALESCE(
+              try_variant_get(data, '$.durationMs', 'int'),
+              TRY_CAST(try_variant_get(data, '$.durationMs', 'string') AS INT))
+        - name: callerIpAddress
+          expr: NULLIF(try_variant_get(data, '$.callerIpAddress', 'string'), '')
+        - name: correlationId
+          expr: try_variant_get(data, '$.correlationId', 'string')
+        - name: level
+          expr: try_variant_get(data, '$.level', 'string')
+        - name: caller
+          expr: try_variant_get(data, '$.caller', 'string')
+        - name: location
+          expr: try_variant_get(data, '$.location', 'string')
+        # ---------------- Identity / authorization ----------------
+        - name: identity_authorization_action
+          expr: try_variant_get(data, '$.identity.authorization.action', 'string')
+        - name: identity_authorization_scope
+          expr: try_variant_get(data, '$.identity.authorization.scope', 'string')
+        - name: identity_authorization_evidence_principalId
+          expr: try_variant_get(data, '$.identity.authorization.evidence.principalId', 'string')
+        - name: identity_authorization_evidence_principalType
+          expr: try_variant_get(data, '$.identity.authorization.evidence.principalType', 'string')
+        - name: identity_authorization_evidence_role
+          expr: try_variant_get(data, '$.identity.authorization.evidence.role', 'string')
+        - name: identity_authorization_evidence_roleAssignmentId
+          expr: try_variant_get(data, '$.identity.authorization.evidence.roleAssignmentId', 'string')
+        - name: identity_authorization_evidence_roleDefinitionId
+          expr: try_variant_get(data, '$.identity.authorization.evidence.roleDefinitionId', 'string')
+        - name: identity_claims_appid
+          expr: try_variant_get(data, '$.identity.claims.appid', 'string')
+        - name: identity_claims_idtyp
+          expr: try_variant_get(data, '$.identity.claims.idtyp', 'string')
+        - name: claims_tenantId
+          expr: |
+            try_cast(data:identity:claims:['http://schemas.microsoft.com/identity/claims/tenantid'] as STRING)
+        - name: claims_objectId
+          expr: |
+            try_cast(data:identity:claims:['http://schemas.microsoft.com/identity/claims/objectidentifier'] as STRING)
+        - name: user_principal_name
+          expr: |
+            COALESCE(
+              try_variant_get(data, '$.identity.claims.upn', 'string'),
+              try_cast(data:identity:claims:['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn'] as STRING),
+              try_variant_get(data, '$.identity.claims.unique_name', 'string'),
+              try_variant_get(data, '$.identity.claims.name', 'string'))
+        - name: caller_name
+          expr: |
+            try_cast(data:identity:claims:['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] as STRING)
+        # ---------------- Properties ----------------
+        - name: properties_statusCode
+          expr: try_variant_get(data, '$.properties.statusCode', 'string')
+        - name: properties_statusMessage
+          expr: try_variant_get(data, '$.properties.statusMessage', 'string')
+        - name: properties_message
+          expr: try_variant_get(data, '$.properties.message', 'string')
+        - name: properties_eventCategory
+          expr: try_variant_get(data, '$.properties.eventCategory', 'string')
+        - name: properties_entity
+          expr: try_variant_get(data, '$.properties.entity', 'string')
+        - name: properties_hierarchy
+          expr: try_variant_get(data, '$.properties.hierarchy', 'string')
+        - name: properties_serviceRequestId
+          expr: try_variant_get(data, '$.properties.serviceRequestId', 'string')
+        - name: properties_requestbody
+          expr: try_variant_get(data, '$.properties.requestbody', 'variant')
+        - name: properties_responseBody
+          expr: try_variant_get(data, '$.properties.responseBody', 'variant')
+        - name: properties_policies
+          expr: try_variant_get(data, '$.properties.policies', 'string')
+        - name: properties_isComplianceCheck
+          expr: TRY_CAST(try_variant_get(data, '$.properties.isComplianceCheck', 'string') AS BOOLEAN)
+        # ---------------- Recommendation category ----------------
+        - name: properties_recommendationCategory
+          expr: try_variant_get(data, '$.properties.recommendationCategory', 'string')
+        - name: properties_recommendationImpact
+          expr: try_variant_get(data, '$.properties.recommendationImpact', 'string')
+        - name: properties_recommendationName
+          expr: try_variant_get(data, '$.properties.recommendationName', 'string')
+        - name: properties_recommendationType
+          expr: try_variant_get(data, '$.properties.recommendationType', 'string')
+        - name: properties_recommendationResourceLink
+          expr: try_variant_get(data, '$.properties.recommendationResourceLink', 'string')
+        # ---------------- ResourceHealth / ServiceHealth ----------------
+        - name: properties_title
+          expr: try_variant_get(data, '$.properties.title', 'string')
+        - name: properties_details
+          expr: try_variant_get(data, '$.properties.details', 'string')
+        - name: properties_currentHealthStatus
+          expr: try_variant_get(data, '$.properties.currentHealthStatus', 'string')
+        - name: properties_previousHealthStatus
+          expr: try_variant_get(data, '$.properties.previousHealthStatus', 'string')
+        - name: properties_type
+          expr: try_variant_get(data, '$.properties.type', 'string')
+        - name: properties_cause
+          expr: try_variant_get(data, '$.properties.cause', 'string')
+        # ---------------- Security / Alert categories ----------------
+        - name: properties_severity
+          expr: try_variant_get(data, '$.properties.severity', 'string')
+        - name: properties_description
+          expr: try_variant_get(data, '$.properties.description', 'string')
+        - name: properties_alertName
+          expr: |
+            COALESCE(
+              try_variant_get(data, '$.properties.alertName', 'string'),
+              try_variant_get(data, '$.properties.alertDisplayName', 'string'),
+              try_variant_get(data, '$.properties.essentials.alertRule', 'string'))
+        # ---------------- Derived ARM identifiers ----------------
+        - name: operation_verb
+          expr: |
+            UPPER(REGEXP_EXTRACT(
+              try_variant_get(data, '$.operationName', 'string'), '([^/]+)$', 1))
+        - name: provider_namespace
+          expr: |
+            REGEXP_EXTRACT(
+              try_variant_get(data, '$.resourceId', 'string'),
+              '(?i)/providers/([^/]+)', 1)
+        - name: subscription_id
+          expr: |
+            LOWER(REGEXP_EXTRACT(
+              try_variant_get(data, '$.resourceId', 'string'),
+              '(?i)/subscriptions/([^/]+)', 1))
+        - name: resource_group
+          expr: |
+            NULLIF(REGEXP_EXTRACT(
+              try_variant_get(data, '$.resourceId', 'string'),
+              '(?i)/resourceGroups/([^/]+)', 1), '')
+        - name: error_code
+          expr: |
+            NULLIF(REGEXP_EXTRACT(
+              try_variant_get(data, '$.properties.statusMessage', 'string'),
+              '"code"\\s*:\\s*"([^"]+)"', 1), '')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # API ACTIVITY — Administrative and Policy category events.
+  # ==========================================================================
+  - name: api_activity
+    input: azure_activity_logs_silver
+    filter: |
+      category IN ('Administrative', 'Policy') OR category IS NULL
+    fields:
+      # ---------------- Core classification ----------------
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN operation_verb IN ('READ', 'LIST') THEN 2
+            WHEN operation_verb = 'WRITE' THEN 3
+            WHEN operation_verb = 'DELETE' THEN 4
+            WHEN operation_verb = 'ACTION' THEN 99
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 2 THEN 'Read'
+            WHEN 3 THEN 'Update'
+            WHEN 4 THEN 'Delete'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3005 AS INT)
+      - name: class_name
+        literal: API Activity
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN level = 'Critical' THEN 5
+            WHEN level = 'Error' THEN 3
+            WHEN level = 'Warning' THEN 2
+            WHEN level = 'Information' THEN 1
+            WHEN level = 'Verbose' THEN 1
+            ELSE 0
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 1 THEN 'Informational'
+            WHEN 2 THEN 'Low'
+            WHEN 3 THEN 'Medium'
+            WHEN 5 THEN 'Critical'
+            ELSE 'Unknown'
+          END
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN resultType = 'Success' OR resultType LIKE 'Accept%' THEN 1
+            WHEN resultType = 'Failure' THEN 2
+            WHEN resultType = 'Start' THEN 0
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        from: properties_statusCode
+      - name: status_detail
+        expr: COALESCE(properties_message, properties_statusMessage)
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: time
+        from: time
+      - name: message
+        expr: |
+          concat(
+            COALESCE(operationName, ''),
+            ' on ', COALESCE(properties_entity, resourceId, ''),
+            CASE WHEN resultType IS NOT NULL THEN concat(' [', resultType, ']') ELSE '' END,
+            CASE WHEN error_code IS NOT NULL THEN concat(' ', error_code) ELSE '' END)
+      # ---------------- Actor ----------------
+      - name: actor.user.uid
+        from: identity_authorization_evidence_principalId
+      - name: actor.user.name
+        expr: COALESCE(user_principal_name, caller, identity_authorization_evidence_principalId)
+      - name: actor.user.type
+        from: identity_authorization_evidence_principalType
+      - name: actor.user.account.uid
+        from: claims_tenantId
+      - name: actor.app_uid
+        from: identity_claims_appid
+      - name: actor.session.uid
+        from: correlationId
+      - name: actor.authorizations
+        expr: |
+          ARRAY(
+            NAMED_STRUCT('decision',
+              CASE
+                WHEN resultType = 'Success' OR resultType LIKE 'Accept%' THEN 'allowed'
+                WHEN resultType = 'Failure' THEN 'denied'
+                ELSE 'unknown'
+              END))
+      # ---------------- API ----------------
+      - name: api.operation
+        from: operationName
+      - name: api.request.uid
+        from: correlationId
+      - name: api.request.data
+        from: properties_requestbody
+      - name: api.response.error
+        from: error_code
+      - name: api.response.message
+        expr: COALESCE(properties_message, properties_statusMessage)
+      - name: api.service.name
+        from: provider_namespace
+      - name: api.service.uid
+        from: properties_serviceRequestId
+      # ---------------- Cloud ----------------
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        from: subscription_id
+      - name: cloud.region
+        from: location
+      # ---------------- Endpoints ----------------
+      - name: src_endpoint.ip
+        from: callerIpAddress
+      - name: dst_endpoint.svc_name
+        from: provider_namespace
+      - name: dst_endpoint.hostname
+        literal: management.azure.com
+      - name: dst_endpoint.domain
+        literal: management.azure.com
+      # ---------------- Resources ----------------
+      - name: resources
+        expr: |
+          ARRAY(NAMED_STRUCT(
+            'uid', COALESCE(properties_entity, resourceId),
+            'name', NULLIF(REGEXP_EXTRACT(COALESCE(properties_entity, resourceId), '/([^/]+)$', 1), ''),
+            'hostname', CAST(NULL AS STRING),
+            'ip', CAST(NULL AS STRING)))
+      # ---------------- Metadata ----------------
+      - name: metadata.product.name
+        literal: Azure Activity Logs
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.uid
+        expr: |
+          COALESCE(
+            correlationId,
+            concat_ws('|',
+              COALESCE(operationName, ''),
+              CAST(time AS STRING),
+              COALESCE(properties_entity, resourceId, '')))
+      - name: metadata.correlation_uid
+        from: correlationId
+      - name: metadata.event_code
+        from: operationName
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.log_name
+        literal: activity_logs
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_level
+        from: level
+      - name: metadata.tenant_uid
+        from: tenantId
+      # ---------------- Observables ----------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', callerIpAddress),
+            named_struct('name', 'actor.user.uid', 'type', 'User Object: uid', 'value', identity_authorization_evidence_principalId),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value',
+              COALESCE(user_principal_name, caller)),
+            named_struct('name', 'actor.app_uid', 'type', 'Resource UID', 'value', identity_claims_appid),
+            named_struct('name', 'cloud.account.uid', 'type', 'Resource UID', 'value', subscription_id),
+            named_struct('name', 'resources.uid', 'type', 'Resource UID', 'value',
+              COALESCE(properties_entity, resourceId))
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      # ---------------- Raw / Unmapped ----------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'category', category,
+            'properties_eventCategory', properties_eventCategory,
+            'resultType', resultType,
+            'resultSignature', resultSignature,
+            'resultDescription', resultDescription,
+            'durationMs', durationMs,
+            'identity_authorization_action', identity_authorization_action,
+            'identity_authorization_scope', identity_authorization_scope,
+            'identity_authorization_evidence_principalType', identity_authorization_evidence_principalType,
+            'identity_authorization_evidence_role', identity_authorization_evidence_role,
+            'identity_authorization_evidence_roleAssignmentId', identity_authorization_evidence_roleAssignmentId,
+            'identity_authorization_evidence_roleDefinitionId', identity_authorization_evidence_roleDefinitionId,
+            'identity_claims_idtyp', identity_claims_idtyp,
+            'claims_objectId', claims_objectId,
+            'caller_name', caller_name,
+            'resource_group', resource_group,
+            'properties_hierarchy', properties_hierarchy,
+            'properties_responseBody', properties_responseBody,
+            'properties_policies', properties_policies,
+            'properties_isComplianceCheck', properties_isComplianceCheck))
+
+  # ==========================================================================
+  # DETECTION FINDING — Microsoft Defender for Cloud security alerts (Security category).
+  # ==========================================================================
+  - name: detection_finding
+    input: azure_activity_logs_silver
+    filter: |
+      category = 'Security'
+    fields:
+      # ---------------- Core classification ----------------
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN resultType IN ('Resolved', 'Closed') THEN 3
+            WHEN resultType IN ('Updated', 'InProgress') THEN 2
+            ELSE 1
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Create'
+            WHEN 2 THEN 'Update'
+            WHEN 3 THEN 'Close'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: is_alert
+        expr: CAST(TRUE AS BOOLEAN)
+      # ---------------- Severity ----------------
+      - name: severity_id
+        expr: |
+          CAST(CASE LOWER(COALESCE(properties_severity, level, ''))
+            WHEN 'critical' THEN 5
+            WHEN 'high' THEN 4
+            WHEN 'error' THEN 4
+            WHEN 'medium' THEN 3
+            WHEN 'warning' THEN 3
+            WHEN 'low' THEN 2
+            WHEN 'informational' THEN 1
+            WHEN 'information' THEN 1
+            ELSE 0
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 1 THEN 'Informational'
+            WHEN 2 THEN 'Low'
+            WHEN 3 THEN 'Medium'
+            WHEN 4 THEN 'High'
+            WHEN 5 THEN 'Critical'
+            ELSE 'Unknown'
+          END
+      # ---------------- Risk level ----------------
+      - name: risk_level_id
+        expr: |
+          CAST(CASE
+            WHEN severity_id = 5 THEN 4
+            WHEN severity_id = 4 THEN 3
+            WHEN severity_id = 3 THEN 2
+            WHEN severity_id = 2 THEN 1
+            ELSE 0
+          END AS INT)
+      - name: risk_level
+        expr: |
+          CASE risk_level_id
+            WHEN 1 THEN 'Low'
+            WHEN 2 THEN 'Medium'
+            WHEN 3 THEN 'High'
+            WHEN 4 THEN 'Critical'
+            ELSE 'Unknown'
+          END
+      # ---------------- Status / disposition ----------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN resultType IN ('Resolved', 'Closed') THEN 4
+            WHEN resultType = 'Dismissed' THEN 3
+            WHEN resultType IN ('Updated', 'InProgress') THEN 2
+            ELSE 1
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'New'
+            WHEN 2 THEN 'In Progress'
+            WHEN 3 THEN 'Suppressed'
+            WHEN 4 THEN 'Resolved'
+            ELSE 'Unknown'
+          END
+      - name: status_detail
+        expr: COALESCE(properties_description, properties_message, resultDescription)
+      - name: disposition_id
+        expr: CAST(10 AS INT)
+      - name: disposition
+        literal: Detected
+      # ---------------- Time ----------------
+      - name: time
+        from: time
+      - name: message
+        expr: |
+          concat('Defender for Cloud: ', COALESCE(properties_alertName, properties_message, ''),
+            ' (severity ', COALESCE(properties_severity, 'unknown'), ')')
+      # ---------------- Finding info ----------------
+      - name: finding_info.uid
+        expr: |
+          COALESCE(
+            eventDataId,
+            correlationId,
+            concat_ws('|',
+              COALESCE(category, ''),
+              COALESCE(operationName, ''),
+              CAST(time AS STRING),
+              COALESCE(resourceId, '')))
+      - name: finding_info.title
+        expr: COALESCE(properties_alertName, properties_message, operationName)
+      - name: finding_info.desc
+        expr: COALESCE(properties_description, properties_message)
+      - name: finding_info.analytic.name
+        literal: Microsoft Defender for Cloud
+      - name: finding_info.analytic.type
+        literal: Rule
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      - name: finding_info.analytic.uid
+        from: operationName
+      - name: finding_info.analytic.category
+        from: category
+      # ---------------- Resources ----------------
+      - name: resources
+        expr: |
+          ARRAY(NAMED_STRUCT(
+            'uid', COALESCE(properties_entity, resourceId),
+            'name', NULLIF(REGEXP_EXTRACT(COALESCE(properties_entity, resourceId), '/([^/]+)$', 1), ''),
+            'hostname', CAST(NULL AS STRING),
+            'ip', CAST(NULL AS STRING)))
+      # ---------------- Metadata ----------------
+      - name: metadata.product.name
+        literal: Azure Activity Logs
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.uid
+        expr: |
+          COALESCE(
+            eventDataId,
+            correlationId,
+            concat_ws('|',
+              COALESCE(category, ''),
+              COALESCE(operationName, ''),
+              CAST(time AS STRING),
+              COALESCE(resourceId, '')))
+      - name: metadata.correlation_uid
+        from: correlationId
+      - name: metadata.event_code
+        from: operationName
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.log_name
+        literal: activity_logs
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_level
+        from: level
+      - name: metadata.tenant_uid
+        from: tenantId
+      # ---------------- Observables ----------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'resources.uid', 'type', 'Resource UID', 'value',
+              COALESCE(properties_entity, resourceId)),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenantId),
+            named_struct('name', 'finding_info.uid', 'type', 'Resource UID', 'value',
+              COALESCE(eventDataId, correlationId)),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', callerIpAddress)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      # ---------------- Raw / Unmapped ----------------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'category', category,
+            'properties_eventCategory', properties_eventCategory,
+            'resultType', resultType,
+            'resultSignature', resultSignature,
+            'subscription_id', subscription_id,
+            'resource_group', resource_group,
+            'properties_severity', properties_severity,
+            'properties_description', properties_description,
+            'properties_alertName', properties_alertName,
+            'callerIpAddress', callerIpAddress,
+            'caller', caller,
+            'identity_authorization_evidence_principalId', identity_authorization_evidence_principalId,
+            'identity_authorization_evidence_principalType', identity_authorization_evidence_principalType))
