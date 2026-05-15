@@ -410,11 +410,6 @@ gold:
         expr: CAST(1 AS INT)
       - name: finding_info.analytic.category
         from: terminatingRuleType
-      # ------------ Device ------------
-      - name: device.name
-        from: httpSourceId
-      - name: device.type
-        from: httpSourceName
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -458,3 +453,21 @@ gold:
       # ------------ Raw data ------------
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'http_source_id', httpSourceId,
+            'http_source_name', httpSourceName,
+            'webacl_id', webaclId,
+            'terminating_rule_match_details', terminatingRuleMatchDetails,
+            'non_terminating_matching_rules', nonTerminatingMatchingRules,
+            'rule_group_list', ruleGroupList,
+            'labels', labels,
+            'captcha_response', captchaResponse,
+            'challenge_response', challengeResponse,
+            'response_code_sent', responseCodeSent,
+            'ja4_fingerprint', ja4Fingerprint,
+            'http_args', httpRequest_args,
+            'http_version', httpRequest_httpVersion
+          ))
