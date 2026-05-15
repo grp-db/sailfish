@@ -241,7 +241,7 @@ gold:
       - name: metadata.log_provider
         literal: aws
       - name: metadata.log_name
-        literal: network-firewall
+        literal: network_firewall
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
@@ -456,7 +456,7 @@ gold:
       - name: metadata.log_provider
         literal: aws
       - name: metadata.log_name
-        literal: network-firewall
+        literal: network_firewall
       - name: metadata.log_format
         literal: JSON
       - name: metadata.log_version
