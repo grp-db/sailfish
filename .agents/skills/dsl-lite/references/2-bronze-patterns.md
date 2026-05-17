@@ -276,29 +276,126 @@ bronze:
 
 ## Multi-Pass preTransform
 
-`preTransform` is a **list of lists** — each inner list is one `selectExpr()` pass; the output feeds the next. Use when you need to explode an array before extracting timestamps.
+`preTransform` is a **list of lists** — each inner list is one `selectExpr()` pass; the output feeds the next. Use when you need to explode an array before extracting timestamps, or reshape before silver.
 
-```yaml
-bronze:
-  preTransform:
-    -                                      # Pass 1: explode top-level array
-      - explode(records) as data
-      # Engine auto-injects _metadata into Pass 1 — no need to declare it here.
-    -                                      # Pass 2: extract from each record
-      - CAST('vendor' AS STRING) AS source
-      - CAST('product' AS STRING) AS sourcetype
-      - try_variant_get(data, '$.time', 'TIMESTAMP') as time
-      - "data"
-      - "_metadata"                        # must be explicit in Pass 2+ — engine only auto-injects into Pass 1
-      # Engine auto-injects after final pass: date, processed_time, dsl_id
-```
+**`_metadata` rule across passes:**
+- Engine auto-injects `_metadata` into **Pass 1 only**.
+- Add `"_metadata"` explicitly to **every subsequent pass** — a `selectExpr` drops any column not named, including `_metadata`.
 
-Pair this with `cloudFiles.schemaHints` when the top-level field is a typed array:
+---
+
+### Pattern 1 — JSON file with top-level Records array (e.g. AWS CloudTrail)
+
+Each JSON file is a wrapper object `{"Records": [...]}`. One file → N bronze rows, one per record.
+
 ```yaml
 autoloader:
   format: json
   cloudFiles:
-    schemaHints: "records ARRAY<VARIANT>"
+    schemaHints: "Records ARRAY<VARIANT>"
+
+bronze:
+  name: cloudtrail_bronze
+  clusterBy: [time]
+  preTransform:
+    -                                        # Pass 1: explode wrapper → one row per record
+      - explode(Records) as data
+      # Engine auto-injects _metadata here — no need to declare it.
+    -                                        # Pass 2: standard 4-column extraction
+      - CAST('aws' AS STRING) AS source
+      - CAST('cloudtrail' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.eventTime', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"                          # explicit in Pass 2+ — engine only auto-injects into Pass 1
+```
+
+`cloudFiles.schemaHints: "Records ARRAY<VARIANT>"` is required so Auto Loader types the top-level field correctly before Pass 1 tries to explode it.
+
+---
+
+### Pattern 2 — Avro (Event Hubs) where Body contains a Records array
+
+Some Azure Event Hubs Avro captures wrap multiple events in `Body → {"records": [...]}`. Two options:
+
+**Option A — `bodyField` + 2-pass explode (recommended)**
+
+Use `bodyField: Body` so the engine converts Body → `data VARIANT` before preTransform. Pass 1 then explodes the records array out of `data`; Pass 2 does standard extraction.
+
+```yaml
+autoloader:
+  format: avro
+
+bronze:
+  name: azure_diag_bronze
+  clusterBy: [time]
+  bodyField: Body                            # engine: parse_json(CAST(Body AS STRING)) as data, before preTransform
+  preTransform:
+    -                                        # Pass 1: explode records array from data VARIANT
+      - explode(try_variant_get(data, '$.records', 'ARRAY<VARIANT>')) as data
+      # _metadata auto-injected here by engine (before preTransform).
+    -                                        # Pass 2: standard 4-column extraction
+      - CAST('azure' AS STRING) AS source
+      - CAST('azure_diag' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"                          # explicit in Pass 2+
+```
+
+**Option B — inline Body cast, no `bodyField` (when you don't need `data` before explode)**
+
+Inlines the Body deserialization directly into the explode expression, collapsing what would be 3 passes into 2. Use when the only thing you need from Body is the records array — no other pre-explode access to `data` is needed.
+
+```yaml
+autoloader:
+  format: avro
+
+bronze:
+  name: azure_diag_bronze
+  clusterBy: [time]
+  preTransform:
+    -                                        # Pass 1: cast Body, parse JSON, explode records — all inline
+      - explode(try_variant_get(parse_json(CAST(Body AS STRING)), '$.records', 'ARRAY<VARIANT>')) as data
+      # _metadata auto-injected here.
+    -                                        # Pass 2: standard 4-column extraction
+      - CAST('azure' AS STRING) AS source
+      - CAST('azure_diag' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"                          # explicit in Pass 2+
+```
+
+> Option A is cleaner when multiple presets share the same Avro source and you want the `bodyField` convention consistently applied. Option B saves one engine step when the only use of Body is the explode.
+
+---
+
+### Pattern 3 — Single-pass with `bodyField` (no array, most Avro presets)
+
+When each Avro message contains one event (not a records array), `bodyField` alone is sufficient — no multi-pass needed. The engine handles the Body → data conversion before the single preTransform pass.
+
+```yaml
+autoloader:
+  format: avro
+
+bronze:
+  name: azure_activity_logs_bronze
+  clusterBy: [time]
+  bodyField: Body
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('activity_logs' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+```
+
+---
+
+Pair JSON array presets with `cloudFiles.schemaHints` when the top-level field is a typed array:
+```yaml
+autoloader:
+  format: json
+  cloudFiles:
+    schemaHints: "Records ARRAY<VARIANT>"
 ```
 
 ---
