@@ -58,8 +58,6 @@ silver:
           expr: try_variant_get(data, '$.location', 'string')
         - name: callerIpAddress
           expr: NULLIF(try_variant_get(data, '$.callerIpAddress', 'string'), '')
-        - name: time
-          from: time
         # ---------------- Properties — event identity ----------------
         - name: properties_id
           expr: try_variant_get(data, '$.properties.id', 'string')
@@ -161,6 +159,8 @@ gold:
     input: azure_aad_signin_silver
     filter: data is not null
     fields:
+      - name: time
+        from: time
       # ---------------- Core classification ----------------
       - name: activity_id
         expr: CAST(1 AS INT)
@@ -241,8 +241,6 @@ gold:
             WHEN 5 THEN 'Service'
             ELSE 'Unknown'
           END
-      - name: time
-        from: time
       - name: message
         expr: |
           concat(

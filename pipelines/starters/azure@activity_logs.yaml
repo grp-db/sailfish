@@ -42,8 +42,6 @@ silver:
           expr: try_variant_get(data, '$.eventDataId', 'string')
         - name: operationVersion
           expr: try_variant_get(data, '$.operationVersion', 'string')
-        - name: time
-          from: time
         - name: resourceId
           expr: try_variant_get(data, '$.resourceId', 'string')
         - name: operationName
@@ -202,6 +200,8 @@ gold:
     filter: |
       category IN ('Administrative', 'Policy') OR category IS NULL
     fields:
+      - name: time
+        from: time
       # ---------------- Core classification ----------------
       - name: activity_id
         expr: |
@@ -270,8 +270,6 @@ gold:
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: type_name
         expr: "concat(class_name, ': ', activity_name)"
-      - name: time
-        from: time
       - name: message
         expr: |
           concat(
@@ -417,6 +415,8 @@ gold:
     filter: |
       category = 'Security'
     fields:
+      - name: time
+        from: time
       # ---------------- Core classification ----------------
       - name: activity_id
         expr: |
@@ -514,9 +514,6 @@ gold:
         expr: CAST(10 AS INT)
       - name: disposition
         literal: Detected
-      # ---------------- Time ----------------
-      - name: time
-        from: time
       - name: message
         expr: |
           concat('Defender for Cloud: ', COALESCE(properties_alertName, properties_message, ''),
