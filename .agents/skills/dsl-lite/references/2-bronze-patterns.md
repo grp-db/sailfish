@@ -25,17 +25,22 @@ Do not add extra columns (e.g. `host`, `query`, extracted fields) to bronze `pre
 
 ---
 
-## loadAsSingleVariant Decision
+## loadAsSingleVariant / bodyField Decision
 
-| Format | loadAsSingleVariant | Data column |
-|--------|--------------------|-----------  |
-| JSON / JSONL | `true` | `data VARIANT` — entire record as Variant |
-| CSV with header + variable columns | `true` | `data VARIANT` — row as named-key Variant (keys = header column names) |
-| Text / Syslog | omit | `value STRING` — raw line |
+| Format | Config | Data column |
+|--------|--------|-------------|
+| JSON / JSONL | `loadAsSingleVariant: true` | `data VARIANT` — entire record as Variant |
+| CSV with header + variable columns | `loadAsSingleVariant: true` | `data VARIANT` — row as named-key Variant (keys = header column names) |
+| Avro (Event Hubs capture) — JSON payload in a binary `Body` field | `bodyField: Body` | `data VARIANT` — Body cast to STRING then parsed as JSON |
+| Text / Syslog | omit both | `value STRING` — raw line |
 | CSV with header (fixed known columns) | omit (use `cloudFiles.header: true`) | named columns |
-| CSV without header | omit | `_c0`, `_c1`, … |
+| CSV without header | omit both | `_c0`, `_c1`, … |
 
 **Never** set `loadAsSingleVariant: true` for text/syslog — the `value` column won't exist.
+
+**Never** set `loadAsSingleVariant: true` alongside `bodyField` — `loadAsSingleVariant` packs all Avro columns (including raw bytes) into VARIANT before preTransform, making the payload field inaccessible.
+
+**Use `bodyField`** when the file format (e.g. Avro) expands into typed Spark columns and one of those columns carries the entire JSON event payload as a binary or string. The engine runs `parse_json(CAST(<bodyField> AS STRING)) as data` before any `preTransform`, so silver uses `try_variant_get(data, '$.field', 'type')` exactly like a JSON preset.
 
 **Use `loadAsSingleVariant: true` with CSV when** the log source has a user-configurable column set or optional fields (e.g. AWS VPC Flow Logs). The header is consumed by the reader; `data` becomes a VARIANT keyed by column name, and silver uses `try_variant_get(data, '$.column-name', 'type')` — absent columns return `NULL` without size guards or schema errors.
 
@@ -66,6 +71,37 @@ Silver then extracts by header name regardless of column order or which optional
 - name: vpc_id
   expr: NULLIF(try_variant_get(data, '$.vpc-id', 'string'), '-')   # NULL on v2-only logs
 ```
+
+**Azure Activity Logs via Avro** (complete bronze config — Event Hubs Avro capture where `Body` is a binary field containing a JSON event):
+```yaml
+autoloader:
+  format: avro
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/azure/activity_logs/
+
+bronze:
+  name: azure_activity_logs_bronze
+  clusterBy: [time]
+  # loadAsSingleVariant: true   # NOT used — bodyField: Body handles the Avro payload instead
+  bodyField: Body
+  eventId: "try_variant_get(data, '$.eventDataId', 'STRING')"
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('activity_logs' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+```
+
+Silver then extracts from `data` like any JSON preset:
+```yaml
+- name: operationName
+  expr: try_variant_get(data, '$.operationName', 'string')
+- name: identity_authorization_action
+  expr: try_variant_get(data, '$.identity.authorization.action', 'string')
+```
+
+**`bodyField` order of operations**: reader loads Avro → `parse_json(CAST(Body AS STRING)) as data` → `preTransform` → engine injects `date`, `processed_time`, `dsl_id`. The `Body` column is consumed and replaced by `data VARIANT`. All other Avro envelope columns (e.g. `SequenceNumber`, `Offset`, `EnqueuedTimeUtc`) are preserved and available in the DataFrame alongside `data` — drop them in silver via `filter: data is not null` and by simply not referencing them in `fields`.
 
 ---
 
@@ -355,5 +391,6 @@ Use `eventId` for sources that emit a native event UID (e.g. Okta `uuid`, GitHub
 | Declaring `processed_time` in preTransform | Remove — engine auto-generates as `CURRENT_TIMESTAMP()` |
 | Declaring `dsl_id` in preTransform | Remove — engine generates it automatically after preTransform |
 | `loadAsSingleVariant: true` on text format | Remove — text always puts the line in `value` |
+| `loadAsSingleVariant: true` alongside `bodyField` | Remove `loadAsSingleVariant` — it packs all Avro columns into VARIANT before preTransform, making the payload field inaccessible |
 | Complex parsing in preTransform | Move regex/variant extraction to silver |
 | Missing `"data"` or `"value"` in preTransform | Payload column will be dropped — always include it |
