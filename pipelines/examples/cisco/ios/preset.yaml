@@ -64,16 +64,16 @@ gold:
         expr: CAST(3002 AS INT)
       - name: class_name
         literal: Authentication
-      - name: type_uid
-        expr: CAST(3002 * 100 + activity_id AS BIGINT)
       - name: activity_id
         expr: |
-          CASE 
+          CASE
             WHEN mnemonic = 'LOGOUT' THEN CAST(2 AS INT)
             WHEN UPPER(mnemonic) LIKE '%SUCCESS%' OR severity = '5' THEN CAST(1 AS INT)
             WHEN UPPER(mnemonic) LIKE '%FAIL%' OR severity = '4' THEN CAST(2 AS INT)
             ELSE CAST(0 AS INT)
           END
+      - name: type_uid
+        expr: CAST(3002 * 100 + activity_id AS BIGINT)
       - name: activity_name
         expr: |
           CASE 
@@ -276,10 +276,10 @@ gold:
         expr: CAST(3003 AS INT)
       - name: class_name
         literal: Authorize Session
-      - name: type_uid
-        expr: CAST(3003 * 100 + activity_id AS BIGINT)
       - name: activity_id
         expr: CAST(99 AS INT)
+      - name: type_uid
+        expr: CAST(3003 * 100 + activity_id AS BIGINT)
       - name: activity_name
         literal: Other
       - name: action
@@ -379,15 +379,15 @@ gold:
         expr: CAST(4001 AS INT)
       - name: class_name
         literal: Network Activity
-      - name: type_uid
-        expr: CAST(4001 * 100 + activity_id AS BIGINT)
       - name: activity_id
         expr: |
-          CASE 
+          CASE
             WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%UP%' THEN CAST(1 AS INT)
             WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%DOWN%' THEN CAST(2 AS INT)
             ELSE CAST(99 AS INT)
           END
+      - name: type_uid
+        expr: CAST(4001 * 100 + activity_id AS BIGINT)
       - name: activity_name
         expr: |
           CASE 
@@ -536,10 +536,10 @@ gold:
         expr: CAST(1007 AS INT)
       - name: class_name
         literal: Process Activity
-      - name: type_uid
-        expr: CAST(1007 * 100 + activity_id AS BIGINT)
       - name: activity_id
         expr: CAST(99 AS INT)
+      - name: type_uid
+        expr: CAST(1007 * 100 + activity_id AS BIGINT)
       - name: activity_name
         literal: Other
       - name: activity
