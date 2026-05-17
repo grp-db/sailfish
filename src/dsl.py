@@ -66,6 +66,15 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
         reader = reader.schema(schema)
     # TODO: add handling of schemaFile
     df = reader.load(input)
+
+    # bodyField: deserialize a binary/string column as JSON → data: VARIANT.
+    # Parallel to loadAsSingleVariant but for formats (e.g. Avro) where a single
+    # field contains the JSON payload rather than the whole file being the payload.
+    body_field = bronze_conf.get('bodyField')
+    if body_field:
+        other_cols = [c if c == "_metadata" else f"`{c}`" for c in df.columns if c != body_field]
+        df = df.selectExpr(*other_cols, f"parse_json(CAST(`{body_field}` AS STRING)) as data")
+
     # TODO: copy implementation
     pre_transforms = bronze_conf.get('preTransform', [])
     if pre_transforms:
@@ -82,7 +91,7 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
 
     # Auto-inject standard bronze columns — engine always provides these so preset
     # authors don't have to. Guards prevent duplicates if a preset declares them manually.
-    is_json = bronze_conf.get('loadAsSingleVariant', False)
+    is_json = bronze_conf.get('loadAsSingleVariant', False) or bool(bronze_conf.get('bodyField'))
     auto_exprs = []
     if "date" not in df.columns:
         auto_exprs.append("CAST(time AS DATE) as date")

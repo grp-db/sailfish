@@ -25,17 +25,22 @@ Do not add extra columns (e.g. `host`, `query`, extracted fields) to bronze `pre
 
 ---
 
-## loadAsSingleVariant Decision
+## loadAsSingleVariant / bodyField Decision
 
-| Format | loadAsSingleVariant | Data column |
-|--------|--------------------|-----------  |
-| JSON / JSONL | `true` | `data VARIANT` — entire record as Variant |
-| CSV with header + variable columns | `true` | `data VARIANT` — row as named-key Variant (keys = header column names) |
-| Text / Syslog | omit | `value STRING` — raw line |
+| Format | Config | Data column |
+|--------|--------|-------------|
+| JSON / JSONL | `loadAsSingleVariant: true` | `data VARIANT` — entire record as Variant |
+| CSV with header + variable columns | `loadAsSingleVariant: true` | `data VARIANT` — row as named-key Variant (keys = header column names) |
+| Avro (Event Hubs capture) — JSON payload in a binary `Body` field | `bodyField: Body` | `data VARIANT` — Body cast to STRING then parsed as JSON |
+| Text / Syslog | omit both | `value STRING` — raw line |
 | CSV with header (fixed known columns) | omit (use `cloudFiles.header: true`) | named columns |
-| CSV without header | omit | `_c0`, `_c1`, … |
+| CSV without header | omit both | `_c0`, `_c1`, … |
 
 **Never** set `loadAsSingleVariant: true` for text/syslog — the `value` column won't exist.
+
+**Never** set `loadAsSingleVariant: true` alongside `bodyField` — `loadAsSingleVariant` packs all Avro columns (including raw bytes) into VARIANT before preTransform, making the payload field inaccessible.
+
+**Use `bodyField`** when the file format (e.g. Avro) expands into typed Spark columns and one of those columns carries the entire JSON event payload as a binary or string. The engine runs `parse_json(CAST(<bodyField> AS STRING)) as data` before any `preTransform`, so silver uses `try_variant_get(data, '$.field', 'type')` exactly like a JSON preset.
 
 **Use `loadAsSingleVariant: true` with CSV when** the log source has a user-configurable column set or optional fields (e.g. AWS VPC Flow Logs). The header is consumed by the reader; `data` becomes a VARIANT keyed by column name, and silver uses `try_variant_get(data, '$.column-name', 'type')` — absent columns return `NULL` without size guards or schema errors.
 
@@ -66,6 +71,37 @@ Silver then extracts by header name regardless of column order or which optional
 - name: vpc_id
   expr: NULLIF(try_variant_get(data, '$.vpc-id', 'string'), '-')   # NULL on v2-only logs
 ```
+
+**Azure Activity Logs via Avro** (complete bronze config — Event Hubs Avro capture where `Body` is a binary field containing a JSON event):
+```yaml
+autoloader:
+  format: avro
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/azure/activity_logs/
+
+bronze:
+  name: azure_activity_logs_bronze
+  clusterBy: [time]
+  # loadAsSingleVariant: true   # NOT used — bodyField: Body handles the Avro payload instead
+  bodyField: Body
+  eventId: "try_variant_get(data, '$.eventDataId', 'STRING')"
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('activity_logs' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+```
+
+Silver then extracts from `data` like any JSON preset:
+```yaml
+- name: operationName
+  expr: try_variant_get(data, '$.operationName', 'string')
+- name: identity_authorization_action
+  expr: try_variant_get(data, '$.identity.authorization.action', 'string')
+```
+
+**`bodyField` order of operations**: reader loads Avro → `parse_json(CAST(Body AS STRING)) as data` → `preTransform` → engine injects `date`, `processed_time`, `dsl_id`. The `Body` column is consumed and replaced by `data VARIANT`. All other Avro envelope columns (e.g. `SequenceNumber`, `Offset`, `EnqueuedTimeUtc`) are preserved and available in the DataFrame alongside `data` — drop them in silver via `filter: data is not null` and by simply not referencing them in `fields`.
 
 ---
 
@@ -240,29 +276,126 @@ bronze:
 
 ## Multi-Pass preTransform
 
-`preTransform` is a **list of lists** — each inner list is one `selectExpr()` pass; the output feeds the next. Use when you need to explode an array before extracting timestamps.
+`preTransform` is a **list of lists** — each inner list is one `selectExpr()` pass; the output feeds the next. Use when you need to explode an array before extracting timestamps, or reshape before silver.
 
-```yaml
-bronze:
-  preTransform:
-    -                                      # Pass 1: explode top-level array
-      - explode(records) as data
-      # Engine auto-injects _metadata into Pass 1 — no need to declare it here.
-    -                                      # Pass 2: extract from each record
-      - CAST('vendor' AS STRING) AS source
-      - CAST('product' AS STRING) AS sourcetype
-      - try_variant_get(data, '$.time', 'TIMESTAMP') as time
-      - "data"
-      - "_metadata"                        # must be explicit in Pass 2+ — engine only auto-injects into Pass 1
-      # Engine auto-injects after final pass: date, processed_time, dsl_id
-```
+**`_metadata` rule across passes:**
+- Engine auto-injects `_metadata` into **Pass 1 only**.
+- Add `"_metadata"` explicitly to **every subsequent pass** — a `selectExpr` drops any column not named, including `_metadata`.
 
-Pair this with `cloudFiles.schemaHints` when the top-level field is a typed array:
+---
+
+### Pattern 1 — JSON file with top-level Records array (e.g. AWS CloudTrail)
+
+Each JSON file is a wrapper object `{"Records": [...]}`. One file → N bronze rows, one per record.
+
 ```yaml
 autoloader:
   format: json
   cloudFiles:
-    schemaHints: "records ARRAY<VARIANT>"
+    schemaHints: "Records ARRAY<VARIANT>"
+
+bronze:
+  name: cloudtrail_bronze
+  clusterBy: [time]
+  preTransform:
+    -                                        # Pass 1: explode wrapper → one row per record
+      - explode(Records) as data
+      # Engine auto-injects _metadata here — no need to declare it.
+    -                                        # Pass 2: standard 4-column extraction
+      - CAST('aws' AS STRING) AS source
+      - CAST('cloudtrail' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.eventTime', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"                          # explicit in Pass 2+ — engine only auto-injects into Pass 1
+```
+
+`cloudFiles.schemaHints: "Records ARRAY<VARIANT>"` is required so Auto Loader types the top-level field correctly before Pass 1 tries to explode it.
+
+---
+
+### Pattern 2 — Avro (Event Hubs) where Body contains a Records array
+
+Some Azure Event Hubs Avro captures wrap multiple events in `Body → {"records": [...]}`. Two options:
+
+**Option A — `bodyField` + 2-pass explode (recommended)**
+
+Use `bodyField: Body` so the engine converts Body → `data VARIANT` before preTransform. Pass 1 then explodes the records array out of `data`; Pass 2 does standard extraction.
+
+```yaml
+autoloader:
+  format: avro
+
+bronze:
+  name: azure_diag_bronze
+  clusterBy: [time]
+  bodyField: Body                            # engine: parse_json(CAST(Body AS STRING)) as data, before preTransform
+  preTransform:
+    -                                        # Pass 1: explode records array from data VARIANT
+      - explode(try_variant_get(data, '$.records', 'ARRAY<VARIANT>')) as data
+      # _metadata auto-injected here by engine (before preTransform).
+    -                                        # Pass 2: standard 4-column extraction
+      - CAST('azure' AS STRING) AS source
+      - CAST('azure_diag' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"                          # explicit in Pass 2+
+```
+
+**Option B — inline Body cast, no `bodyField` (when you don't need `data` before explode)**
+
+Inlines the Body deserialization directly into the explode expression, collapsing what would be 3 passes into 2. Use when the only thing you need from Body is the records array — no other pre-explode access to `data` is needed.
+
+```yaml
+autoloader:
+  format: avro
+
+bronze:
+  name: azure_diag_bronze
+  clusterBy: [time]
+  preTransform:
+    -                                        # Pass 1: cast Body, parse JSON, explode records — all inline
+      - explode(try_variant_get(parse_json(CAST(Body AS STRING)), '$.records', 'ARRAY<VARIANT>')) as data
+      # _metadata auto-injected here.
+    -                                        # Pass 2: standard 4-column extraction
+      - CAST('azure' AS STRING) AS source
+      - CAST('azure_diag' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"                          # explicit in Pass 2+
+```
+
+> Option A is cleaner when multiple presets share the same Avro source and you want the `bodyField` convention consistently applied. Option B saves one engine step when the only use of Body is the explode.
+
+---
+
+### Pattern 3 — Single-pass with `bodyField` (no array, most Avro presets)
+
+When each Avro message contains one event (not a records array), `bodyField` alone is sufficient — no multi-pass needed. The engine handles the Body → data conversion before the single preTransform pass.
+
+```yaml
+autoloader:
+  format: avro
+
+bronze:
+  name: azure_activity_logs_bronze
+  clusterBy: [time]
+  bodyField: Body
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('activity_logs' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+```
+
+---
+
+Pair JSON array presets with `cloudFiles.schemaHints` when the top-level field is a typed array:
+```yaml
+autoloader:
+  format: json
+  cloudFiles:
+    schemaHints: "Records ARRAY<VARIANT>"
 ```
 
 ---
@@ -355,5 +488,6 @@ Use `eventId` for sources that emit a native event UID (e.g. Okta `uuid`, GitHub
 | Declaring `processed_time` in preTransform | Remove — engine auto-generates as `CURRENT_TIMESTAMP()` |
 | Declaring `dsl_id` in preTransform | Remove — engine generates it automatically after preTransform |
 | `loadAsSingleVariant: true` on text format | Remove — text always puts the line in `value` |
+| `loadAsSingleVariant: true` alongside `bodyField` | Remove `loadAsSingleVariant` — it packs all Avro columns into VARIANT before preTransform, making the payload field inaccessible |
 | Complex parsing in preTransform | Move regex/variant extraction to silver |
 | Missing `"data"` or `"value"` in preTransform | Payload column will be dropped — always include it |

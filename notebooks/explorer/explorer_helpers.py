@@ -485,6 +485,7 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     al_conf = config.get("autoloader", {})
     bronze_conf = config.get("bronze", {})
     load_as_single_variant = bronze_conf.get("loadAsSingleVariant", False)
+    body_field = bronze_conf.get("bodyField")
 
     if load_as_single_variant:
         # Mirror Auto Loader's singleVariantColumn behaviour in batch mode.
@@ -512,6 +513,13 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
             reader = reader.schema(schema_str)
 
         df = reader.load(sample_path)
+
+    # bodyField: deserialize a binary/string column as JSON → data STRING (batch equiv of VARIANT).
+    # Mirrors dsl.py read_bronze_stream. try_variant_get() calls are rewritten to
+    # get_json_object() below, so STRING works identically for explorer display/validation.
+    if body_field and body_field in df.columns:
+        other_cols = [c if c == "_metadata" else f"`{c}`" for c in df.columns if c != body_field]
+        df = df.selectExpr(*other_cols, f"CAST(`{body_field}` AS STRING) as data")
 
     # Cap rows early so preTransform / lookups run against the limited set.
     if input_row_limit and input_row_limit > 0:
@@ -582,7 +590,7 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     # Enforce standard bronze column order — mirrors dsl.py read_bronze_stream:
     # lineage first, then identity → routing → time → payload → provenance.
     # Extra columns (from lookups etc.) are appended after the standard set.
-    payload_col = "data" if load_as_single_variant else "value"
+    payload_col = "data" if (load_as_single_variant or body_field) else "value"
     standard_cols = ["dsl_id", "source", "sourcetype", "time", "date", payload_col, "_metadata", "processed_time"]
     ordered = [c for c in standard_cols if c in df.columns]
     extra_cols = [c for c in df.columns if c not in standard_cols]
