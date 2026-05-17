@@ -284,12 +284,8 @@ gold:
         expr: COALESCE(user_principal_name, caller, identity_authorization_evidence_principalId)
       - name: actor.user.type
         from: identity_authorization_evidence_principalType
-      - name: actor.user.account.uid
-        from: claims_tenantId
       - name: actor.app_uid
         from: identity_claims_appid
-      - name: actor.session.uid
-        from: correlationId
       - name: actor.authorizations
         expr: |
           ARRAY(
@@ -310,10 +306,6 @@ gold:
         from: error_code
       - name: api.response.message
         expr: COALESCE(properties_message, properties_statusMessage)
-      - name: api.service.name
-        from: provider_namespace
-      - name: api.service.uid
-        from: properties_serviceRequestId
       # ---------------- Cloud ----------------
       - name: cloud.provider
         literal: Azure
@@ -392,6 +384,10 @@ gold:
             'resultSignature', resultSignature,
             'resultDescription', resultDescription,
             'durationMs', durationMs,
+            'actor_user_account_uid', claims_tenantId,
+            'actor_session_uid', correlationId,
+            'api_service_name', provider_namespace,
+            'api_service_uid', properties_serviceRequestId,
             'identity_authorization_action', identity_authorization_action,
             'identity_authorization_scope', identity_authorization_scope,
             'identity_authorization_evidence_principalType', identity_authorization_evidence_principalType,
