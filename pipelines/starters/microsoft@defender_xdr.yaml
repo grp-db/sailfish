@@ -1085,6 +1085,7 @@ gold:
             'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
           ))
   - name: authentication
+    flow_name: authentication_identity
     input: microsoft_mde_identity_events_silver
     filter: event_category = 'IdentityLogonEvents'
     fields:
