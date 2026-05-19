@@ -1317,7 +1317,7 @@ gold:
       - name: user.name
         expr: "try_variant_get(data, '$.properties.TargetAccountUpn', 'string')"
       - name: user.uid
-        expr: "try_variant_get(data, '$.properties.TargetAccountDisplayName', 'string')"
+        expr: "try_variant_get(data, '$.properties.TargetAccountSid', 'string')"
 
       # --- Source endpoint ---
       - name: src_endpoint.ip
