@@ -103,10 +103,11 @@ else:
 # ocsf - gold layer
 def create_gold_table(tr_conf: Dict[str, Any]):
     tr_name = tr_conf["name"]
+    flow_name = tr_conf.get("flow_name", tr_name)
     catalog = tr_conf.get("catalog")
     database = tr_conf.get("database")
     sink_name = get_ocsf_sink(tr_name, catalog=catalog, database=database, spark=spark)
-    @sdp.append_flow(name=tr_name, target=sink_name)
+    @sdp.append_flow(name=flow_name, target=sink_name)
     def gold_table():
         # Support fully qualified table names (catalog.database.table or database.table) in input field
         # If input contains dots, treat it as a fully qualified name; otherwise look up in silver_tables

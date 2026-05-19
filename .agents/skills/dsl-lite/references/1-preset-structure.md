@@ -200,6 +200,9 @@ gold:
     # database: my_database          # optional — overrides bundle-level gold_database
     # filter: field = 'value'        # optional — row filter before mapping
     # clusterBy: ["time", "field"]   # SSS mode ONLY (not supported in SDP)
+    # flow_name: <unique_name>       # optional — required when two gold entries share the same name
+    #                                #   (i.e. multiple silver sources → same OCSF table).
+    #                                #   SDP/SSS flow names must be unique; name drives the OCSF target table.
     fields:
       - name: time                    # ALWAYS first — Delta clustering requires clustered cols in first 32
         from: time
