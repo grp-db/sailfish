@@ -328,12 +328,17 @@ silver:
 # --------------------------------------------------------------------------- #
 
 gold:
+  # flow_name is set explicitly on every entry so the SDP/SSS flow name is
+  # readable and stable. It is required on the two 'authentication' entries
+  # (device + identity) because SDP flow names must be unique within a preset
+  # even when multiple sources write to the same OCSF target table.
 
   # ═══════════════════════════════════════════════════════════════════════════ #
   #  1. process_activity  (class_uid 1007)  — DeviceProcessEvents             #
   # ═══════════════════════════════════════════════════════════════════════════ #
 
   - name: process_activity
+    flow_name: process_activity_device
     input: microsoft_mde_device_events_silver
     filter: event_category = 'DeviceProcessEvents'
     fields:
@@ -479,6 +484,7 @@ gold:
             'InitiatingProcessMD5', try_variant_get(data, '$.properties.InitiatingProcessMD5', 'string')
           ))
   - name: file_activity
+    flow_name: file_activity_device
     input: microsoft_mde_device_events_silver
     filter: event_category = 'DeviceFileEvents'
     fields:
@@ -614,6 +620,7 @@ gold:
             'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
           ))
   - name: network_activity
+    flow_name: network_activity_device
     input: microsoft_mde_device_events_silver
     filter: event_category = 'DeviceNetworkEvents'
     fields:
@@ -781,6 +788,7 @@ gold:
             'RemoteIPType', try_variant_get(data, '$.properties.RemoteIPType', 'string')
           ))
   - name: authentication
+    flow_name: authentication_device
     input: microsoft_mde_device_events_silver
     filter: event_category = 'DeviceLogonEvents'
     fields:
@@ -937,6 +945,7 @@ gold:
             'AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string')
           ))
   - name: entity_management
+    flow_name: entity_management_device
     input: microsoft_mde_device_events_silver
     filter: event_category IN ('DeviceRegistryEvents', 'DeviceEvents', 'DeviceImageLoadEvents')
     fields:
@@ -1236,6 +1245,7 @@ gold:
             'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
           ))
   - name: account_change
+    flow_name: account_change_identity
     input: microsoft_mde_identity_events_silver
     filter: event_category = 'IdentityDirectoryEvents'
     fields:
@@ -1378,6 +1388,7 @@ gold:
             'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
           ))
   - name: detection_finding
+    flow_name: detection_finding_alert
     input: microsoft_mde_alert_events_silver
     filter: event_category = 'AlertEvidence'
     fields:
@@ -1531,6 +1542,7 @@ gold:
             'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
           ))
   - name: email_activity
+    flow_name: email_activity_email
     input: microsoft_mde_email_events_silver
     filter: event_category = 'EmailEvents'
     fields:
@@ -1711,6 +1723,7 @@ gold:
             'UrlCount', try_variant_get(data, '$.properties.UrlCount', 'string')
           ))
   - name: http_activity
+    flow_name: http_activity_url
     input: microsoft_mde_url_events_silver
     fields:
       - name: time
