@@ -399,12 +399,8 @@ gold:
         expr: "try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string')"
       - name: actor.process.uid
         expr: "try_variant_get(data, '$.properties.InitiatingProcessUniqueId', 'string')"
-      - name: actor.process.parent_process
-        expr: |
-          to_variant_object(named_struct(
-            'name', try_variant_get(data, '$.properties.InitiatingProcessParentFileName', 'string'),
-            'pid', try_variant_get(data, '$.properties.InitiatingProcessParentId', 'int')
-          ))
+      - name: actor.process.cpid
+        expr: "CAST(try_variant_get(data, '$.properties.InitiatingProcessParentId', 'int') AS STRING)"
       - name: actor.user.name
         expr: "try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string')"
       - name: actor.user.uid
@@ -476,6 +472,7 @@ gold:
             'SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
             'MD5', try_variant_get(data, '$.properties.MD5', 'string'),
             'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string'),
+            'InitiatingProcessParentFileName', try_variant_get(data, '$.properties.InitiatingProcessParentFileName', 'string'),
             'InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
             'InitiatingProcessSHA256', try_variant_get(data, '$.properties.InitiatingProcessSHA256', 'string'),
             'InitiatingProcessSHA1', try_variant_get(data, '$.properties.InitiatingProcessSHA1', 'string'),
@@ -1069,7 +1066,7 @@ gold:
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
   # ═══════════════════════════════════════════════════════════════════════════ #
-  #  6. identity_authentication  (class_uid 3002)  — IdentityLogonEvents      #
+  #  6. authentication  (class_uid 3002)  — IdentityLogonEvents               #
   # ═══════════════════════════════════════════════════════════════════════════ #
 
       - name: unmapped
@@ -1087,7 +1084,7 @@ gold:
             'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
             'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
           ))
-  - name: identity_authentication
+  - name: authentication
     input: microsoft_mde_identity_events_silver
     filter: event_category = 'IdentityLogonEvents'
     fields:
@@ -1857,7 +1854,6 @@ gold:
           filter(array(
             named_struct('name', 'http_request.url', 'type', 'URL String', 'value', properties_Url),
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', properties_IPAddress),
-            named_struct('name', 'unmapped.AccountUpn', 'type', 'User Name', 'value', properties_AccountUpn),
             named_struct('name', 'unmapped.AccountUpn', 'type', 'Email Address', 'value', properties_AccountUpn)
           ), x -> x.value IS NOT NULL)
 
