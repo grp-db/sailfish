@@ -460,24 +460,24 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'ProcessIntegrityLevel', try_variant_get(data, '$.properties.ProcessIntegrityLevel', 'string'),
-            'ProcessTokenElevation', try_variant_get(data, '$.properties.ProcessTokenElevation', 'string'),
-            'InitiatingProcessIntegrityLevel', try_variant_get(data, '$.properties.InitiatingProcessIntegrityLevel', 'string'),
-            'InitiatingProcessTokenElevation', try_variant_get(data, '$.properties.InitiatingProcessTokenElevation', 'string'),
-            'InitiatingProcessSignatureStatus', try_variant_get(data, '$.properties.InitiatingProcessSignatureStatus', 'string'),
-            'InitiatingProcessSignerType', try_variant_get(data, '$.properties.InitiatingProcessSignerType', 'string'),
-            'LogonId', try_variant_get(data, '$.properties.LogonId', 'string'),
-            'InitiatingProcessLogonId', try_variant_get(data, '$.properties.InitiatingProcessLogonId', 'string'),
-            'AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string'),
-            'SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
-            'SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
-            'MD5', try_variant_get(data, '$.properties.MD5', 'string'),
-            'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string'),
-            'InitiatingProcessParentFileName', try_variant_get(data, '$.properties.InitiatingProcessParentFileName', 'string'),
-            'InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
-            'InitiatingProcessSHA256', try_variant_get(data, '$.properties.InitiatingProcessSHA256', 'string'),
-            'InitiatingProcessSHA1', try_variant_get(data, '$.properties.InitiatingProcessSHA1', 'string'),
-            'InitiatingProcessMD5', try_variant_get(data, '$.properties.InitiatingProcessMD5', 'string')
+            'properties_ProcessIntegrityLevel', try_variant_get(data, '$.properties.ProcessIntegrityLevel', 'string'),
+            'properties_ProcessTokenElevation', try_variant_get(data, '$.properties.ProcessTokenElevation', 'string'),
+            'properties_InitiatingProcessIntegrityLevel', try_variant_get(data, '$.properties.InitiatingProcessIntegrityLevel', 'string'),
+            'properties_InitiatingProcessTokenElevation', try_variant_get(data, '$.properties.InitiatingProcessTokenElevation', 'string'),
+            'properties_InitiatingProcessSignatureStatus', try_variant_get(data, '$.properties.InitiatingProcessSignatureStatus', 'string'),
+            'properties_InitiatingProcessSignerType', try_variant_get(data, '$.properties.InitiatingProcessSignerType', 'string'),
+            'properties_LogonId', try_variant_get(data, '$.properties.LogonId', 'string'),
+            'properties_InitiatingProcessLogonId', try_variant_get(data, '$.properties.InitiatingProcessLogonId', 'string'),
+            'properties_AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string'),
+            'properties_SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'properties_SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
+            'properties_MD5', try_variant_get(data, '$.properties.MD5', 'string'),
+            'properties_InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string'),
+            'properties_InitiatingProcessParentFileName', try_variant_get(data, '$.properties.InitiatingProcessParentFileName', 'string'),
+            'properties_InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
+            'properties_InitiatingProcessSHA256', try_variant_get(data, '$.properties.InitiatingProcessSHA256', 'string'),
+            'properties_InitiatingProcessSHA1', try_variant_get(data, '$.properties.InitiatingProcessSHA1', 'string'),
+            'properties_InitiatingProcessMD5', try_variant_get(data, '$.properties.InitiatingProcessMD5', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -602,18 +602,18 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'PreviousFileName', try_variant_get(data, '$.properties.PreviousFileName', 'string'),
-            'PreviousFolderPath', try_variant_get(data, '$.properties.PreviousFolderPath', 'string'),
-            'FileOriginUrl', try_variant_get(data, '$.properties.FileOriginUrl', 'string'),
-            'FileOriginIP', try_variant_get(data, '$.properties.FileOriginIP', 'string'),
-            'RequestProtocol', try_variant_get(data, '$.properties.RequestProtocol', 'string'),
-            'ShareName', try_variant_get(data, '$.properties.ShareName', 'string'),
-            'SensitivityLabel', try_variant_get(data, '$.properties.SensitivityLabel', 'string'),
-            'SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
-            'SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
-            'MD5', try_variant_get(data, '$.properties.MD5', 'string'),
-            'InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
-            'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
+            'properties_PreviousFileName', try_variant_get(data, '$.properties.PreviousFileName', 'string'),
+            'properties_PreviousFolderPath', try_variant_get(data, '$.properties.PreviousFolderPath', 'string'),
+            'properties_FileOriginUrl', try_variant_get(data, '$.properties.FileOriginUrl', 'string'),
+            'properties_FileOriginIP', try_variant_get(data, '$.properties.FileOriginIP', 'string'),
+            'properties_RequestProtocol', try_variant_get(data, '$.properties.RequestProtocol', 'string'),
+            'properties_ShareName', try_variant_get(data, '$.properties.ShareName', 'string'),
+            'properties_SensitivityLabel', try_variant_get(data, '$.properties.SensitivityLabel', 'string'),
+            'properties_SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'properties_SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
+            'properties_MD5', try_variant_get(data, '$.properties.MD5', 'string'),
+            'properties_InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
+            'properties_InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -776,12 +776,12 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'InitiatingProcessFileName', try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string'),
-            'InitiatingProcessId', try_variant_get(data, '$.properties.InitiatingProcessId', 'string'),
-            'InitiatingProcessCommandLine', try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string'),
-            'InitiatingProcessAccountName', try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string'),
-            'LocalIPType', try_variant_get(data, '$.properties.LocalIPType', 'string'),
-            'RemoteIPType', try_variant_get(data, '$.properties.RemoteIPType', 'string')
+            'properties_InitiatingProcessFileName', try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string'),
+            'properties_InitiatingProcessId', try_variant_get(data, '$.properties.InitiatingProcessId', 'string'),
+            'properties_InitiatingProcessCommandLine', try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string'),
+            'properties_InitiatingProcessAccountName', try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string'),
+            'properties_LocalIPType', try_variant_get(data, '$.properties.LocalIPType', 'string'),
+            'properties_RemoteIPType', try_variant_get(data, '$.properties.RemoteIPType', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -933,11 +933,11 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'LogonId', try_variant_get(data, '$.properties.LogonId', 'string'),
-            'IsLocalAdmin', try_variant_get(data, '$.properties.IsLocalAdmin', 'string'),
-            'RemoteIPType', try_variant_get(data, '$.properties.RemoteIPType', 'string'),
-            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
-            'AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string')
+            'properties_LogonId', try_variant_get(data, '$.properties.LogonId', 'string'),
+            'properties_IsLocalAdmin', try_variant_get(data, '$.properties.IsLocalAdmin', 'string'),
+            'properties_RemoteIPType', try_variant_get(data, '$.properties.RemoteIPType', 'string'),
+            'properties_AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
+            'properties_AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -1077,17 +1077,17 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'RegistryKey', try_variant_get(data, '$.properties.RegistryKey', 'string'),
-            'RegistryValueName', try_variant_get(data, '$.properties.RegistryValueName', 'string'),
-            'RegistryValueData', try_variant_get(data, '$.properties.RegistryValueData', 'string'),
-            'RegistryValueType', try_variant_get(data, '$.properties.RegistryValueType', 'string'),
-            'PreviousRegistryKey', try_variant_get(data, '$.properties.PreviousRegistryKey', 'string'),
-            'PreviousRegistryValueData', try_variant_get(data, '$.properties.PreviousRegistryValueData', 'string'),
-            'FileName', try_variant_get(data, '$.properties.FileName', 'string'),
-            'FolderPath', try_variant_get(data, '$.properties.FolderPath', 'string'),
-            'SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
-            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
-            'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
+            'properties_RegistryKey', try_variant_get(data, '$.properties.RegistryKey', 'string'),
+            'properties_RegistryValueName', try_variant_get(data, '$.properties.RegistryValueName', 'string'),
+            'properties_RegistryValueData', try_variant_get(data, '$.properties.RegistryValueData', 'string'),
+            'properties_RegistryValueType', try_variant_get(data, '$.properties.RegistryValueType', 'string'),
+            'properties_PreviousRegistryKey', try_variant_get(data, '$.properties.PreviousRegistryKey', 'string'),
+            'properties_PreviousRegistryValueData', try_variant_get(data, '$.properties.PreviousRegistryValueData', 'string'),
+            'properties_FileName', try_variant_get(data, '$.properties.FileName', 'string'),
+            'properties_FolderPath', try_variant_get(data, '$.properties.FolderPath', 'string'),
+            'properties_SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'properties_AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
+            'properties_InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -1232,13 +1232,13 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'OSPlatform', try_variant_get(data, '$.properties.OSPlatform', 'string'),
-            'DeviceType', try_variant_get(data, '$.properties.DeviceType', 'string'),
-            'ISP', try_variant_get(data, '$.properties.ISP', 'string'),
-            'Location', try_variant_get(data, '$.properties.Location', 'string'),
-            'TargetDeviceName', try_variant_get(data, '$.properties.TargetDeviceName', 'string'),
-            'TargetAccountDisplayName', try_variant_get(data, '$.properties.TargetAccountDisplayName', 'string'),
-            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
+            'properties_OSPlatform', try_variant_get(data, '$.properties.OSPlatform', 'string'),
+            'properties_DeviceType', try_variant_get(data, '$.properties.DeviceType', 'string'),
+            'properties_ISP', try_variant_get(data, '$.properties.ISP', 'string'),
+            'properties_Location', try_variant_get(data, '$.properties.Location', 'string'),
+            'properties_TargetDeviceName', try_variant_get(data, '$.properties.TargetDeviceName', 'string'),
+            'properties_TargetAccountDisplayName', try_variant_get(data, '$.properties.TargetAccountDisplayName', 'string'),
+            'properties_AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -1367,9 +1367,9 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'DestinationDeviceName', try_variant_get(data, '$.properties.DestinationDeviceName', 'string'),
-            'Application', try_variant_get(data, '$.properties.Application', 'string'),
-            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
+            'properties_DestinationDeviceName', try_variant_get(data, '$.properties.DestinationDeviceName', 'string'),
+            'properties_Application', try_variant_get(data, '$.properties.Application', 'string'),
+            'properties_AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -1512,30 +1512,30 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'Category', try_variant_get(data, '$.properties.Category', 'string'),
-            'ServiceSource', try_variant_get(data, '$.properties.ServiceSource', 'string'),
-            'DetectionSource', try_variant_get(data, '$.properties.DetectionSource', 'string'),
-            'AttackTechniques', try_variant_get(data, '$.properties.AttackTechniques', 'string'),
-            'EntityType', try_variant_get(data, '$.properties.EntityType', 'string'),
-            'EvidenceRole', try_variant_get(data, '$.properties.EvidenceRole', 'string'),
-            'EvidenceDirection', try_variant_get(data, '$.properties.EvidenceDirection', 'string'),
-            'SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
-            'SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
-            'MD5', try_variant_get(data, '$.properties.MD5', 'string'),
-            'RemoteIP', try_variant_get(data, '$.properties.RemoteIP', 'string'),
-            'RemoteUrl', try_variant_get(data, '$.properties.RemoteUrl', 'string'),
-            'AccountName', try_variant_get(data, '$.properties.AccountName', 'string'),
-            'AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string'),
-            'AccountSid', try_variant_get(data, '$.properties.AccountSid', 'string'),
-            'FileName', try_variant_get(data, '$.properties.FileName', 'string'),
-            'FolderPath', try_variant_get(data, '$.properties.FolderPath', 'string'),
-            'ProcessCommandLine', try_variant_get(data, '$.properties.ProcessCommandLine', 'string'),
-            'RegistryKey', try_variant_get(data, '$.properties.RegistryKey', 'string'),
-            'RegistryValueName', try_variant_get(data, '$.properties.RegistryValueName', 'string'),
-            'RegistryValueData', try_variant_get(data, '$.properties.RegistryValueData', 'string'),
-            'ThreatFamily', try_variant_get(data, '$.properties.ThreatFamily', 'string'),
-            'NetworkMessageId', try_variant_get(data, '$.properties.NetworkMessageId', 'string'),
-            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
+            'properties_Category', try_variant_get(data, '$.properties.Category', 'string'),
+            'properties_ServiceSource', try_variant_get(data, '$.properties.ServiceSource', 'string'),
+            'properties_DetectionSource', try_variant_get(data, '$.properties.DetectionSource', 'string'),
+            'properties_AttackTechniques', try_variant_get(data, '$.properties.AttackTechniques', 'string'),
+            'properties_EntityType', try_variant_get(data, '$.properties.EntityType', 'string'),
+            'properties_EvidenceRole', try_variant_get(data, '$.properties.EvidenceRole', 'string'),
+            'properties_EvidenceDirection', try_variant_get(data, '$.properties.EvidenceDirection', 'string'),
+            'properties_SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
+            'properties_SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'properties_MD5', try_variant_get(data, '$.properties.MD5', 'string'),
+            'properties_RemoteIP', try_variant_get(data, '$.properties.RemoteIP', 'string'),
+            'properties_RemoteUrl', try_variant_get(data, '$.properties.RemoteUrl', 'string'),
+            'properties_AccountName', try_variant_get(data, '$.properties.AccountName', 'string'),
+            'properties_AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string'),
+            'properties_AccountSid', try_variant_get(data, '$.properties.AccountSid', 'string'),
+            'properties_FileName', try_variant_get(data, '$.properties.FileName', 'string'),
+            'properties_FolderPath', try_variant_get(data, '$.properties.FolderPath', 'string'),
+            'properties_ProcessCommandLine', try_variant_get(data, '$.properties.ProcessCommandLine', 'string'),
+            'properties_RegistryKey', try_variant_get(data, '$.properties.RegistryKey', 'string'),
+            'properties_RegistryValueName', try_variant_get(data, '$.properties.RegistryValueName', 'string'),
+            'properties_RegistryValueData', try_variant_get(data, '$.properties.RegistryValueData', 'string'),
+            'properties_ThreatFamily', try_variant_get(data, '$.properties.ThreatFamily', 'string'),
+            'properties_NetworkMessageId', try_variant_get(data, '$.properties.NetworkMessageId', 'string'),
+            'properties_AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -1702,21 +1702,21 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'SenderFromAddress', try_variant_get(data, '$.properties.SenderFromAddress', 'string'),
-            'SenderDisplayName', try_variant_get(data, '$.properties.SenderDisplayName', 'string'),
-            'SenderMailFromAddress', try_variant_get(data, '$.properties.SenderMailFromAddress', 'string'),
-            'SenderMailFromDomain', try_variant_get(data, '$.properties.SenderMailFromDomain', 'string'),
-            'InternetMessageId', try_variant_get(data, '$.properties.InternetMessageId', 'string'),
-            'DeliveryAction', try_variant_get(data, '$.properties.DeliveryAction', 'string'),
-            'DeliveryLocation', try_variant_get(data, '$.properties.DeliveryLocation', 'string'),
-            'EmailDirection', try_variant_get(data, '$.properties.EmailDirection', 'string'),
-            'ThreatTypes', try_variant_get(data, '$.properties.ThreatTypes', 'string'),
-            'ThreatNames', try_variant_get(data, '$.properties.ThreatNames', 'string'),
-            'DetectionMethods', try_variant_get(data, '$.properties.DetectionMethods', 'string'),
-            'AuthenticationDetails', try_variant_get(data, '$.properties.AuthenticationDetails', 'string'),
-            'EmailLanguage', try_variant_get(data, '$.properties.EmailLanguage', 'string'),
-            'AttachmentCount', try_variant_get(data, '$.properties.AttachmentCount', 'string'),
-            'UrlCount', try_variant_get(data, '$.properties.UrlCount', 'string')
+            'properties_SenderFromAddress', try_variant_get(data, '$.properties.SenderFromAddress', 'string'),
+            'properties_SenderDisplayName', try_variant_get(data, '$.properties.SenderDisplayName', 'string'),
+            'properties_SenderMailFromAddress', try_variant_get(data, '$.properties.SenderMailFromAddress', 'string'),
+            'properties_SenderMailFromDomain', try_variant_get(data, '$.properties.SenderMailFromDomain', 'string'),
+            'properties_InternetMessageId', try_variant_get(data, '$.properties.InternetMessageId', 'string'),
+            'properties_DeliveryAction', try_variant_get(data, '$.properties.DeliveryAction', 'string'),
+            'properties_DeliveryLocation', try_variant_get(data, '$.properties.DeliveryLocation', 'string'),
+            'properties_EmailDirection', try_variant_get(data, '$.properties.EmailDirection', 'string'),
+            'properties_ThreatTypes', try_variant_get(data, '$.properties.ThreatTypes', 'string'),
+            'properties_ThreatNames', try_variant_get(data, '$.properties.ThreatNames', 'string'),
+            'properties_DetectionMethods', try_variant_get(data, '$.properties.DetectionMethods', 'string'),
+            'properties_AuthenticationDetails', try_variant_get(data, '$.properties.AuthenticationDetails', 'string'),
+            'properties_EmailLanguage', try_variant_get(data, '$.properties.EmailLanguage', 'string'),
+            'properties_AttachmentCount', try_variant_get(data, '$.properties.AttachmentCount', 'string'),
+            'properties_UrlCount', try_variant_get(data, '$.properties.UrlCount', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -1879,13 +1879,13 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'AccountUpn', properties_AccountUpn,
-            'Workload', try_variant_get(data, '$.properties.Workload', 'string'),
-            'AppName', try_variant_get(data, '$.properties.AppName', 'string'),
-            'AppVersion', try_variant_get(data, '$.properties.AppVersion', 'string'),
-            'IsClickedThrough', try_variant_get(data, '$.properties.IsClickedThrough', 'boolean'),
-            'ThreatTypes', try_variant_get(data, '$.properties.ThreatTypes', 'string'),
-            'DetectionMethods', try_variant_get(data, '$.properties.DetectionMethods', 'string'),
-            'UrlChain', try_variant_get(data, '$.properties.UrlChain', 'string'),
+            'properties_Workload', try_variant_get(data, '$.properties.Workload', 'string'),
+            'properties_AppName', try_variant_get(data, '$.properties.AppName', 'string'),
+            'properties_AppVersion', try_variant_get(data, '$.properties.AppVersion', 'string'),
+            'properties_IsClickedThrough', try_variant_get(data, '$.properties.IsClickedThrough', 'boolean'),
+            'properties_ThreatTypes', try_variant_get(data, '$.properties.ThreatTypes', 'string'),
+            'properties_DetectionMethods', try_variant_get(data, '$.properties.DetectionMethods', 'string'),
+            'properties_UrlChain', try_variant_get(data, '$.properties.UrlChain', 'string'),
             'NetworkMessageId', properties_NetworkMessageId,
-            'SourceId', try_variant_get(data, '$.properties.SourceId', 'string')
+            'properties_SourceId', try_variant_get(data, '$.properties.SourceId', 'string')
           ))
