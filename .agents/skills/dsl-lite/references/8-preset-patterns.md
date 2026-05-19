@@ -20,7 +20,8 @@ working on a specific type of preset or encountering an unfamiliar pattern.
 13. [Gold: unmapped Field](#gold-unmapped-field)
 14. [Gold: Schema Completeness with CAST(NULL)](#gold-schema-completeness-with-castnull)
 15. [Gold: Multiple Tables from One Silver](#gold-multiple-tables-from-one-silver)
-16. [Gold: Useful SQL Functions](#gold-useful-sql-functions)
+16. [Gold: Multiple Silvers into One OCSF Table](#gold-multiple-silvers-into-one-ocsf-table)
+17. [Gold: Useful SQL Functions](#gold-useful-sql-functions)
 
 ---
 
@@ -815,6 +816,41 @@ gold:
 All filter conditions use silver column names. Rows not matching any filter are silently dropped
 (no error, no dead-letter). If a row should map to exactly one table, make filters mutually
 exclusive.
+
+---
+
+## Gold: Multiple Silvers into One OCSF Table
+
+The reverse is also valid — multiple silver tables feeding the same OCSF gold table. This is
+common when a single log source produces distinct event categories routed to separate silver
+tables that all normalize to the same OCSF class.
+
+Because SDP/SSS require each flow to have a **unique name**, and the gold `name` field is used
+as the flow name by default, duplicate `name` values within one preset cause a startup error.
+Use `flow_name` to give each entry a unique flow name while keeping `name` pointing at the same
+OCSF target table:
+
+```yaml
+gold:
+  # DeviceLogonEvents → authentication
+  - name: authentication
+    input: mde_device_events
+    filter: event_category = 'DeviceLogonEvents'
+    fields:
+      # ... device logon fields
+
+  # IdentityLogonEvents → same authentication table, different flow name
+  - name: authentication
+    flow_name: authentication_identity   # must be unique within the preset
+    input: mde_identity_events
+    filter: event_category = 'IdentityLogonEvents'
+    fields:
+      # ... identity logon fields
+```
+
+`flow_name` is optional — omit it when all gold entries have distinct `name` values (the common
+case). `validate_preset.py` catches duplicate flow names and reports them before pipeline
+startup.
 
 ---
 
