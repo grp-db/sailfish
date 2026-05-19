@@ -1,0 +1,1881 @@
+# Microsoft Defender XDR Advanced Hunting events → OCSF Process Activity, File System Activity, Network Activity, Authentication, Entity Management, Account Change, Detection Finding, Email Activity, HTTP Activity
+# Format: Avro (Azure Event Hub capture); JSON payload in binary Body field
+# Covers: endpoint (DeviceProcessEvents, DeviceFileEvents, DeviceNetworkEvents, DeviceLogonEvents,
+#   DeviceRegistryEvents, DeviceEvents, DeviceImageLoadEvents), identity (IdentityLogonEvents,
+#   IdentityDirectoryEvents), alerts (AlertInfo, AlertEvidence), email (EmailEvents), URL clicks
+#   (UrlClickEvents). Inventory tables (DeviceInfo, DeviceNetworkInfo, DeviceFileCertificateInfo,
+#   IdentityInfo, IdentityQueryEvents) and supplementary email tables (EmailAttachmentInfo,
+#   EmailUrlInfo) land in silver only. CloudAppEvents not ingested (empty in available samples).
+# Documentation: https://learn.microsoft.com/en-us/microsoft-365/security/defender/advanced-hunting-overview
+name: microsoft_defender_xdr
+title: "Microsoft Defender XDR"
+description: "Microsoft Defender XDR Advanced Hunting events covering endpoint, identity, alert, email, and URL click activity normalized to OCSF."
+author: "Databricks Community"
+
+# --------------------------------------------------------------------------- #
+#  AUTOLOADER + BRONZE                                                        #
+# --------------------------------------------------------------------------- #
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/microsoft/defender_xdr/   # CHANGE ME
+  format: avro
+
+bronze:
+  name: microsoft_defender_xdr_bronze
+  clusterBy: [time]
+  bodyField: Body
+  preTransform:
+    -
+      - CAST('microsoft' AS STRING) AS source
+      - CAST('defender_xdr' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.properties.Timestamp', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+
+# --------------------------------------------------------------------------- #
+#  SILVER — tables routing by category                                        #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    # ── Device events ──────────────────────────────────────────────────────
+    # Excludes the *Info inventory snapshots, which have substantially
+    # different (non-event) schemas and are routed to dedicated silver tables.
+    - name: microsoft_mde_device_events_silver
+      clusterBy: [time]
+      filter: >-
+        try_variant_get(data, '$.category', 'string') LIKE 'AdvancedHunting-Device%'
+        AND try_variant_get(data, '$.category', 'string') NOT IN (
+          'AdvancedHunting-DeviceInfo',
+          'AdvancedHunting-DeviceNetworkInfo',
+          'AdvancedHunting-DeviceFileCertificateInfo'
+        )
+      fields:
+        - name: event_category
+          expr: "REPLACE(try_variant_get(data, '$.category', 'string'), 'AdvancedHunting-', '')"
+        - name: properties_ActionType
+          expr: "try_variant_get(data, '$.properties.ActionType', 'string')"
+        - name: properties_DeviceId
+          expr: "try_variant_get(data, '$.properties.DeviceId', 'string')"
+        - name: properties_DeviceName
+          expr: "try_variant_get(data, '$.properties.DeviceName', 'string')"
+        - name: tenantId
+          expr: "try_variant_get(data, '$.tenantId', 'string')"
+        - name: properties_ReportId
+          expr: "CAST(try_variant_get(data, '$.properties.ReportId', 'long') AS STRING)"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ── Device inventory snapshots ─────────────────────────────────────────
+    - name: microsoft_mde_device_info_silver
+      clusterBy: [time]
+      filter: >-
+        try_variant_get(data, '$.category', 'string') = 'AdvancedHunting-DeviceInfo'
+      fields:
+        - name: event_category
+          expr: "REPLACE(try_variant_get(data, '$.category', 'string'), 'AdvancedHunting-', '')"
+        - name: tenantId
+          expr: "try_variant_get(data, '$.tenantId', 'string')"
+        - name: properties_DeviceId
+          expr: "try_variant_get(data, '$.properties.DeviceId', 'string')"
+        - name: properties_DeviceName
+          expr: "try_variant_get(data, '$.properties.DeviceName', 'string')"
+        - name: properties_ReportId
+          expr: "CAST(try_variant_get(data, '$.properties.ReportId', 'long') AS STRING)"
+        - name: properties_PublicIP
+          expr: "try_variant_get(data, '$.properties.PublicIP', 'string')"
+        - name: properties_OSPlatform
+          expr: "try_variant_get(data, '$.properties.OSPlatform', 'string')"
+        - name: properties_OSVersion
+          expr: "try_variant_get(data, '$.properties.OSVersion', 'string')"
+        - name: properties_OSBuild
+          expr: "CAST(try_variant_get(data, '$.properties.OSBuild', 'long') AS STRING)"
+        - name: properties_OSArchitecture
+          expr: "try_variant_get(data, '$.properties.OSArchitecture', 'string')"
+        - name: properties_OSDistribution
+          expr: "try_variant_get(data, '$.properties.OSDistribution', 'string')"
+        - name: properties_OSVersionInfo
+          expr: "try_variant_get(data, '$.properties.OSVersionInfo', 'string')"
+        - name: properties_IsAzureADJoined
+          expr: "try_variant_get(data, '$.properties.IsAzureADJoined', 'boolean')"
+        - name: properties_AadDeviceId
+          expr: "try_variant_get(data, '$.properties.AadDeviceId', 'string')"
+        - name: properties_JoinType
+          expr: "try_variant_get(data, '$.properties.JoinType', 'string')"
+        - name: properties_DeviceCategory
+          expr: "try_variant_get(data, '$.properties.DeviceCategory', 'string')"
+        - name: properties_DeviceType
+          expr: "try_variant_get(data, '$.properties.DeviceType', 'string')"
+        - name: properties_DeviceSubtype
+          expr: "try_variant_get(data, '$.properties.DeviceSubtype', 'string')"
+        - name: properties_Vendor
+          expr: "try_variant_get(data, '$.properties.Vendor', 'string')"
+        - name: properties_Model
+          expr: "try_variant_get(data, '$.properties.Model', 'string')"
+        - name: properties_ClientVersion
+          expr: "try_variant_get(data, '$.properties.ClientVersion', 'string')"
+        - name: properties_OnboardingStatus
+          expr: "try_variant_get(data, '$.properties.OnboardingStatus', 'string')"
+        - name: properties_SensorHealthState
+          expr: "try_variant_get(data, '$.properties.SensorHealthState', 'string')"
+        - name: properties_ExposureLevel
+          expr: "try_variant_get(data, '$.properties.ExposureLevel', 'string')"
+        - name: properties_IsInternetFacing
+          expr: "try_variant_get(data, '$.properties.IsInternetFacing', 'boolean')"
+        - name: properties_IsExcluded
+          expr: "try_variant_get(data, '$.properties.IsExcluded', 'boolean')"
+        - name: properties_LoggedOnUsers
+          expr: "try_variant_get(data, '$.properties.LoggedOnUsers', 'string')"
+        - name: properties_MachineGroup
+          expr: "try_variant_get(data, '$.properties.MachineGroup', 'string')"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    - name: microsoft_mde_device_network_info_silver
+      clusterBy: [time]
+      filter: >-
+        try_variant_get(data, '$.category', 'string') = 'AdvancedHunting-DeviceNetworkInfo'
+      fields:
+        - name: event_category
+          expr: "REPLACE(try_variant_get(data, '$.category', 'string'), 'AdvancedHunting-', '')"
+        - name: tenantId
+          expr: "try_variant_get(data, '$.tenantId', 'string')"
+        - name: properties_DeviceId
+          expr: "try_variant_get(data, '$.properties.DeviceId', 'string')"
+        - name: properties_DeviceName
+          expr: "try_variant_get(data, '$.properties.DeviceName', 'string')"
+        - name: properties_ReportId
+          expr: "CAST(try_variant_get(data, '$.properties.ReportId', 'long') AS STRING)"
+        - name: properties_NetworkAdapterName
+          expr: "try_variant_get(data, '$.properties.NetworkAdapterName', 'string')"
+        - name: properties_NetworkAdapterType
+          expr: "try_variant_get(data, '$.properties.NetworkAdapterType', 'string')"
+        - name: properties_NetworkAdapterStatus
+          expr: "try_variant_get(data, '$.properties.NetworkAdapterStatus', 'string')"
+        - name: properties_NetworkAdapterVendor
+          expr: "try_variant_get(data, '$.properties.NetworkAdapterVendor', 'string')"
+        - name: properties_TunnelType
+          expr: "try_variant_get(data, '$.properties.TunnelType', 'string')"
+        - name: properties_MacAddress
+          expr: "try_variant_get(data, '$.properties.MacAddress', 'string')"
+        - name: properties_IPv4Dhcp
+          expr: "try_variant_get(data, '$.properties.IPv4Dhcp', 'string')"
+        - name: properties_IPv6Dhcp
+          expr: "try_variant_get(data, '$.properties.IPv6Dhcp', 'string')"
+        - name: properties_IPAddresses
+          expr: "try_variant_get(data, '$.properties.IPAddresses', 'string')"
+        - name: properties_DnsAddresses
+          expr: "try_variant_get(data, '$.properties.DnsAddresses', 'string')"
+        - name: properties_DefaultGateways
+          expr: "try_variant_get(data, '$.properties.DefaultGateways', 'string')"
+        - name: properties_ConnectedNetworks
+          expr: "try_variant_get(data, '$.properties.ConnectedNetworks', 'string')"
+        - name: properties_MachineGroup
+          expr: "try_variant_get(data, '$.properties.MachineGroup', 'string')"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    - name: microsoft_mde_device_file_certificate_info_silver
+      clusterBy: [time]
+      filter: >-
+        try_variant_get(data, '$.category', 'string') = 'AdvancedHunting-DeviceFileCertificateInfo'
+      fields:
+        - name: event_category
+          expr: "REPLACE(try_variant_get(data, '$.category', 'string'), 'AdvancedHunting-', '')"
+        - name: tenantId
+          expr: "try_variant_get(data, '$.tenantId', 'string')"
+        - name: properties_DeviceId
+          expr: "try_variant_get(data, '$.properties.DeviceId', 'string')"
+        - name: properties_DeviceName
+          expr: "try_variant_get(data, '$.properties.DeviceName', 'string')"
+        - name: properties_ReportId
+          expr: "CAST(try_variant_get(data, '$.properties.ReportId', 'long') AS STRING)"
+        - name: properties_SHA1
+          expr: "try_variant_get(data, '$.properties.SHA1', 'string')"
+        - name: properties_IsSigned
+          expr: "try_variant_get(data, '$.properties.IsSigned', 'boolean')"
+        - name: properties_IsRootSignerMicrosoft
+          expr: "try_variant_get(data, '$.properties.IsRootSignerMicrosoft', 'boolean')"
+        - name: properties_IsTrusted
+          expr: "try_variant_get(data, '$.properties.IsTrusted', 'boolean')"
+        - name: properties_Signer
+          expr: "try_variant_get(data, '$.properties.Signer', 'string')"
+        - name: properties_SignerHash
+          expr: "try_variant_get(data, '$.properties.SignerHash', 'string')"
+        - name: properties_Issuer
+          expr: "try_variant_get(data, '$.properties.Issuer', 'string')"
+        - name: properties_IssuerHash
+          expr: "try_variant_get(data, '$.properties.IssuerHash', 'string')"
+        - name: properties_SignatureType
+          expr: "try_variant_get(data, '$.properties.SignatureType', 'string')"
+        - name: properties_CertificateSerialNumber
+          expr: "try_variant_get(data, '$.properties.CertificateSerialNumber', 'string')"
+        - name: properties_CertificateCreationTime
+          expr: "TRY_CAST(try_variant_get(data, '$.properties.CertificateCreationTime', 'string') AS TIMESTAMP)"
+        - name: properties_CertificateExpirationTime
+          expr: "TRY_CAST(try_variant_get(data, '$.properties.CertificateExpirationTime', 'string') AS TIMESTAMP)"
+        - name: properties_CertificateCountersignatureTime
+          expr: "TRY_CAST(try_variant_get(data, '$.properties.CertificateCountersignatureTime', 'string') AS TIMESTAMP)"
+        - name: properties_CrlDistributionPointUrls
+          expr: "try_variant_get(data, '$.properties.CrlDistributionPointUrls', 'string')"
+        - name: properties_MachineGroup
+          expr: "try_variant_get(data, '$.properties.MachineGroup', 'string')"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ── Identity events ────────────────────────────────────────────────────
+    - name: microsoft_mde_identity_events_silver
+      clusterBy: [time]
+      filter: >-
+        try_variant_get(data, '$.category', 'string') LIKE 'AdvancedHunting-Identity%'
+      fields:
+        - name: event_category
+          expr: "REPLACE(try_variant_get(data, '$.category', 'string'), 'AdvancedHunting-', '')"
+        - name: properties_ActionType
+          expr: "try_variant_get(data, '$.properties.ActionType', 'string')"
+        - name: properties_AccountSid
+          expr: "try_variant_get(data, '$.properties.AccountSid', 'string')"
+        - name: tenantId
+          expr: "try_variant_get(data, '$.tenantId', 'string')"
+        - name: properties_ReportId
+          expr: "try_variant_get(data, '$.properties.ReportId', 'string')"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ── Alert events ───────────────────────────────────────────────────────
+    - name: microsoft_mde_alert_events_silver
+      clusterBy: [time]
+      filter: >-
+        try_variant_get(data, '$.category', 'string') LIKE 'AdvancedHunting-Alert%'
+      fields:
+        - name: event_category
+          expr: "REPLACE(try_variant_get(data, '$.category', 'string'), 'AdvancedHunting-', '')"
+        - name: properties_AlertId
+          expr: "try_variant_get(data, '$.properties.AlertId', 'string')"
+        - name: title
+          expr: |
+            COALESCE(
+              try_variant_get(data, '$.properties.Title', 'string'),
+              CASE
+                WHEN try_variant_get(data, '$.properties.ThreatName', 'string') IS NOT NULL
+                  OR try_variant_get(data, '$.properties.ThreatId', 'string') IS NOT NULL
+                THEN CONCAT(
+                  'Threat detected',
+                  COALESCE(CONCAT(': ', try_variant_get(data, '$.properties.ThreatName', 'string')), ''),
+                  COALESCE(CONCAT(' (ID: ', try_variant_get(data, '$.properties.ThreatId', 'string'), ')'), '')
+                )
+              END
+            )
+        - name: severity
+          expr: "COALESCE(try_variant_get(data, '$.properties.Severity', 'string'), 'Unknown')"
+        - name: tenantId
+          expr: "try_variant_get(data, '$.tenantId', 'string')"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ── Email events ───────────────────────────────────────────────────────
+    - name: microsoft_mde_email_events_silver
+      clusterBy: [time]
+      filter: >-
+        try_variant_get(data, '$.category', 'string') LIKE 'AdvancedHunting-Email%'
+      fields:
+        - name: event_category
+          expr: "REPLACE(try_variant_get(data, '$.category', 'string'), 'AdvancedHunting-', '')"
+        - name: properties_NetworkMessageId
+          expr: "try_variant_get(data, '$.properties.NetworkMessageId', 'string')"
+        - name: tenantId
+          expr: "try_variant_get(data, '$.tenantId', 'string')"
+        - name: properties_ReportId
+          expr: "try_variant_get(data, '$.properties.ReportId', 'string')"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ── URL events ─────────────────────────────────────────────────────────
+    - name: microsoft_mde_url_events_silver
+      clusterBy: [time]
+      filter: >-
+        try_variant_get(data, '$.category', 'string') = 'AdvancedHunting-UrlClickEvents'
+      fields:
+        - name: event_category
+          expr: "REPLACE(try_variant_get(data, '$.category', 'string'), 'AdvancedHunting-', '')"
+        - name: properties_ActionType
+          expr: "try_variant_get(data, '$.properties.ActionType', 'string')"
+        - name: properties_Url
+          expr: "try_variant_get(data, '$.properties.Url', 'string')"
+        - name: properties_AccountUpn
+          expr: "try_variant_get(data, '$.properties.AccountUpn', 'string')"
+        - name: properties_IPAddress
+          expr: "try_variant_get(data, '$.properties.IPAddress', 'string')"
+        - name: properties_NetworkMessageId
+          expr: "try_variant_get(data, '$.properties.NetworkMessageId', 'string')"
+        - name: properties_ReportId
+          expr: "try_variant_get(data, '$.properties.ReportId', 'string')"
+        - name: tenantId
+          expr: "try_variant_get(data, '$.tenantId', 'string')"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD — OCSF-normalized tables                                              #
+# --------------------------------------------------------------------------- #
+
+gold:
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  1. process_activity  (class_uid 1007)  — DeviceProcessEvents             #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+  - name: process_activity
+    input: microsoft_mde_device_events_silver
+    filter: event_category = 'DeviceProcessEvents'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'ProcessCreated' THEN 1
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE properties_ActionType
+            WHEN 'ProcessCreated' THEN 'Launch'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(1 AS INT)
+      - name: category_name
+        literal: System Activity
+      - name: class_uid
+        expr: CAST(1007 AS INT)
+      - name: class_name
+        literal: Process Activity
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: type_uid
+        expr: CAST(1007 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Process Activity: ', activity_name)"
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+
+      # --- Process (created) ---
+      - name: process.cmd_line
+        expr: "try_variant_get(data, '$.properties.ProcessCommandLine', 'string')"
+      - name: process.name
+        expr: "try_variant_get(data, '$.properties.FileName', 'string')"
+      - name: process.pid
+        expr: "try_variant_get(data, '$.properties.ProcessId', 'int')"
+      - name: process.uid
+        expr: "try_variant_get(data, '$.properties.ProcessUniqueId', 'string')"
+      - name: process.user.name
+        expr: "try_variant_get(data, '$.properties.AccountName', 'string')"
+      - name: process.user.uid
+        expr: "try_variant_get(data, '$.properties.AccountSid', 'string')"
+
+      # --- Actor (initiating process) ---
+      - name: actor.process.name
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string')"
+      - name: actor.process.pid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessId', 'int')"
+      - name: actor.process.cmd_line
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string')"
+      - name: actor.process.uid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessUniqueId', 'string')"
+      - name: actor.process.parent_process
+        expr: |
+          to_variant_object(named_struct(
+            'name', try_variant_get(data, '$.properties.InitiatingProcessParentFileName', 'string'),
+            'pid', try_variant_get(data, '$.properties.InitiatingProcessParentId', 'int')
+          ))
+      - name: actor.user.name
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string')"
+      - name: actor.user.uid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessAccountSid', 'string')"
+      # --- Device ---
+      - name: device.hostname
+        expr: properties_DeviceName
+      - name: device.uid
+        expr: properties_DeviceId
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Endpoint
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        expr: properties_ReportId
+      - name: metadata.event_code
+        expr: properties_ActionType
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'process.name', 'type', 'File Name', 'value', try_variant_get(data, '$.properties.FileName', 'string')),
+            named_struct('name', 'actor.process.name', 'type', 'File Name', 'value', try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string')),
+            named_struct('name', 'device.hostname', 'type', 'Hostname', 'value', properties_DeviceName),
+            named_struct('name', 'unmapped.SHA256', 'type', 'Hash', 'value', try_variant_get(data, '$.properties.SHA256', 'string')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string'))
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  2. file_activity  (class_uid 1001)  — DeviceFileEvents                   #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'ProcessIntegrityLevel', try_variant_get(data, '$.properties.ProcessIntegrityLevel', 'string'),
+            'ProcessTokenElevation', try_variant_get(data, '$.properties.ProcessTokenElevation', 'string'),
+            'InitiatingProcessIntegrityLevel', try_variant_get(data, '$.properties.InitiatingProcessIntegrityLevel', 'string'),
+            'InitiatingProcessTokenElevation', try_variant_get(data, '$.properties.InitiatingProcessTokenElevation', 'string'),
+            'InitiatingProcessSignatureStatus', try_variant_get(data, '$.properties.InitiatingProcessSignatureStatus', 'string'),
+            'InitiatingProcessSignerType', try_variant_get(data, '$.properties.InitiatingProcessSignerType', 'string'),
+            'LogonId', try_variant_get(data, '$.properties.LogonId', 'string'),
+            'InitiatingProcessLogonId', try_variant_get(data, '$.properties.InitiatingProcessLogonId', 'string'),
+            'AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string'),
+            'SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
+            'MD5', try_variant_get(data, '$.properties.MD5', 'string'),
+            'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string'),
+            'InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
+            'InitiatingProcessSHA256', try_variant_get(data, '$.properties.InitiatingProcessSHA256', 'string'),
+            'InitiatingProcessSHA1', try_variant_get(data, '$.properties.InitiatingProcessSHA1', 'string'),
+            'InitiatingProcessMD5', try_variant_get(data, '$.properties.InitiatingProcessMD5', 'string')
+          ))
+  - name: file_activity
+    input: microsoft_mde_device_events_silver
+    filter: event_category = 'DeviceFileEvents'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'FileCreated' THEN 1
+            WHEN 'FileModified' THEN 3
+            WHEN 'FileDeleted' THEN 5
+            WHEN 'FileRenamed' THEN 4
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE properties_ActionType
+            WHEN 'FileCreated' THEN 'Create'
+            WHEN 'FileModified' THEN 'Write'
+            WHEN 'FileDeleted' THEN 'Delete'
+            WHEN 'FileRenamed' THEN 'Rename'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(1 AS INT)
+      - name: category_name
+        literal: System Activity
+      - name: class_uid
+        expr: CAST(1001 AS INT)
+      - name: class_name
+        literal: "File System Activity"
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: type_uid
+        expr: CAST(1001 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('File System Activity: ', activity_name)"
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+
+      # --- File ---
+      - name: file.name
+        expr: "try_variant_get(data, '$.properties.FileName', 'string')"
+      - name: file.path
+        expr: "try_variant_get(data, '$.properties.FolderPath', 'string')"
+
+      # --- Actor (initiating process) ---
+      - name: actor.process.name
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string')"
+      - name: actor.process.pid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessId', 'int')"
+      - name: actor.process.cmd_line
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string')"
+      - name: actor.process.uid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessUniqueId', 'string')"
+      - name: actor.user.name
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string')"
+      - name: actor.user.uid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessAccountSid', 'string')"
+      # --- Device ---
+      - name: device.hostname
+        expr: properties_DeviceName
+      - name: device.uid
+        expr: properties_DeviceId
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Endpoint
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        expr: properties_ReportId
+      - name: metadata.event_code
+        expr: properties_ActionType
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'file.name', 'type', 'File Name', 'value', try_variant_get(data, '$.properties.FileName', 'string')),
+            named_struct('name', 'file.path', 'type', 'File', 'value', try_variant_get(data, '$.properties.FolderPath', 'string')),
+            named_struct('name', 'device.hostname', 'type', 'Hostname', 'value', properties_DeviceName),
+            named_struct('name', 'unmapped.SHA256', 'type', 'Hash', 'value', try_variant_get(data, '$.properties.SHA256', 'string')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string'))
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  3. network_activity  (class_uid 4001)  — DeviceNetworkEvents             #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'PreviousFileName', try_variant_get(data, '$.properties.PreviousFileName', 'string'),
+            'PreviousFolderPath', try_variant_get(data, '$.properties.PreviousFolderPath', 'string'),
+            'FileOriginUrl', try_variant_get(data, '$.properties.FileOriginUrl', 'string'),
+            'FileOriginIP', try_variant_get(data, '$.properties.FileOriginIP', 'string'),
+            'RequestProtocol', try_variant_get(data, '$.properties.RequestProtocol', 'string'),
+            'ShareName', try_variant_get(data, '$.properties.ShareName', 'string'),
+            'SensitivityLabel', try_variant_get(data, '$.properties.SensitivityLabel', 'string'),
+            'SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
+            'MD5', try_variant_get(data, '$.properties.MD5', 'string'),
+            'InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
+            'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
+          ))
+  - name: network_activity
+    input: microsoft_mde_device_events_silver
+    filter: event_category = 'DeviceNetworkEvents'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'ConnectionSuccess' THEN 1
+            WHEN 'InboundConnectionAccepted' THEN 1
+            WHEN 'ConnectionFailed' THEN 4
+            WHEN 'ConnectionFound' THEN 99
+            WHEN 'ListeningConnectionCreated' THEN 99
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE properties_ActionType
+            WHEN 'ConnectionSuccess' THEN 'Open'
+            WHEN 'InboundConnectionAccepted' THEN 'Open'
+            WHEN 'ConnectionFailed' THEN 'Fail'
+            WHEN 'ConnectionFound' THEN 'Other'
+            WHEN 'ListeningConnectionCreated' THEN 'Other'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: type_uid
+        expr: CAST(4001 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Network Activity: ', activity_name)"
+      - name: status_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'ConnectionSuccess' THEN 1
+            WHEN 'InboundConnectionAccepted' THEN 1
+            WHEN 'ConnectionFailed' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE properties_ActionType
+            WHEN 'ConnectionSuccess' THEN 'Success'
+            WHEN 'InboundConnectionAccepted' THEN 'Success'
+            WHEN 'ConnectionFailed' THEN 'Failure'
+            ELSE 'Unknown'
+          END
+
+      # --- Source endpoint (local) ---
+      - name: src_endpoint.ip
+        expr: "try_variant_get(data, '$.properties.LocalIP', 'string')"
+      - name: src_endpoint.port
+        expr: "try_variant_get(data, '$.properties.LocalPort', 'int')"
+      - name: src_endpoint.hostname
+        expr: properties_DeviceName
+
+      # --- Destination endpoint (remote) ---
+      - name: dst_endpoint.ip
+        expr: "try_variant_get(data, '$.properties.RemoteIP', 'string')"
+      - name: dst_endpoint.port
+        expr: "try_variant_get(data, '$.properties.RemotePort', 'int')"
+      - name: dst_endpoint.domain
+        expr: "try_variant_get(data, '$.properties.RemoteUrl', 'string')"
+
+      # --- Connection info ---
+      - name: connection_info.protocol_name
+        expr: "try_variant_get(data, '$.properties.Protocol', 'string')"
+      - name: connection_info.direction_id
+        expr: |
+          CAST(CASE
+            WHEN try_variant_get(data, '$.properties.LocalIPType', 'string') = 'Private'
+              AND try_variant_get(data, '$.properties.RemoteIPType', 'string') = 'Public' THEN 2
+            WHEN try_variant_get(data, '$.properties.LocalIPType', 'string') = 'Public'
+              AND try_variant_get(data, '$.properties.RemoteIPType', 'string') = 'Private' THEN 1
+            WHEN try_variant_get(data, '$.properties.LocalIPType', 'string') = 'Private'
+              AND try_variant_get(data, '$.properties.RemoteIPType', 'string') = 'Private' THEN 3
+            WHEN properties_ActionType = 'InboundConnectionAccepted' THEN 1
+            ELSE 0
+          END AS INT)
+      - name: connection_info.direction
+        expr: |
+          CASE
+            WHEN try_variant_get(data, '$.properties.LocalIPType', 'string') = 'Private'
+              AND try_variant_get(data, '$.properties.RemoteIPType', 'string') = 'Public' THEN 'Outbound'
+            WHEN try_variant_get(data, '$.properties.LocalIPType', 'string') = 'Public'
+              AND try_variant_get(data, '$.properties.RemoteIPType', 'string') = 'Private' THEN 'Inbound'
+            WHEN try_variant_get(data, '$.properties.LocalIPType', 'string') = 'Private'
+              AND try_variant_get(data, '$.properties.RemoteIPType', 'string') = 'Private' THEN 'Lateral'
+            WHEN properties_ActionType = 'InboundConnectionAccepted' THEN 'Inbound'
+            ELSE 'Unknown'
+          END
+
+      # --- URL ---
+      - name: url.url_string
+        expr: "try_variant_get(data, '$.properties.RemoteUrl', 'string')"
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Endpoint
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        expr: properties_ReportId
+      - name: metadata.event_code
+        expr: properties_ActionType
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', try_variant_get(data, '$.properties.LocalIP', 'string')),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', try_variant_get(data, '$.properties.RemoteIP', 'string')),
+            named_struct('name', 'dst_endpoint.domain', 'type', 'Hostname', 'value', try_variant_get(data, '$.properties.RemoteUrl', 'string')),
+            named_struct('name', 'src_endpoint.hostname', 'type', 'Hostname', 'value', properties_DeviceName),
+            named_struct('name', 'actor.process.name', 'type', 'Process Name', 'value', try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string')),
+            named_struct('name', 'actor.process.cmd_line', 'type', 'Command Line', 'value', try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string'))
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  4. authentication  (class_uid 3002)  — DeviceLogonEvents                 #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'InitiatingProcessFileName', try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string'),
+            'InitiatingProcessId', try_variant_get(data, '$.properties.InitiatingProcessId', 'string'),
+            'InitiatingProcessCommandLine', try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string'),
+            'InitiatingProcessAccountName', try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string'),
+            'LocalIPType', try_variant_get(data, '$.properties.LocalIPType', 'string'),
+            'RemoteIPType', try_variant_get(data, '$.properties.RemoteIPType', 'string')
+          ))
+  - name: authentication
+    input: microsoft_mde_device_events_silver
+    filter: event_category = 'DeviceLogonEvents'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Logon
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3002 AS INT)
+      - name: class_name
+        literal: Authentication
+      - name: severity_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'LogonFailed' THEN 2
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE properties_ActionType
+            WHEN 'LogonFailed' THEN 'Low'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(3002 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Authentication: ', activity_name)"
+      - name: status_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'LogonSuccess' THEN 1
+            WHEN 'LogonFailed' THEN 2
+            WHEN 'LogonAttempted' THEN 0
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE properties_ActionType
+            WHEN 'LogonSuccess' THEN 'Success'
+            WHEN 'LogonFailed' THEN 'Failure'
+            WHEN 'LogonAttempted' THEN 'Unknown'
+            ELSE 'Unknown'
+          END
+      - name: status_detail
+        expr: "try_variant_get(data, '$.properties.FailureReason', 'string')"
+
+      # --- Authentication details ---
+      - name: logon_type
+        expr: "try_variant_get(data, '$.properties.LogonType', 'string')"
+      - name: logon_type_id
+        expr: |
+          CAST(CASE try_variant_get(data, '$.properties.LogonType', 'string')
+            WHEN 'Interactive' THEN 2
+            WHEN 'RemoteInteractive' THEN 2
+            WHEN 'CachedInteractive' THEN 2
+            WHEN 'Network' THEN 3
+            WHEN 'NetworkCleartext' THEN 3
+            WHEN 'Batch' THEN 4
+            WHEN 'Service' THEN 5
+            ELSE 99
+          END AS INT)
+      - name: auth_protocol
+        expr: "try_variant_get(data, '$.properties.Protocol', 'string')"
+
+      # --- User (target of authentication) ---
+      - name: user.name
+        expr: "try_variant_get(data, '$.properties.AccountName', 'string')"
+      - name: user.uid
+        expr: "try_variant_get(data, '$.properties.AccountSid', 'string')"
+
+      # --- Source endpoint (remote) ---
+      - name: src_endpoint.ip
+        expr: "try_variant_get(data, '$.properties.RemoteIP', 'string')"
+      - name: src_endpoint.port
+        expr: "try_variant_get(data, '$.properties.RemotePort', 'int')"
+      - name: src_endpoint.hostname
+        expr: "try_variant_get(data, '$.properties.RemoteDeviceName', 'string')"
+
+      # --- Destination endpoint (target machine) ---
+      - name: dst_endpoint.hostname
+        expr: properties_DeviceName
+      - name: dst_endpoint.uid
+        expr: properties_DeviceId
+
+      # --- Actor (initiating process) ---
+      - name: actor.process.name
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string')"
+      - name: actor.process.pid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessId', 'int')"
+      - name: actor.process.cmd_line
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string')"
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Endpoint
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        expr: properties_ReportId
+      - name: metadata.event_code
+        expr: properties_ActionType
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', try_variant_get(data, '$.properties.AccountName', 'string')),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', try_variant_get(data, '$.properties.RemoteIP', 'string')),
+            named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname', 'value', properties_DeviceName)
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  5. entity_management  (class_uid 3004)  — DeviceRegistryEvents,          #
+  #     DeviceEvents, DeviceImageLoadEvents                                   #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'LogonId', try_variant_get(data, '$.properties.LogonId', 'string'),
+            'IsLocalAdmin', try_variant_get(data, '$.properties.IsLocalAdmin', 'string'),
+            'RemoteIPType', try_variant_get(data, '$.properties.RemoteIPType', 'string'),
+            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
+            'AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string')
+          ))
+  - name: entity_management
+    input: microsoft_mde_device_events_silver
+    filter: event_category IN ('DeviceRegistryEvents', 'DeviceEvents', 'DeviceImageLoadEvents')
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'RegistryKeyCreated' THEN 1
+            WHEN 'RegistryValueSet' THEN 2
+            WHEN 'RegistryKeyDeleted' THEN 3
+            WHEN 'RegistryValueDeleted' THEN 3
+            WHEN 'ImageLoaded' THEN 99
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE properties_ActionType
+            WHEN 'RegistryKeyCreated' THEN 'Create'
+            WHEN 'RegistryValueSet' THEN 'Update'
+            WHEN 'RegistryKeyDeleted' THEN 'Delete'
+            WHEN 'RegistryValueDeleted' THEN 'Delete'
+            WHEN 'ImageLoaded' THEN 'Other'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3004 AS INT)
+      - name: class_name
+        literal: Entity Management
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: type_uid
+        expr: CAST(3004 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Entity Management: ', activity_name)"
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+
+      # --- Entity ---
+      - name: entity.name
+        expr: |
+          CASE
+            WHEN event_category = 'DeviceRegistryEvents'
+              THEN try_variant_get(data, '$.properties.RegistryKey', 'string')
+            WHEN event_category = 'DeviceImageLoadEvents'
+              THEN try_variant_get(data, '$.properties.FolderPath', 'string')
+            ELSE COALESCE(
+              try_variant_get(data, '$.properties.FileName', 'string'),
+              properties_ActionType)
+          END
+      - name: entity.type
+        expr: |
+          CASE event_category
+            WHEN 'DeviceRegistryEvents' THEN 'Registry Key'
+            WHEN 'DeviceImageLoadEvents' THEN 'Module'
+            ELSE 'Other'
+          END
+
+      # --- Actor (initiating process) ---
+      - name: actor.process.name
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string')"
+      - name: actor.process.pid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessId', 'int')"
+      - name: actor.process.cmd_line
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessCommandLine', 'string')"
+      - name: actor.process.uid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessUniqueId', 'string')"
+      - name: actor.user.name
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string')"
+      - name: actor.user.uid
+        expr: "try_variant_get(data, '$.properties.InitiatingProcessAccountSid', 'string')"
+      # --- Device ---
+      - name: device.hostname
+        expr: properties_DeviceName
+      - name: device.uid
+        expr: properties_DeviceId
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Endpoint
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        expr: properties_ReportId
+      - name: metadata.event_code
+        expr: properties_ActionType
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'device.hostname', 'type', 'Hostname', 'value', properties_DeviceName),
+            named_struct('name', 'actor.process.name', 'type', 'Process Name', 'value', try_variant_get(data, '$.properties.InitiatingProcessFileName', 'string')),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string'))
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  6. identity_authentication  (class_uid 3002)  — IdentityLogonEvents      #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'RegistryKey', try_variant_get(data, '$.properties.RegistryKey', 'string'),
+            'RegistryValueName', try_variant_get(data, '$.properties.RegistryValueName', 'string'),
+            'RegistryValueData', try_variant_get(data, '$.properties.RegistryValueData', 'string'),
+            'RegistryValueType', try_variant_get(data, '$.properties.RegistryValueType', 'string'),
+            'PreviousRegistryKey', try_variant_get(data, '$.properties.PreviousRegistryKey', 'string'),
+            'PreviousRegistryValueData', try_variant_get(data, '$.properties.PreviousRegistryValueData', 'string'),
+            'FileName', try_variant_get(data, '$.properties.FileName', 'string'),
+            'FolderPath', try_variant_get(data, '$.properties.FolderPath', 'string'),
+            'SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
+            'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
+          ))
+  - name: identity_authentication
+    input: microsoft_mde_identity_events_silver
+    filter: event_category = 'IdentityLogonEvents'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Logon
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3002 AS INT)
+      - name: class_name
+        literal: Authentication
+      - name: severity_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'LogonFailed' THEN 2
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE properties_ActionType
+            WHEN 'LogonFailed' THEN 'Low'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(3002 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Authentication: ', activity_name)"
+      - name: status_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'LogonSuccess' THEN 1
+            WHEN 'LogonFailed' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE properties_ActionType
+            WHEN 'LogonSuccess' THEN 'Success'
+            WHEN 'LogonFailed' THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_detail
+        expr: "try_variant_get(data, '$.properties.FailureReason', 'string')"
+
+      # --- Authentication details ---
+      - name: logon_type
+        expr: "try_variant_get(data, '$.properties.LogonType', 'string')"
+      - name: logon_type_id
+        expr: |
+          CAST(CASE try_variant_get(data, '$.properties.LogonType', 'string')
+            WHEN 'Interactive' THEN 2
+            WHEN 'Resource access' THEN 99
+            WHEN 'Failed logon' THEN 99
+            ELSE 99
+          END AS INT)
+      - name: auth_protocol
+        expr: "try_variant_get(data, '$.properties.Protocol', 'string')"
+
+      # --- User ---
+      - name: user.uid
+        expr: properties_AccountSid
+      - name: user.name
+        expr: "try_variant_get(data, '$.properties.AccountDisplayName', 'string')"
+
+      # --- Source endpoint ---
+      - name: src_endpoint.ip
+        expr: "try_variant_get(data, '$.properties.IPAddress', 'string')"
+      - name: src_endpoint.port
+        expr: "try_variant_get(data, '$.properties.Port', 'int')"
+      - name: src_endpoint.hostname
+        expr: "try_variant_get(data, '$.properties.DeviceName', 'string')"
+
+      # --- Destination endpoint ---
+      - name: dst_endpoint.hostname
+        expr: "try_variant_get(data, '$.properties.DestinationDeviceName', 'string')"
+      - name: dst_endpoint.ip
+        expr: "try_variant_get(data, '$.properties.DestinationIPAddress', 'string')"
+      - name: dst_endpoint.port
+        expr: "try_variant_get(data, '$.properties.DestinationPort', 'int')"
+
+      # --- Service ---
+      - name: service.name
+        expr: "try_variant_get(data, '$.properties.Application', 'string')"
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Identity
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        expr: properties_ReportId
+      - name: metadata.event_code
+        expr: properties_ActionType
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'user.uid', 'type', 'User', 'value', properties_AccountSid),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', try_variant_get(data, '$.properties.IPAddress', 'string')),
+            named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname', 'value', try_variant_get(data, '$.properties.DestinationDeviceName', 'string')),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', try_variant_get(data, '$.properties.DestinationIPAddress', 'string'))
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  7. account_change  (class_uid 3001)  — IdentityDirectoryEvents           #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'OSPlatform', try_variant_get(data, '$.properties.OSPlatform', 'string'),
+            'DeviceType', try_variant_get(data, '$.properties.DeviceType', 'string'),
+            'ISP', try_variant_get(data, '$.properties.ISP', 'string'),
+            'Location', try_variant_get(data, '$.properties.Location', 'string'),
+            'TargetDeviceName', try_variant_get(data, '$.properties.TargetDeviceName', 'string'),
+            'TargetAccountDisplayName', try_variant_get(data, '$.properties.TargetAccountDisplayName', 'string'),
+            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
+          ))
+  - name: account_change
+    input: microsoft_mde_identity_events_silver
+    filter: event_category = 'IdentityDirectoryEvents'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'SamrCreateUser' THEN 1
+            WHEN 'SamrDeleteUser' THEN 6
+            WHEN 'SamrSetInformationUser' THEN 99
+            WHEN 'SamrChangePasswordUser' THEN 3
+            WHEN 'UserAccountEnabled' THEN 2
+            WHEN 'UserAccountDisabled' THEN 5
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE properties_ActionType
+            WHEN 'SamrCreateUser' THEN 'Create'
+            WHEN 'SamrDeleteUser' THEN 'Delete'
+            WHEN 'SamrSetInformationUser' THEN 'Other'
+            WHEN 'SamrChangePasswordUser' THEN 'Password Change'
+            WHEN 'UserAccountEnabled' THEN 'Enable'
+            WHEN 'UserAccountDisabled' THEN 'Disable'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3001 AS INT)
+      - name: class_name
+        literal: Account Change
+      - name: severity_id
+        expr: |
+          CAST(CASE properties_ActionType
+            WHEN 'SamrChangePasswordUser' THEN 2
+            WHEN 'SamrCreateUser' THEN 2
+            WHEN 'SamrDeleteUser' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN properties_ActionType IN ('SamrChangePasswordUser', 'SamrCreateUser') THEN 'Low'
+            WHEN properties_ActionType = 'SamrDeleteUser' THEN 'Medium'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(3001 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Account Change: ', activity_name)"
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+
+      # --- Actor ---
+      - name: actor.user.uid
+        expr: properties_AccountSid
+
+      # --- Target user ---
+      - name: user.name
+        expr: "try_variant_get(data, '$.properties.TargetAccountUpn', 'string')"
+      - name: user.uid
+        expr: "try_variant_get(data, '$.properties.TargetAccountDisplayName', 'string')"
+
+      # --- Source endpoint ---
+      - name: src_endpoint.ip
+        expr: "try_variant_get(data, '$.properties.IPAddress', 'string')"
+      - name: src_endpoint.hostname
+        expr: "try_variant_get(data, '$.properties.DeviceName', 'string')"
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Identity
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        expr: properties_ReportId
+      - name: metadata.event_code
+        expr: properties_ActionType
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', try_variant_get(data, '$.properties.TargetAccountUpn', 'string')),
+            named_struct('name', 'actor.user.uid', 'type', 'User', 'value', properties_AccountSid),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', try_variant_get(data, '$.properties.IPAddress', 'string'))
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  8. detection_finding  (class_uid 2004)  — AlertEvidence                   #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #
+  # Sourced from AdvancedHunting-AlertEvidence only. Each AlertEvidence row
+  # represents one (alert, impacted-entity) pair (device, file, account, IP,
+  # URL, process, registry key, …) and carries denormalized alert-context
+  # columns (Title, Severity, Category, ServiceSource, DetectionSource,
+  # AttackTechniques) plus the entity-specific columns. Using AlertEvidence
+  # — rather than the AlertInfo header — preserves the impacted-entity
+  # context that makes findings actionable for analyst pivots.
+  #
+  # An alert that impacts N entities produces N rows. Use
+  # COUNT(DISTINCT metadata.correlation_uid) for "number of alerts", and
+  # COUNT(*) for "number of impacted entity-findings".
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'DestinationDeviceName', try_variant_get(data, '$.properties.DestinationDeviceName', 'string'),
+            'Application', try_variant_get(data, '$.properties.Application', 'string'),
+            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
+          ))
+  - name: detection_finding
+    input: microsoft_mde_alert_events_silver
+    filter: event_category = 'AlertEvidence'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: severity_id
+        expr: |
+          CAST(CASE severity
+            WHEN 'Informational' THEN 1
+            WHEN 'Low' THEN 2
+            WHEN 'Medium' THEN 3
+            WHEN 'High' THEN 4
+            ELSE 0
+          END AS INT)
+      - name: severity
+        from: severity
+      - name: type_uid
+        expr: CAST(2004 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Detection Finding: ', activity_name)"
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: Success
+      - name: is_alert
+        expr: CAST(true AS BOOLEAN)
+
+      # --- Finding info ---
+      - name: finding_info.uid
+        expr: properties_AlertId
+      - name: finding_info.title
+        expr: title
+      - name: finding_info.desc
+        expr: "try_variant_get(data, '$.properties.Category', 'string')"
+      - name: finding_info.analytic.name
+        expr: "try_variant_get(data, '$.properties.DetectionSource', 'string')"
+      - name: finding_info.analytic.type
+        expr: "try_variant_get(data, '$.properties.ServiceSource', 'string')"
+
+      # --- Device (populated when EntityType implicates a machine) ---
+      - name: device.hostname
+        expr: "try_variant_get(data, '$.properties.DeviceName', 'string')"
+      - name: device.uid
+        expr: "try_variant_get(data, '$.properties.DeviceId', 'string')"
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender XDR
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        # Per-entity uniqueness: ReportId is unique per AlertEvidence row.
+        # Prefix with properties_AlertId so the uid stays human-readable and traceable.
+        expr: |
+          CONCAT(
+            properties_AlertId, '-',
+            COALESCE(
+              CAST(try_variant_get(data, '$.properties.ReportId', 'long') AS STRING),
+              try_variant_get(data, '$.properties.EntityType', 'string'),
+              'unknown'
+            )
+          )
+      - name: metadata.correlation_uid
+        # Groups all impacted-entity findings of the same alert.
+        expr: properties_AlertId
+      - name: metadata.event_code
+        expr: event_category
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'finding_info.uid', 'type', 'Other', 'value', properties_AlertId),
+            named_struct('name', 'finding_info.title', 'type', 'Other', 'value', title),
+            named_struct('name', 'device.hostname', 'type', 'Hostname', 'value', try_variant_get(data, '$.properties.DeviceName', 'string')),
+            named_struct('name', 'device.uid', 'type', 'Asset ID', 'value', try_variant_get(data, '$.properties.DeviceId', 'string')),
+            named_struct('name', 'unmapped.RemoteIP', 'type', 'IP Address', 'value', try_variant_get(data, '$.properties.RemoteIP', 'string')),
+            named_struct('name', 'unmapped.RemoteUrl', 'type', 'URL String', 'value', try_variant_get(data, '$.properties.RemoteUrl', 'string')),
+            named_struct('name', 'unmapped.SHA256', 'type', 'Hash', 'value', try_variant_get(data, '$.properties.SHA256', 'string')),
+            named_struct('name', 'unmapped.SHA1', 'type', 'Hash', 'value', try_variant_get(data, '$.properties.SHA1', 'string')),
+            named_struct('name', 'unmapped.FileName', 'type', 'File Name', 'value', try_variant_get(data, '$.properties.FileName', 'string')),
+            named_struct('name', 'unmapped.AccountName', 'type', 'User Name', 'value', try_variant_get(data, '$.properties.AccountName', 'string'))
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  9. email_activity  (class_uid 4009)  — EmailEvents                       #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'Category', try_variant_get(data, '$.properties.Category', 'string'),
+            'ServiceSource', try_variant_get(data, '$.properties.ServiceSource', 'string'),
+            'DetectionSource', try_variant_get(data, '$.properties.DetectionSource', 'string'),
+            'AttackTechniques', try_variant_get(data, '$.properties.AttackTechniques', 'string'),
+            'EntityType', try_variant_get(data, '$.properties.EntityType', 'string'),
+            'EvidenceRole', try_variant_get(data, '$.properties.EvidenceRole', 'string'),
+            'EvidenceDirection', try_variant_get(data, '$.properties.EvidenceDirection', 'string'),
+            'SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
+            'SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'MD5', try_variant_get(data, '$.properties.MD5', 'string'),
+            'RemoteIP', try_variant_get(data, '$.properties.RemoteIP', 'string'),
+            'RemoteUrl', try_variant_get(data, '$.properties.RemoteUrl', 'string'),
+            'AccountName', try_variant_get(data, '$.properties.AccountName', 'string'),
+            'AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string'),
+            'AccountSid', try_variant_get(data, '$.properties.AccountSid', 'string'),
+            'FileName', try_variant_get(data, '$.properties.FileName', 'string'),
+            'FolderPath', try_variant_get(data, '$.properties.FolderPath', 'string'),
+            'ProcessCommandLine', try_variant_get(data, '$.properties.ProcessCommandLine', 'string'),
+            'RegistryKey', try_variant_get(data, '$.properties.RegistryKey', 'string'),
+            'RegistryValueName', try_variant_get(data, '$.properties.RegistryValueName', 'string'),
+            'RegistryValueData', try_variant_get(data, '$.properties.RegistryValueData', 'string'),
+            'ThreatFamily', try_variant_get(data, '$.properties.ThreatFamily', 'string'),
+            'NetworkMessageId', try_variant_get(data, '$.properties.NetworkMessageId', 'string'),
+            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
+          ))
+  - name: email_activity
+    input: microsoft_mde_email_events_silver
+    filter: event_category = 'EmailEvents'
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: |
+          CAST(CASE try_variant_get(data, '$.properties.EmailDirection', 'string')
+            WHEN 'Inbound' THEN 2
+            WHEN 'Outbound' THEN 1
+            WHEN 'Intra-org' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE try_variant_get(data, '$.properties.EmailDirection', 'string')
+            WHEN 'Inbound' THEN 'Receive'
+            WHEN 'Outbound' THEN 'Send'
+            WHEN 'Intra-org' THEN 'Receive'
+            ELSE 'Unknown'
+          END
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4009 AS INT)
+      - name: class_name
+        literal: Email Activity
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      - name: type_uid
+        expr: CAST(4009 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Email Activity: ', activity_name)"
+      - name: status_id
+        expr: |
+          CAST(CASE try_variant_get(data, '$.properties.DeliveryAction', 'string')
+            WHEN 'Delivered' THEN 1
+            WHEN 'Blocked' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE try_variant_get(data, '$.properties.DeliveryAction', 'string')
+            WHEN 'Delivered' THEN 'Success'
+            WHEN 'Blocked' THEN 'Failure'
+            ELSE 'Unknown'
+          END
+
+      # --- Direction ---
+      - name: direction_id
+        expr: |
+          CAST(CASE try_variant_get(data, '$.properties.EmailDirection', 'string')
+            WHEN 'Inbound' THEN 1
+            WHEN 'Outbound' THEN 2
+            WHEN 'Intra-org' THEN 3
+            ELSE 0
+          END AS INT)
+      - name: direction
+        expr: |
+          CASE try_variant_get(data, '$.properties.EmailDirection', 'string')
+            WHEN 'Inbound' THEN 'Inbound'
+            WHEN 'Outbound' THEN 'Outbound'
+            WHEN 'Intra-org' THEN 'Lateral'
+            ELSE 'Unknown'
+          END
+
+      # --- Disposition ---
+      - name: disposition_id
+        expr: |
+          CAST(CASE try_variant_get(data, '$.properties.DeliveryAction', 'string')
+            WHEN 'Delivered' THEN 1
+            WHEN 'Blocked' THEN 2
+            WHEN 'Junked' THEN 3
+            WHEN 'Replaced' THEN 99
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE try_variant_get(data, '$.properties.DeliveryAction', 'string')
+            WHEN 'Delivered' THEN 'Allowed'
+            WHEN 'Blocked' THEN 'Blocked'
+            WHEN 'Junked' THEN 'Quarantined'
+            WHEN 'Replaced' THEN 'Other'
+            ELSE 'Unknown'
+          END
+
+      # --- Email ---
+      - name: email.to
+        expr: "try_variant_get(data, '$.properties.RecipientEmailAddress', 'string')"
+
+      # --- Message ---
+      - name: message
+        expr: "try_variant_get(data, '$.properties.Subject', 'string')"
+      - name: message_trace_uid
+        expr: properties_NetworkMessageId
+
+      # --- Source endpoint (sender) ---
+      - name: src_endpoint.ip
+        expr: |
+          COALESCE(
+            try_variant_get(data, '$.properties.SenderIPv4', 'string'),
+            try_variant_get(data, '$.properties.SenderIPv6', 'string'))
+      - name: src_endpoint.domain
+        expr: "try_variant_get(data, '$.properties.SenderFromDomain', 'string')"
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Office 365
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        expr: tenantId
+      - name: metadata.uid
+        expr: properties_ReportId
+      - name: metadata.correlation_uid
+        expr: properties_NetworkMessageId
+      - name: metadata.event_code
+        expr: "try_variant_get(data, '$.properties.DeliveryAction', 'string')"
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'email.to', 'type', 'Email Address', 'value', try_variant_get(data, '$.properties.RecipientEmailAddress', 'string')),
+            named_struct('name', 'unmapped.SenderFromAddress', 'type', 'Email Address', 'value', try_variant_get(data, '$.properties.SenderFromAddress', 'string')),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
+              COALESCE(try_variant_get(data, '$.properties.SenderIPv4', 'string'), try_variant_get(data, '$.properties.SenderIPv6', 'string'))),
+            named_struct('name', 'message', 'type', 'Other', 'value', try_variant_get(data, '$.properties.Subject', 'string'))
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  10. http_activity  (class_uid 4002)  — UrlClickEvents                     #
+  # ═══════════════════════════════════════════════════════════════════════════ #
+
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'SenderFromAddress', try_variant_get(data, '$.properties.SenderFromAddress', 'string'),
+            'SenderDisplayName', try_variant_get(data, '$.properties.SenderDisplayName', 'string'),
+            'SenderMailFromAddress', try_variant_get(data, '$.properties.SenderMailFromAddress', 'string'),
+            'SenderMailFromDomain', try_variant_get(data, '$.properties.SenderMailFromDomain', 'string'),
+            'InternetMessageId', try_variant_get(data, '$.properties.InternetMessageId', 'string'),
+            'DeliveryAction', try_variant_get(data, '$.properties.DeliveryAction', 'string'),
+            'DeliveryLocation', try_variant_get(data, '$.properties.DeliveryLocation', 'string'),
+            'EmailDirection', try_variant_get(data, '$.properties.EmailDirection', 'string'),
+            'ThreatTypes', try_variant_get(data, '$.properties.ThreatTypes', 'string'),
+            'ThreatNames', try_variant_get(data, '$.properties.ThreatNames', 'string'),
+            'DetectionMethods', try_variant_get(data, '$.properties.DetectionMethods', 'string'),
+            'AuthenticationDetails', try_variant_get(data, '$.properties.AuthenticationDetails', 'string'),
+            'EmailLanguage', try_variant_get(data, '$.properties.EmailLanguage', 'string'),
+            'AttachmentCount', try_variant_get(data, '$.properties.AttachmentCount', 'string'),
+            'UrlCount', try_variant_get(data, '$.properties.UrlCount', 'string')
+          ))
+  - name: http_activity
+    input: microsoft_mde_url_events_silver
+    fields:
+      - name: time
+        from: time
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+
+      # --- OCSF classification ---
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Request
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4002 AS INT)
+      - name: class_name
+        literal: HTTP Activity
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN properties_ActionType LIKE 'ClickBlocked%' THEN 3
+            WHEN properties_ActionType = 'ClickQuarantined' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN properties_ActionType LIKE 'ClickBlocked%' THEN 'Medium'
+            WHEN properties_ActionType = 'ClickQuarantined' THEN 'Medium'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(4002 * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('HTTP Activity: ', activity_name)"
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN properties_ActionType = 'ClickAllowed' THEN 1
+            WHEN properties_ActionType LIKE 'ClickBlocked%' THEN 2
+            WHEN properties_ActionType = 'ClickQuarantined' THEN 2
+            WHEN properties_ActionType = 'ClickFailed' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN properties_ActionType = 'ClickAllowed' THEN 'Success'
+            WHEN properties_ActionType LIKE 'ClickBlocked%' THEN 'Failure'
+            WHEN properties_ActionType = 'ClickQuarantined' THEN 'Failure'
+            WHEN properties_ActionType = 'ClickFailed' THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_detail
+        from: properties_ActionType
+
+      # --- Action / Disposition (security outcome) ---
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN properties_ActionType = 'ClickAllowed' THEN 1
+            WHEN properties_ActionType LIKE 'ClickBlocked%' THEN 2
+            WHEN properties_ActionType = 'ClickQuarantined' THEN 2
+            ELSE 99
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN properties_ActionType = 'ClickAllowed' THEN 'Allowed'
+            WHEN properties_ActionType LIKE 'ClickBlocked%' THEN 'Denied'
+            WHEN properties_ActionType = 'ClickQuarantined' THEN 'Denied'
+            ELSE 'Other'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN properties_ActionType = 'ClickAllowed' THEN 1
+            WHEN properties_ActionType LIKE 'ClickBlocked%' THEN 2
+            WHEN properties_ActionType = 'ClickQuarantined' THEN 3
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN properties_ActionType = 'ClickAllowed' THEN 'Allowed'
+            WHEN properties_ActionType LIKE 'ClickBlocked%' THEN 'Blocked'
+            WHEN properties_ActionType = 'ClickQuarantined' THEN 'Quarantined'
+            ELSE 'Unknown'
+          END
+
+      # --- HTTP request ---
+      - name: http_request.url
+        from: properties_Url
+      - name: http_request.http_method
+        literal: GET
+
+      # --- Source endpoint (client) ---
+      - name: src_endpoint.ip
+        from: properties_IPAddress
+
+      # --- App ---
+      - name: app_name
+        expr: "try_variant_get(data, '$.properties.AppName', 'string')"
+
+      # --- Message ---
+      - name: message
+        expr: "CONCAT(properties_ActionType, ': ', properties_Url)"
+
+      # --- Metadata ---
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender for Office 365
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_xdr
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "microsoft@defender_xdr:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.tenant_uid
+        from: tenantId
+      - name: metadata.uid
+        from: properties_ReportId
+      - name: metadata.correlation_uid
+        from: properties_NetworkMessageId
+      - name: metadata.event_code
+        from: properties_ActionType
+      # --- Observables ---
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'http_request.url', 'type', 'URL String', 'value', properties_Url),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', properties_IPAddress),
+            named_struct('name', 'unmapped.AccountUpn', 'type', 'User Name', 'value', properties_AccountUpn),
+            named_struct('name', 'unmapped.AccountUpn', 'type', 'Email Address', 'value', properties_AccountUpn)
+          ), x -> x.value IS NOT NULL)
+
+      # --- Unmapped ---
+
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'AccountUpn', properties_AccountUpn,
+            'Workload', try_variant_get(data, '$.properties.Workload', 'string'),
+            'AppName', try_variant_get(data, '$.properties.AppName', 'string'),
+            'AppVersion', try_variant_get(data, '$.properties.AppVersion', 'string'),
+            'IsClickedThrough', try_variant_get(data, '$.properties.IsClickedThrough', 'boolean'),
+            'ThreatTypes', try_variant_get(data, '$.properties.ThreatTypes', 'string'),
+            'DetectionMethods', try_variant_get(data, '$.properties.DetectionMethods', 'string'),
+            'UrlChain', try_variant_get(data, '$.properties.UrlChain', 'string'),
+            'NetworkMessageId', properties_NetworkMessageId,
+            'SourceId', try_variant_get(data, '$.properties.SourceId', 'string')
+          ))

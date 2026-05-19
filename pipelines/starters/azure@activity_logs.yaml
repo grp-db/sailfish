@@ -355,6 +355,10 @@ gold:
         literal: activity_logs
       - name: metadata.log_provider
         literal: azure
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "azure@activity_logs:version@1.0"
       - name: metadata.log_level
         from: level
       - name: metadata.tenant_uid
@@ -574,6 +578,10 @@ gold:
         literal: activity_logs
       - name: metadata.log_provider
         literal: azure
+      - name: metadata.log_format
+        literal: AVRO
+      - name: metadata.log_version
+        literal: "azure@activity_logs:version@1.0"
       - name: metadata.log_level
         from: level
       - name: metadata.tenant_uid
