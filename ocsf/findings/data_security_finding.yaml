@@ -179,6 +179,9 @@ gold:
       - name: metadata.sequence
         expr: # Optional: event sequence number — CAST(NULL AS INT) if unused
       # Raw data
+      - name: osint
+        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+
       - name: raw_data
         from: 
 

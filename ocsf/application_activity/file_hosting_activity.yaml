@@ -121,6 +121,18 @@ gold:
             WHEN cloud_region LIKE 'us-gov-%' THEN 'aws-us-gov'
             ELSE 'aws'
           END
+      - name: enrichments
+        expr: # TODO: Map to your source field (VARIANT/ARRAY)
+
+      - name: message
+        expr: # TODO: Map to your source field
+
+      - name: status_code
+        expr: # TODO: Map to your source field
+
+      - name: status_detail
+        expr: # TODO: Map to your source field
+
       - name: observables
         expr: |
           filter(array(
@@ -156,6 +168,9 @@ gold:
         from: time
       - name: metadata.processed_time
         expr: current_timestamp()
+      - name: osint
+        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped

@@ -190,6 +190,9 @@ gold:
       #   expr: # Cloud account ID
       
       # Raw data (recommended)
+      - name: osint
+        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+
       - name: raw_data
         from: # Original event data (variant/JSON)
 

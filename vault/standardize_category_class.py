@@ -53,6 +53,7 @@ OCSF_SCHEMA = {
     # Application Activity [6]
     'api_activity': ('Application Activity', 6, 'API Activity', 6003),
     'datastore_activity': ('Application Activity', 6, 'Datastore Activity', 6005),  # Note: Should be 6005, not 4007
+    'file_hosting_activity': ('Application Activity', 6, 'File Hosting Activity', 6006),
 }
 
 def standardize_template(yaml_file: Path, category_name: str, category_uid: int, class_name: str, class_uid: int):
@@ -122,6 +123,7 @@ def main():
         'account_change': 'identity_access_management/account_change.yaml',
         'api_activity': 'application_activity/api_activity.yaml',
         'authentication': 'identity_access_management/authentication.yaml',
+        'file_hosting_activity': 'application_activity/file_hosting_activity.yaml',
         'authorize_session': 'identity_access_management/authorize_session.yaml',
         'data_security_finding': 'findings/data_security_finding.yaml',
         'detection_finding': 'findings/detection_finding.yaml',

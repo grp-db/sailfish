@@ -141,6 +141,9 @@ gold:
       #   expr: # Array of IOCs (IPs, usernames, etc.)
       
       # Raw data
+      - name: osint
+        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+
       - name: raw_data
         expr: # CAST(to_json(named_struct(...)) AS VARIANT)
       

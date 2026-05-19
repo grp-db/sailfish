@@ -152,6 +152,9 @@ gold:
         from: # 0=NoError, 3=NXDomain, 2=ServFail
       
       # Raw data — preserve original payload + file provenance for forensics
+      - name: osint
+        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       
