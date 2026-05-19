@@ -457,10 +457,6 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
-  # ═══════════════════════════════════════════════════════════════════════════ #
-  #  2. file_activity  (class_uid 1001)  — DeviceFileEvents                   #
-  # ═══════════════════════════════════════════════════════════════════════════ #
-
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -483,6 +479,10 @@ gold:
             'InitiatingProcessSHA1', try_variant_get(data, '$.properties.InitiatingProcessSHA1', 'string'),
             'InitiatingProcessMD5', try_variant_get(data, '$.properties.InitiatingProcessMD5', 'string')
           ))
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  2. file_activity  (class_uid 1001)  — DeviceFileEvents                   #
+  # ═══════════════════════════════════════════════════════════════════════════ #
   - name: file_activity
     flow_name: file_activity_device
     input: microsoft_mde_device_events_silver
@@ -599,10 +599,6 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
-  # ═══════════════════════════════════════════════════════════════════════════ #
-  #  3. network_activity  (class_uid 4001)  — DeviceNetworkEvents             #
-  # ═══════════════════════════════════════════════════════════════════════════ #
-
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -619,6 +615,10 @@ gold:
             'InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
             'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
           ))
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  3. network_activity  (class_uid 4001)  — DeviceNetworkEvents             #
+  # ═══════════════════════════════════════════════════════════════════════════ #
   - name: network_activity
     flow_name: network_activity_device
     input: microsoft_mde_device_events_silver
@@ -773,10 +773,6 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
-  # ═══════════════════════════════════════════════════════════════════════════ #
-  #  4. authentication  (class_uid 3002)  — DeviceLogonEvents                 #
-  # ═══════════════════════════════════════════════════════════════════════════ #
-
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -787,6 +783,10 @@ gold:
             'LocalIPType', try_variant_get(data, '$.properties.LocalIPType', 'string'),
             'RemoteIPType', try_variant_get(data, '$.properties.RemoteIPType', 'string')
           ))
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  4. authentication  (class_uid 3002)  — DeviceLogonEvents                 #
+  # ═══════════════════════════════════════════════════════════════════════════ #
   - name: authentication
     flow_name: authentication_device
     input: microsoft_mde_device_events_silver
@@ -930,11 +930,6 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
-  # ═══════════════════════════════════════════════════════════════════════════ #
-  #  5. entity_management  (class_uid 3004)  — DeviceRegistryEvents,          #
-  #     DeviceEvents, DeviceImageLoadEvents                                   #
-  # ═══════════════════════════════════════════════════════════════════════════ #
-
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -944,6 +939,11 @@ gold:
             'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
             'AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string')
           ))
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  5. entity_management  (class_uid 3004)  — DeviceRegistryEvents,          #
+  #     DeviceEvents, DeviceImageLoadEvents                                   #
+  # ═══════════════════════════════════════════════════════════════════════════ #
   - name: entity_management
     flow_name: entity_management_device
     input: microsoft_mde_device_events_silver
@@ -1074,10 +1074,6 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
-  # ═══════════════════════════════════════════════════════════════════════════ #
-  #  6. authentication  (class_uid 3002)  — IdentityLogonEvents               #
-  # ═══════════════════════════════════════════════════════════════════════════ #
-
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -1093,6 +1089,10 @@ gold:
             'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string'),
             'InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string')
           ))
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  6. authentication  (class_uid 3002)  — IdentityLogonEvents               #
+  # ═══════════════════════════════════════════════════════════════════════════ #
   - name: authentication
     flow_name: authentication_identity
     input: microsoft_mde_identity_events_silver
@@ -1229,10 +1229,6 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
-  # ═══════════════════════════════════════════════════════════════════════════ #
-  #  7. account_change  (class_uid 3001)  — IdentityDirectoryEvents           #
-  # ═══════════════════════════════════════════════════════════════════════════ #
-
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -1244,6 +1240,10 @@ gold:
             'TargetAccountDisplayName', try_variant_get(data, '$.properties.TargetAccountDisplayName', 'string'),
             'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
           ))
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  7. account_change  (class_uid 3001)  — IdentityDirectoryEvents           #
+  # ═══════════════════════════════════════════════════════════════════════════ #
   - name: account_change
     flow_name: account_change_identity
     input: microsoft_mde_identity_events_silver
@@ -1364,6 +1364,14 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'DestinationDeviceName', try_variant_get(data, '$.properties.DestinationDeviceName', 'string'),
+            'Application', try_variant_get(data, '$.properties.Application', 'string'),
+            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
+          ))
+
   # ═══════════════════════════════════════════════════════════════════════════ #
   #  8. detection_finding  (class_uid 2004)  — AlertEvidence                   #
   # ═══════════════════════════════════════════════════════════════════════════ #
@@ -1379,14 +1387,6 @@ gold:
   # An alert that impacts N entities produces N rows. Use
   # COUNT(DISTINCT metadata.correlation_uid) for "number of alerts", and
   # COUNT(*) for "number of impacted entity-findings".
-
-      - name: unmapped
-        expr: |
-          to_variant_object(named_struct(
-            'DestinationDeviceName', try_variant_get(data, '$.properties.DestinationDeviceName', 'string'),
-            'Application', try_variant_get(data, '$.properties.Application', 'string'),
-            'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
-          ))
   - name: detection_finding
     flow_name: detection_finding_alert
     input: microsoft_mde_alert_events_silver
@@ -1509,10 +1509,6 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
-  # ═══════════════════════════════════════════════════════════════════════════ #
-  #  9. email_activity  (class_uid 4009)  — EmailEvents                       #
-  # ═══════════════════════════════════════════════════════════════════════════ #
-
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -1541,6 +1537,10 @@ gold:
             'NetworkMessageId', try_variant_get(data, '$.properties.NetworkMessageId', 'string'),
             'AdditionalFields', try_variant_get(data, '$.properties.AdditionalFields', 'string')
           ))
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  9. email_activity  (class_uid 4009)  — EmailEvents                       #
+  # ═══════════════════════════════════════════════════════════════════════════ #
   - name: email_activity
     flow_name: email_activity_email
     input: microsoft_mde_email_events_silver
@@ -1699,10 +1699,6 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
 
-  # ═══════════════════════════════════════════════════════════════════════════ #
-  #  10. http_activity  (class_uid 4002)  — UrlClickEvents                     #
-  # ═══════════════════════════════════════════════════════════════════════════ #
-
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -1722,6 +1718,10 @@ gold:
             'AttachmentCount', try_variant_get(data, '$.properties.AttachmentCount', 'string'),
             'UrlCount', try_variant_get(data, '$.properties.UrlCount', 'string')
           ))
+
+  # ═══════════════════════════════════════════════════════════════════════════ #
+  #  10. http_activity  (class_uid 4002)  — UrlClickEvents                     #
+  # ═══════════════════════════════════════════════════════════════════════════ #
   - name: http_activity
     flow_name: http_activity_url
     input: microsoft_mde_url_events_silver
