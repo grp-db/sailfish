@@ -145,6 +145,18 @@ def validate_preset(path: Path) -> list[str]:
                 f"(defined: {', '.join(sorted(silver_table_names))})"
             )
 
+    # duplicate flow names cause runtime failures in SDP/SSS
+    seen_flow_names: set = set()
+    for g in gold:
+        if not isinstance(g, dict):
+            continue
+        flow_name = g.get("flow_name") or g.get("name")
+        if flow_name in seen_flow_names:
+            errors.append(
+                f"  ✗  duplicate gold flow name '{flow_name}' — add a unique 'flow_name' field to disambiguate"
+            )
+        seen_flow_names.add(flow_name)
+
     return errors
 
 
