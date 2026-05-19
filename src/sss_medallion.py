@@ -242,6 +242,7 @@ else:
 
 def create_gold_table(tr_conf: Dict[str, Any]):
     tr_name = tr_conf["name"]
+    flow_name = tr_conf.get("flow_name", tr_name)
     catalog = tr_conf.get("catalog")
     database = tr_conf.get("database") or gold_database
     if not database:
@@ -265,8 +266,8 @@ def create_gold_table(tr_conf: Dict[str, Any]):
     
     df = make_gold_table(silver_table_name, tr_conf)
     writer = df.writeStream \
-        .option("checkpointLocation", f"{checkpoints_location}/gold-{sanitize_string_for_flow_name(tr_name)}") \
-        .queryName(f"gold-{sanitize_string_for_flow_name(tr_name)}")
+        .option("checkpointLocation", f"{checkpoints_location}/gold-{sanitize_string_for_flow_name(flow_name)}") \
+        .queryName(f"gold-{sanitize_string_for_flow_name(flow_name)}")
     
     cluster_by = tr_conf.get("clusterBy")
     if cluster_by:
