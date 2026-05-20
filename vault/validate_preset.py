@@ -58,7 +58,8 @@ def validate_preset(path: Path) -> list[str]:
     # ── Check for un-replaced placeholders ──────────────────────────────────
     raw = path.read_text()
     import re
-    placeholders = set(re.findall(r"<[a-zA-Z_][a-zA-Z0-9_ /]*>", raw))
+    # Only match lowercase-starting tokens — SQL generics (ARRAY<VARIANT>, MAP<K,V>) are all-caps and not placeholders
+    placeholders = set(re.findall(r"<[a-z][a-zA-Z0-9_ /]*>", raw))
     # Ignore the intentional placeholder comment in the template itself
     placeholders -= {"<current-user>", "<catalog>", "<schema>"}
     if placeholders:

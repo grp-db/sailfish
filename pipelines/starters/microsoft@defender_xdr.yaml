@@ -26,11 +26,16 @@ bronze:
   clusterBy: [time]
   bodyField: Body
   preTransform:
+    # Pass 1: explode records array (Event Hub Avro batches multiple events per Body)
+    -
+      - "explode(try_variant_get(data, '$.records', 'ARRAY<VARIANT>')) as data"
+    # Pass 2: standard bronze fields extracted from individual records
     -
       - CAST('microsoft' AS STRING) AS source
       - CAST('defender_xdr' AS STRING) AS sourcetype
       - TRY_CAST(try_variant_get(data, '$.properties.Timestamp', 'STRING') AS TIMESTAMP) AS time
       - "data"
+      - "_metadata"
 
 # --------------------------------------------------------------------------- #
 #  SILVER — tables routing by category                                        #
