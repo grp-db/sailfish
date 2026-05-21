@@ -1,0 +1,312 @@
+# Azure NSG Flow Logs → OCSF Network Activity
+# Format: Avro from Azure Event Hub Capture (records array wrapper)
+# Configured via: Azure Network Watcher → Flow logs (NOT Diagnostic Settings)
+# Documentation: https://learn.microsoft.com/en-us/azure/network-watcher/nsg-flow-logs-overview
+#
+# Schema: each NSG record contains properties.flows[].flows[].flowTuples[]
+# Each flowTuple is a comma-delimited string:
+#   timestamp,srcIP,dstIP,srcPort,dstPort,protocol,direction,action[,flowState,pktsStoD,bytesStoD,pktsDtoS,bytesDtoS]
+#   protocol:  T=TCP  U=UDP
+#   direction: I=Inbound  O=Outbound
+#   action:    A=Allow  D=Deny
+#   flowState: B=Begin  C=Continuing  E=End  (v2 only, requires Traffic Analytics)
+#
+# The 5-pass preTransform flattens the 4-level nested structure so each bronze row = one flow tuple.
+# Intermediate extracted values (rule name, MAC, tuple string) are packed into a single `nsg_flow`
+# struct rather than separate top-level columns. Silver unpacks from nsg_flow.* and data (variant).
+name: azure_nsg_flowlogs
+title: "Azure NSG Flow Logs"
+description: "Azure Network Security Group flow logs from Event Hub capture via Network Watcher"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/azure/nsg_flowlogs/   # CHANGE ME
+  format: avro
+
+bronze:
+  name: azure_nsg_flowlogs_bronze
+  clusterBy: [time]
+  bodyField: Body
+  preTransform:
+    # Pass 1: explode records array (Event Hub Avro batches multiple events per Body)
+    -
+      - "explode(try_variant_get(data, '$.records', 'ARRAY<VARIANT>')) as data"
+    # Pass 2: explode outer flows array (one entry per NSG rule)
+    -
+      - "data"
+      - "explode(try_variant_get(data, '$.properties.flows', 'ARRAY<VARIANT>')) AS rule_flow"
+    # Pass 3: extract rule name + explode inner flows array (one entry per NIC/MAC)
+    -
+      - "data"
+      - "try_variant_get(rule_flow, '$.rule', 'STRING') AS rule_name"
+      - "explode(try_variant_get(rule_flow, '$.flows', 'ARRAY<VARIANT>')) AS mac_flow"
+    # Pass 4: extract flow MAC + explode flowTuples array
+    -
+      - "data"
+      - "rule_name"
+      - "try_variant_get(mac_flow, '$.mac', 'STRING') AS flow_mac"
+      - "explode(try_variant_get(mac_flow, '$.flowTuples', 'ARRAY<STRING>')) AS flow_tuple"
+    # Pass 5: standard bronze fields + pack intermediate values into nsg_flow struct
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('nsg_flowlogs' AS STRING) AS sourcetype
+      - "TRY_CAST(from_unixtime(TRY_CAST(split(flow_tuple, ',')[0] AS DOUBLE)) AS TIMESTAMP) AS time"
+      - "data"
+      - "named_struct('rule', rule_name, 'mac', flow_mac, 'tuple', flow_tuple) AS nsg_flow"
+      - "_metadata"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                      #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: azure_nsg_flowlogs_silver
+      clusterBy: [time]
+      filter: nsg_flow.tuple IS NOT NULL
+      fields:
+        # ------------ Envelope fields (from carried data variant) ------------
+        - name: category
+          expr: try_variant_get(data, '$.category', 'string')
+        - name: operationName
+          expr: try_variant_get(data, '$.operationName', 'string')
+        - name: resourceId
+          expr: try_variant_get(data, '$.resourceId', 'string')
+        - name: systemId
+          expr: try_variant_get(data, '$.systemId', 'string')
+        - name: version
+          expr: try_variant_get(data, '$.properties.Version', 'int')
+        # ------------ Flow identifiers ------------
+        - name: rule_name
+          expr: nsg_flow.rule
+        - name: flow_mac
+          expr: nsg_flow.mac
+        # ------------ Flow tuple fields (split on comma) ------------
+        - name: src_ip
+          expr: "split(nsg_flow.tuple, ',')[1]"
+        - name: dst_ip
+          expr: "split(nsg_flow.tuple, ',')[2]"
+        - name: src_port
+          expr: "TRY_CAST(split(nsg_flow.tuple, ',')[3] AS INT)"
+        - name: dst_port
+          expr: "TRY_CAST(split(nsg_flow.tuple, ',')[4] AS INT)"
+        - name: protocol_raw
+          expr: "split(nsg_flow.tuple, ',')[5]"
+        - name: direction_raw
+          expr: "split(nsg_flow.tuple, ',')[6]"
+        - name: action_raw
+          expr: "split(nsg_flow.tuple, ',')[7]"
+        # v2 fields (non-empty only when Traffic Analytics is enabled)
+        - name: flow_state
+          expr: "NULLIF(split(nsg_flow.tuple, ',')[8], '')"
+        - name: packets_s_to_d
+          expr: "TRY_CAST(NULLIF(split(nsg_flow.tuple, ',')[9], '') AS BIGINT)"
+        - name: bytes_s_to_d
+          expr: "TRY_CAST(NULLIF(split(nsg_flow.tuple, ',')[10], '') AS BIGINT)"
+        - name: packets_d_to_s
+          expr: "TRY_CAST(NULLIF(split(nsg_flow.tuple, ',')[11], '') AS BIGINT)"
+        - name: bytes_d_to_s
+          expr: "TRY_CAST(NULLIF(split(nsg_flow.tuple, ',')[12], '') AS BIGINT)"
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                        #
+# --------------------------------------------------------------------------- #
+
+gold:
+  - name: network_activity
+    input: azure_nsg_flowlogs_silver
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: activity
+        literal: Traffic
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN action_raw = 'D' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: message
+        expr: |
+          concat(
+            CASE WHEN action_raw = 'A' THEN 'Allow' ELSE 'Deny' END, ' ',
+            CASE WHEN protocol_raw = 'T' THEN 'TCP' WHEN protocol_raw = 'U' THEN 'UDP' ELSE protocol_raw END, ' ',
+            COALESCE(src_ip, ''), ':', COALESCE(CAST(src_port AS STRING), ''),
+            ' -> ',
+            COALESCE(dst_ip, ''), ':', COALESCE(CAST(dst_port AS STRING), ''),
+            ' rule=', COALESCE(rule_name, ''))
+      # ------------ Status / Action / Disposition ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN action_raw = 'A' THEN 1
+            WHEN action_raw = 'D' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN status_id = 1 THEN 'Success'
+            WHEN status_id = 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN action_raw = 'A' THEN 1
+            WHEN action_raw = 'D' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 1 THEN 'Allowed'
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 1 THEN 1
+            WHEN action_id = 2 THEN 2
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 1 THEN 'Allowed'
+            WHEN disposition_id = 2 THEN 'Blocked'
+            ELSE 'Unknown'
+          END
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: src_ip
+      - name: src_endpoint.port
+        from: src_port
+      - name: src_endpoint.mac
+        expr: "CASE WHEN direction_raw = 'O' THEN flow_mac ELSE NULL END"
+      - name: dst_endpoint.ip
+        from: dst_ip
+      - name: dst_endpoint.port
+        from: dst_port
+      - name: dst_endpoint.mac
+        expr: "CASE WHEN direction_raw = 'I' THEN flow_mac ELSE NULL END"
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: |
+          CASE
+            WHEN protocol_raw = 'T' THEN 'tcp'
+            WHEN protocol_raw = 'U' THEN 'udp'
+            ELSE LOWER(protocol_raw)
+          END
+      - name: connection_info.protocol_num
+        expr: |
+          CAST(CASE
+            WHEN protocol_raw = 'T' THEN 6
+            WHEN protocol_raw = 'U' THEN 17
+            ELSE NULL
+          END AS INT)
+      - name: connection_info.direction_id
+        expr: |
+          CAST(CASE
+            WHEN direction_raw = 'I' THEN 1
+            WHEN direction_raw = 'O' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: connection_info.direction
+        expr: |
+          CASE
+            WHEN direction_raw = 'I' THEN 'Inbound'
+            WHEN direction_raw = 'O' THEN 'Outbound'
+            ELSE 'Unknown'
+          END
+      # ------------ Traffic (v2 + Traffic Analytics only — null otherwise) ------------
+      - name: traffic.packets_in
+        from: packets_s_to_d
+      - name: traffic.bytes_in
+        from: bytes_s_to_d
+      - name: traffic.packets_out
+        from: packets_d_to_s
+      - name: traffic.bytes_out
+        from: bytes_d_to_s
+      # ------------ Policy (NSG rule) ------------
+      - name: policy.name
+        from: rule_name
+      - name: policy.uid
+        expr: REGEXP_EXTRACT(resourceId, '(?i)/networksecuritygroups/([^/]+)', 1)
+      # ------------ Cloud context ------------
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        expr: REGEXP_EXTRACT(resourceId, '(?i)/subscriptions/([^/]+)', 1)
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Azure NSG Flow Logs
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: nsg_flowlogs
+      - name: metadata.log_format
+        literal: Avro
+      - name: metadata.log_version
+        literal: "azure@nsg_flowlogs:version@1.0"
+      - name: metadata.event_code
+        from: category
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', src_ip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', dst_ip),
+            named_struct('name', 'src_endpoint.mac', 'type', 'MAC Address', 'value',
+              CASE WHEN direction_raw = 'O' THEN flow_mac ELSE NULL END),
+            named_struct('name', 'dst_endpoint.mac', 'type', 'MAC Address', 'value',
+              CASE WHEN direction_raw = 'I' THEN flow_mac ELSE NULL END),
+            named_struct('name', 'policy.name', 'type', 'Resource UID', 'value', rule_name)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'version', version,
+            'flow_state', flow_state,
+            'systemId', systemId,
+            'operationName', operationName
+          ))

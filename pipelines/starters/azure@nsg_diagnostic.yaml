@@ -1,0 +1,301 @@
+# Azure NSG Diagnostic Logs → OCSF Network Activity
+# Format: Avro from Azure Event Hub Capture (records array wrapper)
+# Covers: NetworkSecurityGroupEvent (rule match events per NIC/MAC address)
+#         NetworkSecurityGroupRuleCounter (5-min aggregate counters — kept in silver, not mapped to OCSF)
+# Documentation: https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-nsg-manage-log
+#
+# Note: NSG diagnostic events record which RULE was triggered, not the actual traffic src/dst IPs.
+#   conditions.sourceIP / conditions.destinationIP are rule filter definitions (may be ranges like 0.0.0.0/0).
+#   primaryIPv4Address is the NIC's actual private IP — used as src (outbound) or dst (inbound).
+#   For actual per-flow src/dst IPs, enable NSG Flow Logs instead.
+name: azure_nsg_diagnostic
+title: "Azure NSG Diagnostic Logs"
+description: "Azure Network Security Group diagnostic logs from Event Hub capture"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/azure/nsg/   # CHANGE ME
+  format: avro
+
+bronze:
+  name: azure_nsg_diagnostic_bronze
+  clusterBy: [time]
+  bodyField: Body
+  preTransform:
+    # Pass 1: explode records array (Event Hub Avro batches multiple events per Body)
+    -
+      - "explode(try_variant_get(data, '$.records', 'ARRAY<VARIANT>')) as data"
+    # Pass 2: standard bronze fields extracted from individual records
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('nsg_diagnostic' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) AS time
+      - "data"
+      - "_metadata"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                      #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: azure_nsg_diagnostic_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        # ------------ Envelope fields ------------
+        - name: category
+          expr: try_variant_get(data, '$.category', 'string')
+        - name: operationName
+          expr: try_variant_get(data, '$.operationName', 'string')
+        - name: resourceId
+          expr: try_variant_get(data, '$.resourceId', 'string')
+        - name: systemId
+          expr: try_variant_get(data, '$.systemId', 'string')
+        # ------------ Common properties ------------
+        - name: properties_vnetResourceGuid
+          expr: try_variant_get(data, '$.properties.vnetResourceGuid', 'string')
+        - name: properties_subnetPrefix
+          expr: try_variant_get(data, '$.properties.subnetPrefix', 'string')
+        - name: properties_macAddress
+          expr: try_variant_get(data, '$.properties.macAddress', 'string')
+        - name: properties_primaryIPv4Address
+          expr: try_variant_get(data, '$.properties.primaryIPv4Address', 'string')
+        - name: properties_ruleName
+          expr: try_variant_get(data, '$.properties.ruleName', 'string')
+        - name: properties_direction
+          expr: try_variant_get(data, '$.properties.direction', 'string')
+        - name: properties_type
+          expr: try_variant_get(data, '$.properties.type', 'string')
+        # ------------ NetworkSecurityGroupEvent: rule conditions ------------
+        - name: properties_priority
+          expr: try_variant_get(data, '$.properties.priority', 'int')
+        - name: properties_conditions_protocols
+          expr: try_variant_get(data, '$.properties.conditions.protocols', 'string')
+        - name: properties_conditions_destinationPortRange
+          expr: try_variant_get(data, '$.properties.conditions.destinationPortRange', 'string')
+        - name: properties_conditions_sourcePortRange
+          expr: try_variant_get(data, '$.properties.conditions.sourcePortRange', 'string')
+        - name: properties_conditions_sourceIP
+          expr: try_variant_get(data, '$.properties.conditions.sourceIP', 'string')
+        - name: properties_conditions_destinationIP
+          expr: try_variant_get(data, '$.properties.conditions.destinationIP', 'string')
+        # ------------ NetworkSecurityGroupRuleCounter ------------
+        - name: properties_matchedConnections
+          expr: try_variant_get(data, '$.properties.matchedConnections', 'long')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                        #
+# --------------------------------------------------------------------------- #
+
+gold:
+  # ==========================================================================
+  # NETWORK ACTIVITY — NetworkSecurityGroupEvent (rule match events)
+  # ==========================================================================
+  - name: network_activity
+    input: azure_nsg_diagnostic_silver
+    filter: category = 'NetworkSecurityGroupEvent'
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: activity
+        literal: Traffic
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(properties_type) = 'deny' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: message
+        expr: |
+          concat(
+            COALESCE(INITCAP(LOWER(properties_type)), ''), ' ',
+            COALESCE(UPPER(properties_conditions_protocols), ''), ' ',
+            COALESCE(properties_conditions_sourceIP, ''), ' -> ',
+            COALESCE(properties_primaryIPv4Address, ''), ':',
+            COALESCE(properties_conditions_destinationPortRange, ''),
+            ' rule=', COALESCE(properties_ruleName, ''))
+      # ------------ Status / Action / Disposition ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(properties_type) = 'allow' THEN 1
+            WHEN LOWER(properties_type) = 'deny' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN status_id = 1 THEN 'Success'
+            WHEN status_id = 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(properties_type) = 'allow' THEN 1
+            WHEN LOWER(properties_type) = 'deny' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 1 THEN 'Allowed'
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 1 THEN 1
+            WHEN action_id = 2 THEN 2
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 1 THEN 'Allowed'
+            WHEN disposition_id = 2 THEN 'Blocked'
+            ELSE 'Unknown'
+          END
+      # ------------ Endpoints ------------
+      # primaryIPv4Address is the NIC's actual IP: dst for inbound rules, src for outbound.
+      # conditions IPs are rule filter definitions and may be CIDR ranges.
+      - name: src_endpoint.ip
+        expr: |
+          CASE
+            WHEN LOWER(properties_direction) = 'outbound' THEN properties_primaryIPv4Address
+            ELSE properties_conditions_sourceIP
+          END
+      - name: src_endpoint.mac
+        expr: |
+          CASE
+            WHEN LOWER(properties_direction) = 'outbound' THEN properties_macAddress
+            ELSE NULL
+          END
+      - name: dst_endpoint.ip
+        expr: |
+          CASE
+            WHEN LOWER(properties_direction) = 'inbound' THEN properties_primaryIPv4Address
+            ELSE properties_conditions_destinationIP
+          END
+      - name: dst_endpoint.port
+        expr: TRY_CAST(properties_conditions_destinationPortRange AS INT)
+      - name: dst_endpoint.mac
+        expr: |
+          CASE
+            WHEN LOWER(properties_direction) = 'inbound' THEN properties_macAddress
+            ELSE NULL
+          END
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: LOWER(COALESCE(properties_conditions_protocols, ''))
+      - name: connection_info.protocol_num
+        expr: |
+          CAST(CASE
+            WHEN UPPER(properties_conditions_protocols) = 'TCP' THEN 6
+            WHEN UPPER(properties_conditions_protocols) = 'UDP' THEN 17
+            ELSE NULL
+          END AS INT)
+      - name: connection_info.direction_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(properties_direction) = 'inbound' THEN 1
+            WHEN LOWER(properties_direction) = 'outbound' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: connection_info.direction
+        expr: |
+          CASE
+            WHEN LOWER(properties_direction) = 'inbound' THEN 'Inbound'
+            WHEN LOWER(properties_direction) = 'outbound' THEN 'Outbound'
+            ELSE 'Unknown'
+          END
+      # ------------ Policy (NSG rule) ------------
+      - name: policy.name
+        from: properties_ruleName
+      - name: policy.uid
+        expr: REGEXP_EXTRACT(resourceId, '(?i)/networksecuritygroups/([^/]+)', 1)
+      # ------------ Cloud context ------------
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        expr: REGEXP_EXTRACT(resourceId, '(?i)/subscriptions/([^/]+)', 1)
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Azure NSG
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: nsg_diagnostic
+      - name: metadata.log_format
+        literal: Avro
+      - name: metadata.log_version
+        literal: "azure@nsg_diagnostic:version@1.0"
+      - name: metadata.event_code
+        from: category
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
+              CASE WHEN LOWER(properties_direction) = 'outbound' THEN properties_primaryIPv4Address
+                   ELSE properties_conditions_sourceIP END),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value',
+              CASE WHEN LOWER(properties_direction) = 'inbound' THEN properties_primaryIPv4Address
+                   ELSE properties_conditions_destinationIP END),
+            named_struct('name', 'src_endpoint.mac', 'type', 'MAC Address', 'value',
+              CASE WHEN LOWER(properties_direction) = 'outbound' THEN properties_macAddress ELSE NULL END),
+            named_struct('name', 'dst_endpoint.mac', 'type', 'MAC Address', 'value',
+              CASE WHEN LOWER(properties_direction) = 'inbound' THEN properties_macAddress ELSE NULL END),
+            named_struct('name', 'policy.name', 'type', 'Resource UID', 'value', properties_ruleName)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'properties_vnetResourceGuid', properties_vnetResourceGuid,
+            'properties_subnetPrefix', properties_subnetPrefix,
+            'properties_priority', properties_priority,
+            'properties_conditions_sourcePortRange', properties_conditions_sourcePortRange,
+            'properties_matchedConnections', properties_matchedConnections,
+            'systemId', systemId,
+            'operationName', operationName
+          ))
