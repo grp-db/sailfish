@@ -13,6 +13,13 @@
 # Sandbox log format:      https://help.zscaler.com/zia/nss-feed-output-format-sandbox-verdict-logs
 # Endpoint DLP log format: https://help.zscaler.com/zia/nss-feed-output-format-endpoint-dlp-logs
 # Tunnel log format:       https://help.zscaler.com/zia/nss-feed-output-format-tunnel-logs
+#
+# REQUIRED pipeline/cluster Spark config:
+#   spark.sql.legacy.timeParserPolicy = LEGACY
+# Zscaler NSS emits timestamps in ctime format (e.g. "Tue May 12 23:55:43 2026") using locale-sensitive
+# EEE/MMM patterns that Spark 3 rejects in strict mode. Set this in your bundle's sdp.yml or sss.yml:
+#   configuration:
+#     spark.sql.legacy.timeParserPolicy: LEGACY
 name: zscaler_zia
 title: "Zscaler ZIA NSS Logs"
 description: "Zscaler Internet Access NSS log feeds — web proxy, firewall, DNS, sandbox, endpoint DLP, and VPN tunnel events"
