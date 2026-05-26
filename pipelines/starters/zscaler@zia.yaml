@@ -473,9 +473,6 @@ gold:
         from: web_host
       - name: dst_endpoint.port
         from: web_port
-      # ------------ Actor ------------
-      - name: actor.user.name
-        from: web_user
       # ------------ App ------------
       - name: app_name
         from: web_appname
@@ -524,9 +521,10 @@ gold:
             'web_sha256',       web_sha256,
             'web_filetype',     web_filetype,
             'web_filename',     web_filename,
+            'web_user',          web_user,
             'web_srcip_country', web_srcip_country,
-            'web_ssldecrypted', web_ssldecrypted,
-            'web_proto',        web_proto
+            'web_ssldecrypted',  web_ssldecrypted,
+            'web_proto',         web_proto
           ))
 
   # ==========================================================================
@@ -645,9 +643,6 @@ gold:
         from: fw_inbytes
       - name: traffic.bytes_out
         from: fw_outbytes
-      # ------------ Actor ------------
-      - name: actor.user.name
-        from: fw_user
       # ------------ Policy ------------
       - name: policy.name
         from: fw_rulelabel
@@ -697,8 +692,9 @@ gold:
             'fw_nwsvc',        fw_nwsvc,
             'fw_threatcat',    fw_threatcat,
             'fw_threatname',   fw_threatname,
+            'fw_user',          fw_user,
             'fw_srcip_country', fw_srcip_country,
-            'fw_destcountry',  fw_destcountry
+            'fw_destcountry',   fw_destcountry
           ))
 
   # ==========================================================================
@@ -975,15 +971,6 @@ gold:
             WHEN 2 THEN 'Medium'
             ELSE 'Low'
           END
-      # ------------ File ------------
-      - name: file.hashes
-        expr: |
-          filter(array(
-            named_struct('algorithm_id', 1, 'algorithm', 'MD5',     'value', sbx_md5),
-            named_struct('algorithm_id', 3, 'algorithm', 'SHA-256', 'value', sbx_sha256)
-          ), x -> x.value IS NOT NULL AND x.value != '')
-      - name: file.type
-        from: sbx_filetype
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -1016,6 +1003,9 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'sbx_verdict',          sbx_verdict,
+            'sbx_md5',              sbx_md5,
+            'sbx_sha256',           sbx_sha256,
+            'sbx_filetype',         sbx_filetype,
             'sbx_filetypecategory', sbx_filetypecategory,
             'sbx_mitre_tactics',    sbx_mitre_tactics
           ))
@@ -1042,8 +1032,6 @@ gold:
         expr: CAST(2006 AS INT)
       - name: class_name
         literal: Data Security Finding
-      - name: type_uid
-        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: type_name
         expr: "concat(class_name, ': ', activity_name)"
       - name: timezone_offset
