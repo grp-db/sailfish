@@ -256,6 +256,12 @@ silver:
           expr: try_variant_get(data, '$.threatName', 'STRING')
         - name: sbx_dept
           expr: try_variant_get(data, '$.departmentName', 'STRING')
+        - name: sbx_filetypecategory
+          expr: try_variant_get(data, '$.fileTypeCat', 'STRING')
+        - name: sbx_location
+          expr: try_variant_get(data, '$.location', 'STRING')
+        - name: sbx_mitre_tactics
+          expr: try_variant_get(data, '$.mitreTactics', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
@@ -982,11 +988,14 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'sbx_dept',    sbx_dept,
-            'sbx_verdict', sbx_verdict,
-            'sbx_filetype', sbx_filetype,
-            'sbx_md5',     sbx_md5,
-            'sbx_sha256',  sbx_sha256
+            'sbx_dept',             sbx_dept,
+            'sbx_verdict',          sbx_verdict,
+            'sbx_filetype',         sbx_filetype,
+            'sbx_md5',              sbx_md5,
+            'sbx_sha256',           sbx_sha256,
+            'sbx_filetypecategory', sbx_filetypecategory,
+            'sbx_location',         sbx_location,
+            'sbx_mitre_tactics',    sbx_mitre_tactics
           ))
 
   # ==========================================================================
