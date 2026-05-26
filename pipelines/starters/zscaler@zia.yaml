@@ -562,9 +562,6 @@ gold:
       # ------------ Policy ------------
       - name: policy.name
         from: fw_rulelabel
-      # ------------ Actor ------------
-      - name: actor.user.name
-        from: fw_user
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"
