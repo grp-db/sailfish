@@ -246,25 +246,19 @@ silver:
       filter: "data IS NOT NULL AND try_variant_get(data, '$.verdict', 'string') IS NOT NULL"
       fields:
         - name: sbx_md5
-          expr: try_variant_get(data, '$.fileMd5', 'STRING')
+          expr: try_variant_get(data, '$.file_md5', 'STRING')
         - name: sbx_sha256
-          expr: try_variant_get(data, '$.fileSha256', 'STRING')
+          expr: try_variant_get(data, '$.file_sha256', 'STRING')
         - name: sbx_filetype
-          expr: try_variant_get(data, '$.downloadFileType', 'STRING')
+          expr: try_variant_get(data, '$.filetype', 'STRING')
         - name: sbx_verdict
           expr: try_variant_get(data, '$.verdict', 'STRING')
-        - name: sbx_user
-          expr: try_variant_get(data, '$.userName', 'STRING')
         - name: sbx_threatname
-          expr: try_variant_get(data, '$.threatName', 'STRING')
-        - name: sbx_dept
-          expr: try_variant_get(data, '$.departmentName', 'STRING')
+          expr: try_variant_get(data, '$.threatname', 'STRING')
         - name: sbx_filetypecategory
-          expr: try_variant_get(data, '$.fileTypeCat', 'STRING')
-        - name: sbx_location
-          expr: try_variant_get(data, '$.location', 'STRING')
+          expr: try_variant_get(data, '$.filetypecategory', 'STRING')
         - name: sbx_mitre_tactics
-          expr: try_variant_get(data, '$.mitreTactics', 'STRING')
+          expr: try_variant_get(data, '$.mitre_tactics', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
@@ -462,6 +456,8 @@ gold:
         from: web_url
       - name: http_request.user_agent
         from: web_ua
+      - name: http_request.referrer
+        from: web_referer
       - name: http_request.length
         from: web_reqsize
       - name: http_response.code
@@ -477,6 +473,9 @@ gold:
         from: web_host
       - name: dst_endpoint.port
         from: web_port
+      # ------------ Actor ------------
+      - name: actor.user.name
+        from: web_user
       # ------------ App ------------
       - name: app_name
         from: web_appname
@@ -525,7 +524,6 @@ gold:
             'web_sha256',       web_sha256,
             'web_filetype',     web_filetype,
             'web_filename',     web_filename,
-            'web_referer',      web_referer,
             'web_srcip_country', web_srcip_country,
             'web_ssldecrypted', web_ssldecrypted,
             'web_proto',        web_proto
@@ -647,6 +645,9 @@ gold:
         from: fw_inbytes
       - name: traffic.bytes_out
         from: fw_outbytes
+      # ------------ Actor ------------
+      - name: actor.user.name
+        from: fw_user
       # ------------ Policy ------------
       - name: policy.name
         from: fw_rulelabel
@@ -899,10 +900,10 @@ gold:
       # ------------ Severity ------------
       - name: severity_id
         expr: |
-          CAST(CASE UPPER(sbx_verdict)
-            WHEN 'MALICIOUS'  THEN 4
-            WHEN 'SUSPICIOUS' THEN 3
-            ELSE 1
+          CAST(CASE
+            WHEN UPPER(sbx_verdict) = 'BENIGN'     THEN 1
+            WHEN UPPER(sbx_verdict) = 'SUSPICIOUS' THEN 3
+            ELSE 4
           END AS INT)
       - name: severity
         expr: |
@@ -919,10 +920,9 @@ gold:
       # ------------ Action / Disposition ------------
       - name: action_id
         expr: |
-          CAST(CASE UPPER(sbx_verdict)
-            WHEN 'MALICIOUS'  THEN 2
-            WHEN 'SUSPICIOUS' THEN 2
-            ELSE 1
+          CAST(CASE
+            WHEN UPPER(sbx_verdict) = 'BENIGN' THEN 1
+            ELSE 2
           END AS INT)
       - name: action
         expr: |
@@ -932,10 +932,10 @@ gold:
           END
       - name: disposition_id
         expr: |
-          CAST(CASE UPPER(sbx_verdict)
-            WHEN 'MALICIOUS'  THEN 2
-            WHEN 'SUSPICIOUS' THEN 3
-            ELSE 1
+          CAST(CASE
+            WHEN UPPER(sbx_verdict) = 'BENIGN'     THEN 1
+            WHEN UPPER(sbx_verdict) = 'SUSPICIOUS' THEN 3
+            ELSE 2
           END AS INT)
       - name: disposition
         expr: |
@@ -963,10 +963,10 @@ gold:
       # ------------ Confidence ------------
       - name: confidence_id
         expr: |
-          CAST(CASE UPPER(sbx_verdict)
-            WHEN 'MALICIOUS'  THEN 3
-            WHEN 'SUSPICIOUS' THEN 2
-            ELSE 1
+          CAST(CASE
+            WHEN UPPER(sbx_verdict) = 'BENIGN'     THEN 1
+            WHEN UPPER(sbx_verdict) = 'SUSPICIOUS' THEN 2
+            ELSE 3
           END AS INT)
       - name: confidence
         expr: |
@@ -975,10 +975,15 @@ gold:
             WHEN 2 THEN 'Medium'
             ELSE 'Low'
           END
-
-      # ------------ Actor ------------
-      - name: actor.user.name
-        from: sbx_user
+      # ------------ File ------------
+      - name: file.hashes
+        expr: |
+          filter(array(
+            named_struct('algorithm_id', 1, 'algorithm', 'MD5',     'value', sbx_md5),
+            named_struct('algorithm_id', 3, 'algorithm', 'SHA-256', 'value', sbx_sha256)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: file.type
+        from: sbx_filetype
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -1002,22 +1007,16 @@ gold:
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'actor.user.name',    'type', 'User Name',  'value', sbx_user),
-            named_struct('name', 'file.hashes.md5',    'type', 'Hash',       'value', sbx_md5),
-            named_struct('name', 'file.hashes.sha256', 'type', 'Hash',       'value', sbx_sha256)
-          ), x -> x.value IS NOT NULL)
+            named_struct('name', 'file.hashes.md5',    'type', 'Hash', 'value', sbx_md5),
+            named_struct('name', 'file.hashes.sha256', 'type', 'Hash', 'value', sbx_sha256)
+          ), x -> x.value IS NOT NULL AND x.value != '')
       - name: raw_data
         expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'sbx_dept',             sbx_dept,
             'sbx_verdict',          sbx_verdict,
-            'sbx_filetype',         sbx_filetype,
-            'sbx_md5',              sbx_md5,
-            'sbx_sha256',           sbx_sha256,
             'sbx_filetypecategory', sbx_filetypecategory,
-            'sbx_location',         sbx_location,
             'sbx_mitre_tactics',    sbx_mitre_tactics
           ))
 
@@ -1043,6 +1042,8 @@ gold:
         expr: CAST(2006 AS INT)
       - name: class_name
         literal: Data Security Finding
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: type_name
         expr: "concat(class_name, ': ', activity_name)"
       - name: timezone_offset
