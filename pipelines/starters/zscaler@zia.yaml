@@ -44,8 +44,8 @@ bronze:
     # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
     # COALESCE across Zscaler time fields:
     #   epochtime — web/firewall/DNS/sandbox/DLP feeds (Unix seconds)
-    #   time      — ctime string "Tue May 12 23:55:43 2026"; requires LEGACY parser policy
-    #   datetime  — tunnel logs only; format "dd/MMM/yyyy HH:mm:ss" e.g. "27/May/2026 12:00:00"
+    #   time      — ctime string e.g. "Tue May 12 23:55:43 2026"; requires LEGACY parser policy
+    #   datetime  — tunnel logs only; same ctime format e.g. "Mon Oct 16 22:55:48 2023"; requires LEGACY
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
@@ -54,7 +54,7 @@ bronze:
           timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE)),
           to_timestamp(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
           TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP),
-          to_timestamp(try_variant_get(data, '$.datetime', 'STRING'), 'dd/MMM/yyyy HH:mm:ss')
+          to_timestamp(regexp_replace(try_variant_get(data, '$.datetime', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy')
         ) AS time
       - "data"
       - "_metadata"
