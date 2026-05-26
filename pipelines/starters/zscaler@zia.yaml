@@ -215,6 +215,22 @@ silver:
           expr: try_variant_get(data, '$.login', 'STRING')
         - name: dns_urlcat
           expr: try_variant_get(data, '$.domcat', 'STRING')
+        - name: dns_location
+          expr: try_variant_get(data, '$.location', 'STRING')
+        - name: dns_resaction
+          expr: try_variant_get(data, '$.resaction', 'STRING')
+        - name: dns_respipcat
+          expr: try_variant_get(data, '$.respipcat', 'STRING')
+        - name: dns_resrulelabel
+          expr: try_variant_get(data, '$.resrulelabel', 'STRING')
+        - name: dns_reqrulelabel
+          expr: try_variant_get(data, '$.reqrulelabel', 'STRING')
+        - name: dns_durationms
+          expr: "TRY_CAST(try_variant_get(data, '$.durationms', 'STRING') AS BIGINT)"
+        - name: dns_error
+          expr: try_variant_get(data, '$.error', 'STRING')
+        - name: dns_protocol
+          expr: try_variant_get(data, '$.protocol', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
@@ -811,8 +827,16 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'dns_dept',   dns_dept,
-            'dns_urlcat', dns_urlcat
+            'dns_dept',        dns_dept,
+            'dns_urlcat',      dns_urlcat,
+            'dns_location',    dns_location,
+            'dns_resaction',   dns_resaction,
+            'dns_respipcat',   dns_respipcat,
+            'dns_resrulelabel', dns_resrulelabel,
+            'dns_reqrulelabel', dns_reqrulelabel,
+            'dns_durationms',  dns_durationms,
+            'dns_error',       dns_error,
+            'dns_protocol',    dns_protocol
           ))
 
   # ==========================================================================
