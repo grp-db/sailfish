@@ -42,8 +42,10 @@ bronze:
       - "TRY_CAST(TRY_PARSE_JSON(TRIM(value)) AS VARIANT) AS data"
     # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
     # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
-    # COALESCE across Zscaler time fields: epochtime (all NSS feeds, Unix seconds),
-    # time (ctime "Tue May 12 23:55:43 2026" — requires LEGACY parser policy, then ISO fallback).
+    # COALESCE across Zscaler time fields:
+    #   epochtime — web/firewall/DNS/sandbox/DLP feeds (Unix seconds)
+    #   time      — ctime string "Tue May 12 23:55:43 2026"; requires LEGACY parser policy
+    #   datetime  — tunnel logs only; format "dd/MMM/yyyy HH:mm:ss" e.g. "27/May/2026 12:00:00"
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
@@ -51,7 +53,8 @@ bronze:
         COALESCE(
           timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE)),
           to_timestamp(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
-          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP)
+          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP),
+          to_timestamp(try_variant_get(data, '$.datetime', 'STRING'), 'dd/MMM/yyyy HH:mm:ss')
         ) AS time
       - "data"
       - "_metadata"
