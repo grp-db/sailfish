@@ -397,15 +397,9 @@ gold:
         from: web_host
       - name: dst_endpoint.port
         from: web_port
-      # ------------ Actor ------------
-      - name: actor.user.name
-        from: web_user
       # ------------ App ------------
       - name: app_name
         from: web_appname
-      # ------------ Cloud ------------
-      - name: cloud.provider
-        expr: CAST(NULL AS STRING)
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -738,9 +732,6 @@ gold:
         from: dns_cip
       - name: dst_endpoint.ip
         from: dns_sip
-      # ------------ Actor ------------
-      - name: actor.user.name
-        from: dns_user
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"

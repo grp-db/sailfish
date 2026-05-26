@@ -127,15 +127,6 @@ gold:
             WHEN 4 THEN 'Delete'
             ELSE 'Other'
           END
-      - name: activity
-        expr: |
-          CASE activity_id
-            WHEN 1 THEN 'Create'
-            WHEN 2 THEN 'Read'
-            WHEN 3 THEN 'Update'
-            WHEN 4 THEN 'Delete'
-            ELSE 'Other'
-          END
       - name: category_uid
         expr: CAST(6 AS INT)
       - name: category_name
@@ -205,8 +196,6 @@ gold:
       # ------------ API ------------
       - name: api.operation
         from: protoPayload_methodName
-      - name: api.service.name
-        from: protoPayload_serviceName
       - name: api.response.code
         expr: CAST(protoPayload_status_code AS STRING)
       - name: api.response.message
@@ -224,7 +213,7 @@ gold:
       # ------------ Cloud context ------------
       - name: cloud.provider
         literal: Google
-      - name: cloud.project.uid
+      - name: cloud.project_uid
         expr: REGEXP_EXTRACT(logName, 'projects/([^/]+)/logs', 1)
       # ------------ Metadata ------------
       - name: metadata.version

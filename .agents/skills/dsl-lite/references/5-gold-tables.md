@@ -9,6 +9,17 @@ field names used in the gold `fields:` block (DSL Lite auto-builds nested struct
 The OCSF templates at `ocsf/<category>/<table>.yaml` are the authoritative copy-paste
 source; use this file for quick field lookup and struct schema reference.
 
+> **DDL authority rule**: If a field is not explicitly listed in this document for the target class,
+> verify it exists in `notebooks/ddl/create_ocsf_tables.py` before adding it to a preset.
+> Do NOT infer field availability from OCSF spec knowledge or from sibling classes —
+> the DDL is the only source of truth for what columns actually exist in the table.
+
+**Common mistakes that cause schema mismatches:**
+- `http_activity` and `dns_activity` do NOT have `actor.*` or `cloud.*` — do not add them even though `network_activity` does.
+- `api_activity` does NOT have `api.service` — use `api.operation` for the method name only.
+- GCP cloud context maps to `cloud.project_uid` (flat string), NOT `cloud.project.uid` (nested struct).
+- `activity` is NOT a valid root-level field in any OCSF class — use `activity_name` instead.
+
 ---
 
 ## Quick Reference
@@ -238,6 +249,8 @@ Plus all fields from: `src_endpoint.*`, `dst_endpoint.*`, `connection_info.*`, `
 
 ### http_activity (class_uid: 4002)
 
+> **⚠️ Does NOT have `actor.*` or `cloud.*`** — these structs are absent from the http_activity DDL even though `network_activity` has them. Do not map user identity to `actor.user.name`; leave it in `unmapped` or omit it.
+
 Core fields same as `network_activity` plus:
 
 | Field | Type | Notes |
@@ -263,6 +276,8 @@ Core fields same as `network_activity` plus:
 ---
 
 ### dns_activity (class_uid: 4003)
+
+> **⚠️ Does NOT have `actor.*` or `cloud.*`** — same restriction as `http_activity`. Do not add these even though `network_activity` includes them.
 
 Core fields same as `network_activity` plus:
 
@@ -649,6 +664,10 @@ Plus: `metadata.*`, `enrichments`, `observables`, `cloud.*`, `unmapped`.
 | `resources` | ARRAY | Affected resources |
 
 Plus: `cloud.*`, `metadata.*`, `enrichments`, `observables`.
+
+> **⚠️ `api.service` does NOT exist** in the api_activity DDL — the `api` struct only has `operation`, `request`, and `response`. Map the service name to `unmapped` or omit it.
+> **⚠️ `activity` is NOT a valid root field** — use `activity_name` only.
+> **⚠️ GCP cloud context**: use `cloud.project_uid` (flat string), not `cloud.project.uid`.
 
 > Template: `ocsf/application_activity/api_activity.yaml`
 
