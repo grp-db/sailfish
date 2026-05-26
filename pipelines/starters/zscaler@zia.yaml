@@ -172,6 +172,20 @@ silver:
           expr: try_variant_get(data, '$.nwapp', 'STRING')
         - name: fw_nataction
           expr: try_variant_get(data, '$.dnat', 'STRING')
+        - name: fw_location
+          expr: try_variant_get(data, '$.location', 'STRING')
+        - name: fw_durationms
+          expr: "TRY_CAST(try_variant_get(data, '$.durationms', 'STRING') AS BIGINT)"
+        - name: fw_nwsvc
+          expr: try_variant_get(data, '$.nwsvc', 'STRING')
+        - name: fw_threatcat
+          expr: try_variant_get(data, '$.threatcat', 'STRING')
+        - name: fw_threatname
+          expr: try_variant_get(data, '$.threatname', 'STRING')
+        - name: fw_srcip_country
+          expr: try_variant_get(data, '$.srcip_country', 'STRING')
+        - name: fw_destcountry
+          expr: try_variant_get(data, '$.destcountry', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
@@ -624,14 +638,21 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'fw_dept',       fw_dept,
-            'fw_ssip',       fw_ssip,
-            'fw_sdip',       fw_sdip,
-            'fw_ssport',     fw_ssport,
-            'fw_sdport',     fw_sdport,
-            'fw_avgduration', fw_avgduration,
-            'fw_networkapp', fw_networkapp,
-            'fw_nataction',  fw_nataction
+            'fw_dept',         fw_dept,
+            'fw_ssip',         fw_ssip,
+            'fw_sdip',         fw_sdip,
+            'fw_ssport',       fw_ssport,
+            'fw_sdport',       fw_sdport,
+            'fw_avgduration',  fw_avgduration,
+            'fw_networkapp',   fw_networkapp,
+            'fw_nataction',    fw_nataction,
+            'fw_location',     fw_location,
+            'fw_durationms',   fw_durationms,
+            'fw_nwsvc',        fw_nwsvc,
+            'fw_threatcat',    fw_threatcat,
+            'fw_threatname',   fw_threatname,
+            'fw_srcip_country', fw_srcip_country,
+            'fw_destcountry',  fw_destcountry
           ))
 
   # ==========================================================================
