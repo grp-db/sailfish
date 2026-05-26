@@ -299,6 +299,18 @@ silver:
           expr: try_variant_get(data, '$.channel', 'STRING')
         - name: edlp_severity
           expr: try_variant_get(data, '$.severity', 'STRING')
+        - name: edlp_filesha
+          expr: try_variant_get(data, '$.filesha', 'STRING')
+        - name: edlp_triggeredrulelabel
+          expr: try_variant_get(data, '$.triggeredrulelabel', 'STRING')
+        - name: edlp_logtype
+          expr: try_variant_get(data, '$.logtype', 'STRING')
+        - name: edlp_activitytype
+          expr: try_variant_get(data, '$.activitytype', 'STRING')
+        - name: edlp_dsttype
+          expr: try_variant_get(data, '$.dsttype', 'STRING')
+        - name: edlp_filetypename
+          expr: try_variant_get(data, '$.filetypename', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
@@ -1139,13 +1151,19 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'edlp_dept',          edlp_dept,
-            'edlp_dlpeng',        edlp_dlpeng,
-            'edlp_dlpidentifier', edlp_dlpidentifier,
-            'edlp_filemd5',       edlp_filemd5,
-            'edlp_filedoctype',   edlp_filedoctype,
-            'edlp_channel',       edlp_channel,
-            'edlp_severity',      edlp_severity
+            'edlp_dept',               edlp_dept,
+            'edlp_dlpeng',             edlp_dlpeng,
+            'edlp_dlpidentifier',      edlp_dlpidentifier,
+            'edlp_filemd5',            edlp_filemd5,
+            'edlp_filedoctype',        edlp_filedoctype,
+            'edlp_channel',            edlp_channel,
+            'edlp_severity',           edlp_severity,
+            'edlp_filesha',            edlp_filesha,
+            'edlp_triggeredrulelabel', edlp_triggeredrulelabel,
+            'edlp_logtype',            edlp_logtype,
+            'edlp_activitytype',       edlp_activitytype,
+            'edlp_dsttype',            edlp_dsttype,
+            'edlp_filetypename',       edlp_filetypename
           ))
 
   # ==========================================================================
