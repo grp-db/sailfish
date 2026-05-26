@@ -42,22 +42,16 @@ bronze:
       - "TRY_CAST(TRY_PARSE_JSON(TRIM(value)) AS VARIANT) AS data"
     # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
     # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
-    # COALESCE across Zscaler time fields: epochtime (most feeds, Unix seconds),
-    # logTimestamp (sandbox feed, Unix milliseconds), datetime (string fallback),
-    # feedtime (NSS delivery timestamp, string fallback).
+    # COALESCE across Zscaler time fields: epochtime (all NSS feeds, Unix seconds),
+    # time (ctime "Tue May 12 23:55:43 2026" — requires LEGACY parser policy, then ISO fallback).
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
       - >-
         COALESCE(
           timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE)),
-          timestamp_millis(TRY_CAST(try_variant_get(data, '$.logTimestamp', 'STRING') AS BIGINT)),
           to_timestamp(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
-          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP),
-          TRY_CAST(try_variant_get(data, '$.datetime', 'STRING') AS TIMESTAMP),
-          to_timestamp(try_variant_get(data, '$.datetime', 'STRING'), 'dd/MMM/yyyy HH:mm:ss'),
-          to_timestamp(regexp_replace(try_variant_get(data, '$.feedtime', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
-          TRY_CAST(try_variant_get(data, '$.feedtime', 'STRING') AS TIMESTAMP)
+          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP)
         ) AS time
       - "data"
       - "_metadata"
@@ -111,10 +105,26 @@ silver:
           expr: try_variant_get(data, '$.proto', 'STRING')
         - name: web_port
           expr: "TRY_CAST(try_variant_get(data, '$.srv_dport', 'STRING') AS INT)"
-        - name: web_duration
-          expr: "TRY_CAST(try_variant_get(data, '$.duration', 'STRING') AS BIGINT)"
         - name: web_location
           expr: try_variant_get(data, '$.location', 'STRING')
+        - name: web_rulelabel
+          expr: try_variant_get(data, '$.rulelabel', 'STRING')
+        - name: web_reason
+          expr: try_variant_get(data, '$.reason', 'STRING')
+        - name: web_malwarecat
+          expr: try_variant_get(data, '$.malwarecat', 'STRING')
+        - name: web_sha256
+          expr: try_variant_get(data, '$.sha256', 'STRING')
+        - name: web_filetype
+          expr: try_variant_get(data, '$.filetype', 'STRING')
+        - name: web_filename
+          expr: try_variant_get(data, '$.filename', 'STRING')
+        - name: web_referer
+          expr: try_variant_get(data, '$.referer', 'STRING')
+        - name: web_srcip_country
+          expr: try_variant_get(data, '$.srcip_country', 'STRING')
+        - name: web_ssldecrypted
+          expr: try_variant_get(data, '$.ssldecrypted', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
@@ -445,13 +455,21 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'web_dept',     web_dept,
-            'web_urlcat',   web_urlcat,
-            'web_bamd5',    web_bamd5,
-            'web_threat',   web_threat,
-            'web_location', web_location,
-            'web_duration', web_duration,
-            'web_proto',    web_proto
+            'web_dept',         web_dept,
+            'web_urlcat',       web_urlcat,
+            'web_bamd5',        web_bamd5,
+            'web_threat',       web_threat,
+            'web_location',     web_location,
+            'web_rulelabel',    web_rulelabel,
+            'web_reason',       web_reason,
+            'web_malwarecat',   web_malwarecat,
+            'web_sha256',       web_sha256,
+            'web_filetype',     web_filetype,
+            'web_filename',     web_filename,
+            'web_referer',      web_referer,
+            'web_srcip_country', web_srcip_country,
+            'web_ssldecrypted', web_ssldecrypted,
+            'web_proto',        web_proto
           ))
 
   # ==========================================================================
