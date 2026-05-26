@@ -1,0 +1,1225 @@
+# Zscaler ZIA NSS Logs → OCSF HTTP Activity, Network Activity, DNS Activity, Detection Finding, Data Security Finding
+# Format: JSON text (one record per line) delivered to S3 via Zscaler NSS feeds
+# Covers: Web proxy, firewall, DNS, cloud sandbox, endpoint DLP, and VPN tunnel log feeds
+#         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
+#         and records with leading/trailing whitespace; TRY_PARSE_JSON(TRIM(value)) handles both safely.
+#         All feeds load into one bronze table. Silver tables discriminate by unique field presence:
+#         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
+#         dlpdictnames→endpoint DLP, tunneltype→tunnel.
+# ZIA NSS feed output format overview: https://help.zscaler.com/zia/documentation-knowledgebase/analytics/nss/nss-feeds/formatting-nss-feeds
+# Web log format:          https://help.zscaler.com/zia/nss-feed-output-format-web-logs
+# Firewall log format:     https://help.zscaler.com/zia/nss-feed-output-format-firewall-logs
+# DNS log format:          https://help.zscaler.com/zia/nss-feed-output-format-dns-logs
+# Sandbox log format:      https://help.zscaler.com/zia/nss-feed-output-format-sandbox-verdict-logs
+# Endpoint DLP log format: https://help.zscaler.com/zia/nss-feed-output-format-endpoint-dlp-logs
+# Tunnel log format:       https://help.zscaler.com/zia/nss-feed-output-format-tunnel-logs
+name: zscaler_zia
+title: "Zscaler ZIA NSS Logs"
+description: "Zscaler Internet Access NSS log feeds — web proxy, firewall, DNS, sandbox, endpoint DLP, and VPN tunnel events"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/zscaler/zia/   # CHANGE ME
+  format: text
+
+bronze:
+  name: zscaler_zia_bronze
+  clusterBy: [time]
+  preTransform:
+    # Pass 1: parse raw text → VARIANT. Engine auto-injects _metadata here.
+    # TRY_PARSE_JSON(TRIM(value)) tolerates malformed JSON and leading/trailing
+    # whitespace that Zscaler NSS occasionally emits. Returns NULL on bad records;
+    # these are filtered in silver by data IS NOT NULL checks.
+    -
+      - "TRY_CAST(TRY_PARSE_JSON(TRIM(value)) AS VARIANT) AS data"
+    # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
+    # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
+    # COALESCE across Zscaler time fields: epochtime (most feeds, Unix seconds),
+    # logTimestamp (sandbox feed, Unix milliseconds), datetime (string fallback),
+    # feedtime (NSS delivery timestamp, string fallback).
+    -
+      - CAST('zscaler' AS STRING) AS source
+      - CAST('zia' AS STRING) AS sourcetype
+      - >-
+        COALESCE(
+          timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE)),
+          timestamp_millis(TRY_CAST(try_variant_get(data, '$.logTimestamp', 'STRING') AS BIGINT)),
+          to_timestamp(try_variant_get(data, '$.time', 'STRING'), 'EEE MMM d HH:mm:ss yyyy'),
+          TRY_CAST(try_variant_get(data, '$.datetime', 'STRING') AS TIMESTAMP),
+          to_timestamp(try_variant_get(data, '$.datetime', 'STRING'), 'dd/MMM/yyyy HH:mm:ss'),
+          to_timestamp(regexp_replace(try_variant_get(data, '$.feedtime', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
+          TRY_CAST(try_variant_get(data, '$.feedtime', 'STRING') AS TIMESTAMP)
+        ) AS time
+      - "data"
+      - "_metadata"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                     #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    # ==========================================================================
+    # WEB SILVER — Zscaler web proxy / URL filtering feed
+    # ==========================================================================
+    - name: zscaler_web_silver
+      clusterBy: [time]
+      filter: "data IS NOT NULL AND try_variant_get(data, '$.reqmethod', 'string') IS NOT NULL"
+      fields:
+        - name: web_user
+          expr: try_variant_get(data, '$.login', 'STRING')
+        - name: web_dept
+          expr: try_variant_get(data, '$.dept', 'STRING')
+        - name: web_cip
+          expr: try_variant_get(data, '$.cip', 'STRING')
+        - name: web_serverip
+          expr: try_variant_get(data, '$.sip', 'STRING')
+        - name: web_host
+          expr: try_variant_get(data, '$.host', 'STRING')
+        - name: web_url
+          expr: try_variant_get(data, '$.url', 'STRING')
+        - name: web_reqmethod
+          expr: try_variant_get(data, '$.reqmethod', 'STRING')
+        - name: web_status
+          expr: "TRY_CAST(try_variant_get(data, '$.respcode', 'STRING') AS INT)"
+        - name: web_reqsize
+          expr: "TRY_CAST(try_variant_get(data, '$.reqsize', 'STRING') AS INT)"
+        - name: web_respsize
+          expr: "TRY_CAST(try_variant_get(data, '$.respsize', 'STRING') AS INT)"
+        - name: web_ua
+          expr: try_variant_get(data, '$.ua', 'STRING')
+        - name: web_action
+          expr: try_variant_get(data, '$.action', 'STRING')
+        - name: web_threat
+          expr: try_variant_get(data, '$.threatname', 'STRING')
+        - name: web_bamd5
+          expr: try_variant_get(data, '$.bamd5', 'STRING')
+        - name: web_appname
+          expr: try_variant_get(data, '$.appname', 'STRING')
+        - name: web_urlcat
+          expr: try_variant_get(data, '$.urlcat', 'STRING')
+        - name: web_proto
+          expr: try_variant_get(data, '$.proto', 'STRING')
+        - name: web_port
+          expr: "TRY_CAST(try_variant_get(data, '$.srv_dport', 'STRING') AS INT)"
+        - name: web_duration
+          expr: "TRY_CAST(try_variant_get(data, '$.duration', 'STRING') AS BIGINT)"
+        - name: web_location
+          expr: try_variant_get(data, '$.location', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ==========================================================================
+    # FIREWALL SILVER — Zscaler Cloud Firewall feed
+    # ==========================================================================
+    - name: zscaler_firewall_silver
+      clusterBy: [time]
+      filter: "data IS NOT NULL AND try_variant_get(data, '$.csip', 'string') IS NOT NULL"
+      fields:
+        - name: fw_csip
+          expr: try_variant_get(data, '$.csip', 'STRING')
+        - name: fw_cdip
+          expr: try_variant_get(data, '$.cdip', 'STRING')
+        - name: fw_csport
+          expr: "TRY_CAST(try_variant_get(data, '$.csport', 'STRING') AS INT)"
+        - name: fw_cdport
+          expr: "TRY_CAST(try_variant_get(data, '$.cdport', 'STRING') AS INT)"
+        - name: fw_ssip
+          expr: try_variant_get(data, '$.ssip', 'STRING')
+        - name: fw_sdip
+          expr: try_variant_get(data, '$.sdip', 'STRING')
+        - name: fw_ssport
+          expr: "TRY_CAST(try_variant_get(data, '$.ssport', 'STRING') AS INT)"
+        - name: fw_sdport
+          expr: "TRY_CAST(try_variant_get(data, '$.sdport', 'STRING') AS INT)"
+        - name: fw_proto
+          expr: try_variant_get(data, '$.ipproto', 'STRING')
+        - name: fw_action
+          expr: try_variant_get(data, '$.action', 'STRING')
+        - name: fw_rulelabel
+          expr: try_variant_get(data, '$.rulelabel', 'STRING')
+        - name: fw_user
+          expr: try_variant_get(data, '$.login', 'STRING')
+        - name: fw_dept
+          expr: try_variant_get(data, '$.dept', 'STRING')
+        - name: fw_inbytes
+          expr: "TRY_CAST(try_variant_get(data, '$.inbytes', 'STRING') AS BIGINT)"
+        - name: fw_outbytes
+          expr: "TRY_CAST(try_variant_get(data, '$.outbytes', 'STRING') AS BIGINT)"
+        - name: fw_avgduration
+          expr: "TRY_CAST(try_variant_get(data, '$.avgduration', 'STRING') AS BIGINT)"
+        - name: fw_networkapp
+          expr: try_variant_get(data, '$.nwapp', 'STRING')
+        - name: fw_nataction
+          expr: try_variant_get(data, '$.dnat', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ==========================================================================
+    # DNS SILVER — Zscaler DNS security feed
+    # ==========================================================================
+    - name: zscaler_dns_silver
+      clusterBy: [time]
+      filter: "data IS NOT NULL AND try_variant_get(data, '$.req', 'string') IS NOT NULL"
+      fields:
+        - name: dns_cip
+          expr: try_variant_get(data, '$.cip', 'STRING')
+        - name: dns_sip
+          expr: try_variant_get(data, '$.sip', 'STRING')
+        - name: dns_dns_req
+          expr: try_variant_get(data, '$.req', 'STRING')
+        - name: dns_dns_resp
+          expr: try_variant_get(data, '$.res', 'STRING')
+        - name: dns_dns_reqtype
+          expr: try_variant_get(data, '$.reqtype', 'STRING')
+        - name: dns_action
+          expr: try_variant_get(data, '$.reqaction', 'STRING')
+        - name: dns_dept
+          expr: try_variant_get(data, '$.dept', 'STRING')
+        - name: dns_user
+          expr: try_variant_get(data, '$.login', 'STRING')
+        - name: dns_urlcat
+          expr: try_variant_get(data, '$.domcat', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ==========================================================================
+    # SANDBOX SILVER — Zscaler Cloud Sandbox feed
+    # ==========================================================================
+    - name: zscaler_sandbox_silver
+      clusterBy: [time]
+      filter: "data IS NOT NULL AND try_variant_get(data, '$.verdict', 'string') IS NOT NULL"
+      fields:
+        - name: sbx_md5
+          expr: try_variant_get(data, '$.fileMd5', 'STRING')
+        - name: sbx_sha256
+          expr: try_variant_get(data, '$.fileSha256', 'STRING')
+        - name: sbx_filetype
+          expr: try_variant_get(data, '$.downloadFileType', 'STRING')
+        - name: sbx_verdict
+          expr: try_variant_get(data, '$.verdict', 'STRING')
+        - name: sbx_user
+          expr: try_variant_get(data, '$.userName', 'STRING')
+        - name: sbx_threatname
+          expr: try_variant_get(data, '$.threatName', 'STRING')
+        - name: sbx_dept
+          expr: try_variant_get(data, '$.departmentName', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ==========================================================================
+    # ENDPOINT DLP SILVER — Zscaler Endpoint DLP feed
+    # ==========================================================================
+    - name: zscaler_edlp_silver
+      clusterBy: [time]
+      filter: "data IS NOT NULL AND try_variant_get(data, '$.dlpdictnames', 'string') IS NOT NULL"
+      fields:
+        - name: edlp_user
+          expr: try_variant_get(data, '$.user', 'STRING')
+        - name: edlp_hostname
+          expr: try_variant_get(data, '$.devicehostname', 'STRING')
+        - name: edlp_action
+          expr: try_variant_get(data, '$.actiontaken', 'STRING')
+        - name: edlp_dlpdict
+          expr: try_variant_get(data, '$.dlpdictnames', 'STRING')
+        - name: edlp_dlpeng
+          expr: try_variant_get(data, '$.dlpengnames', 'STRING')
+        - name: edlp_dlpidentifier
+          expr: try_variant_get(data, '$.dlpidentifier', 'STRING')
+        - name: edlp_filename
+          expr: try_variant_get(data, '$.itemname', 'STRING')
+        - name: edlp_filepath
+          expr: try_variant_get(data, '$.filesrcpath', 'STRING')
+        - name: edlp_filemd5
+          expr: try_variant_get(data, '$.filemd5', 'STRING')
+        - name: edlp_filedoctype
+          expr: try_variant_get(data, '$.filedoctype', 'STRING')
+        - name: edlp_dept
+          expr: try_variant_get(data, '$.department', 'STRING')
+        - name: edlp_channel
+          expr: try_variant_get(data, '$.channel', 'STRING')
+        - name: edlp_severity
+          expr: try_variant_get(data, '$.severity', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # ==========================================================================
+    # TUNNEL SILVER — Zscaler VPN tunnel events (GRE/IPSec site-to-site)
+    # ==========================================================================
+    - name: zscaler_tunnel_silver
+      clusterBy: [time]
+      filter: "data IS NOT NULL AND try_variant_get(data, '$.tunneltype', 'string') IS NOT NULL"
+      fields:
+        - name: tunnel_type
+          expr: try_variant_get(data, '$.tunneltype', 'STRING')
+        - name: tunnel_event
+          expr: try_variant_get(data, '$.event', 'STRING')
+        - name: tunnel_eventreason
+          expr: try_variant_get(data, '$.eventreason', 'STRING')
+        - name: tunnel_oloc
+          expr: try_variant_get(data, '$.locationname', 'STRING')
+        - name: tunnel_oip
+          expr: try_variant_get(data, '$.sourceip', 'STRING')
+        - name: tunnel_dip
+          expr: try_variant_get(data, '$.destvip', 'STRING')
+        - name: tunnel_rxbytes
+          expr: "TRY_CAST(try_variant_get(data, '$.rxbytes', 'STRING') AS BIGINT)"
+        - name: tunnel_txbytes
+          expr: "TRY_CAST(try_variant_get(data, '$.txbytes', 'STRING') AS BIGINT)"
+        - name: tunnel_rxpackets
+          expr: "TRY_CAST(try_variant_get(data, '$.rxpackets', 'STRING') AS BIGINT)"
+        - name: tunnel_txpackets
+          expr: "TRY_CAST(try_variant_get(data, '$.txpackets', 'STRING') AS BIGINT)"
+        - name: tunnel_user
+          expr: try_variant_get(data, '$.vpncredentialname', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                       #
+# --------------------------------------------------------------------------- #
+
+gold:
+  # ==========================================================================
+  # HTTP ACTIVITY — Zscaler web proxy events (class_uid 4002)
+  # ==========================================================================
+  - name: http_activity
+    flow_name: http_activity_web
+    input: zscaler_web_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Request
+      - name: activity
+        literal: Request
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4002 AS INT)
+      - name: class_name
+        literal: HTTP Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN web_status >= 500      THEN 4
+            WHEN web_status >= 400      THEN 3
+            WHEN web_threat IS NOT NULL THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 4 THEN 'High'
+            WHEN 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      # ------------ Action / Disposition (defined before status_id so it can reference action_id) ------------
+      - name: action_id
+        expr: |
+          CAST(CASE UPPER(web_action)
+            WHEN 'ALLOW'   THEN 1
+            WHEN 'ALLOWED' THEN 1
+            WHEN 'BLOCK'   THEN 2
+            WHEN 'BLOCKED' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1 THEN 'Allowed'
+            WHEN 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        from: action_id
+      - name: disposition
+        from: action
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 2     THEN 2
+            WHEN web_status >= 400 THEN 2
+            WHEN action_id = 0     THEN 0
+            ELSE 1
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(action, 'Unknown'), ' ',
+            COALESCE(web_reqmethod, ''), ' ',
+            COALESCE(web_url, ''),
+            ' by ', COALESCE(web_user, 'unknown'))
+      # ------------ HTTP Request / Response ------------
+      - name: http_request.http_method
+        from: web_reqmethod
+      - name: http_request.url
+        from: web_url
+      - name: http_request.user_agent
+        from: web_ua
+      - name: http_request.length
+        from: web_reqsize
+      - name: http_response.code
+        from: web_status
+      - name: http_response.length
+        from: web_respsize
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: web_cip
+      - name: dst_endpoint.ip
+        from: web_serverip
+      - name: dst_endpoint.hostname
+        from: web_host
+      - name: dst_endpoint.port
+        from: web_port
+      # ------------ App ------------
+      - name: app_name
+        from: web_appname
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip',       'type', 'IP Address',       'value', web_cip),
+            named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname',          'value', web_host),
+            named_struct('name', 'http_request.url',      'type', 'URL String',        'value', web_url),
+            named_struct('name', 'actor.user.name',       'type', 'User Name',         'value', web_user),
+            named_struct('name', 'http_request.user_agent', 'type', 'HTTP User-Agent', 'value', web_ua)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'web_dept',     web_dept,
+            'web_urlcat',   web_urlcat,
+            'web_bamd5',    web_bamd5,
+            'web_threat',   web_threat,
+            'web_location', web_location,
+            'web_duration', web_duration,
+            'web_proto',    web_proto
+          ))
+
+  # ==========================================================================
+  # NETWORK ACTIVITY — Zscaler firewall events (class_uid 4001)
+  # ==========================================================================
+  - name: network_activity
+    flow_name: network_activity_firewall
+    input: zscaler_firewall_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(5 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: activity
+        literal: Traffic
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Action / Disposition (defined before status_id so it can reference action_id) ------------
+      - name: action_id
+        expr: |
+          CAST(CASE UPPER(fw_action)
+            WHEN 'ALLOW'   THEN 1
+            WHEN 'ALLOWED' THEN 1
+            WHEN 'BLOCK'   THEN 2
+            WHEN 'BLOCKED' THEN 2
+            WHEN 'DROP'    THEN 2
+            WHEN 'DROPPED' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1 THEN 'Allowed'
+            WHEN 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        from: action_id
+      - name: disposition
+        from: action
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 2 THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 1 THEN 1
+            WHEN action_id = 2 THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(action, 'Unknown'), ' ',
+            COALESCE(LOWER(fw_proto), ''), ' ',
+            COALESCE(fw_csip, ''), ':', COALESCE(CAST(fw_csport AS STRING), ''),
+            ' -> ',
+            COALESCE(fw_cdip, ''), ':', COALESCE(CAST(fw_cdport AS STRING), ''),
+            ' rule=', COALESCE(fw_rulelabel, ''))
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: fw_csip
+      - name: src_endpoint.port
+        from: fw_csport
+      - name: dst_endpoint.ip
+        from: fw_cdip
+      - name: dst_endpoint.port
+        from: fw_cdport
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: LOWER(fw_proto)
+      - name: connection_info.protocol_num
+        expr: |
+          CAST(CASE UPPER(fw_proto)
+            WHEN 'TCP'  THEN 6
+            WHEN 'UDP'  THEN 17
+            WHEN 'ICMP' THEN 1
+            ELSE NULL
+          END AS INT)
+      # ------------ Traffic ------------
+      - name: traffic.bytes_in
+        from: fw_inbytes
+      - name: traffic.bytes_out
+        from: fw_outbytes
+      # ------------ Policy ------------
+      - name: policy.name
+        from: fw_rulelabel
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address',   'value', fw_csip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address',   'value', fw_cdip),
+            named_struct('name', 'policy.name',     'type', 'Resource UID', 'value', fw_rulelabel),
+            named_struct('name', 'actor.user.name', 'type', 'User Name',    'value', fw_user)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'fw_dept',       fw_dept,
+            'fw_ssip',       fw_ssip,
+            'fw_sdip',       fw_sdip,
+            'fw_ssport',     fw_ssport,
+            'fw_sdport',     fw_sdport,
+            'fw_avgduration', fw_avgduration,
+            'fw_networkapp', fw_networkapp,
+            'fw_nataction',  fw_nataction
+          ))
+
+  # ==========================================================================
+  # DNS ACTIVITY — Zscaler DNS security events (class_uid 4003)
+  # ==========================================================================
+  - name: dns_activity
+    flow_name: dns_activity_dns
+    input: zscaler_dns_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Query
+      - name: activity
+        literal: Query
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4003 AS INT)
+      - name: class_name
+        literal: DNS Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      # ------------ Action / Disposition (defined before status_id so it can reference action_id) ------------
+      - name: action_id
+        expr: |
+          CAST(CASE UPPER(dns_action)
+            WHEN 'ALLOW'   THEN 1
+            WHEN 'ALLOWED' THEN 1
+            WHEN 'BLOCK'   THEN 2
+            WHEN 'BLOCKED' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1 THEN 'Allowed'
+            WHEN 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        from: action_id
+      - name: disposition
+        from: action
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 1 THEN 1
+            WHEN action_id = 2 THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(action, 'Unknown'), ' DNS ',
+            COALESCE(dns_dns_reqtype, ''), ' query for ',
+            COALESCE(dns_dns_req, ''),
+            ' by ', COALESCE(dns_user, 'unknown'))
+      # ------------ DNS query / response ------------
+      - name: query.hostname
+        from: dns_dns_req
+      - name: query.type
+        from: dns_dns_reqtype
+      - name: query.class
+        literal: IN
+      - name: query.opcode
+        literal: Query
+      - name: query.opcode_id
+        expr: CAST(0 AS INT)
+      - name: answers
+        expr: |
+          filter(array(
+            named_struct(
+              'rdata',      dns_dns_resp,
+              'type',       dns_dns_reqtype,
+              'class',      'IN',
+              'ttl',        CAST(NULL AS INT),
+              'packet_uid', CAST(NULL AS INT),
+              'flag_ids',   CAST(NULL AS ARRAY<INT>),
+              'flags',      CAST(NULL AS ARRAY<STRING>)
+            )
+          ), x -> x.rdata IS NOT NULL)
+      - name: rcode_id
+        expr: |
+          CAST(CASE UPPER(dns_action)
+            WHEN 'ALLOW'   THEN 0
+            WHEN 'ALLOWED' THEN 0
+            WHEN 'BLOCK'   THEN 5
+            WHEN 'BLOCKED' THEN 5
+            ELSE 99
+          END AS INT)
+      - name: rcode
+        expr: |
+          CASE rcode_id
+            WHEN 0  THEN 'NoError'
+            WHEN 5  THEN 'Refused'
+            ELSE 'Other'
+          END
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: dns_cip
+      - name: dst_endpoint.ip
+        from: dns_sip
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', dns_cip),
+            named_struct('name', 'query.hostname',  'type', 'Hostname',   'value', dns_dns_req),
+            named_struct('name', 'actor.user.name', 'type', 'User Name',  'value', dns_user)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'dns_dept',   dns_dept,
+            'dns_urlcat', dns_urlcat
+          ))
+
+  # ==========================================================================
+  # DETECTION FINDING — Zscaler Cloud Sandbox events (class_uid 2004)
+  # ==========================================================================
+  - name: detection_finding
+    flow_name: detection_finding_sandbox
+    input: zscaler_sandbox_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE UPPER(sbx_verdict)
+            WHEN 'MALICIOUS'  THEN 4
+            WHEN 'SUSPICIOUS' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 4 THEN 'High'
+            WHEN 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      # ------------ Status ------------
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: New
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE UPPER(sbx_verdict)
+            WHEN 'MALICIOUS'  THEN 2
+            WHEN 'SUSPICIOUS' THEN 2
+            ELSE 1
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 2 THEN 'Denied'
+            ELSE 'Allowed'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE UPPER(sbx_verdict)
+            WHEN 'MALICIOUS'  THEN 2
+            WHEN 'SUSPICIOUS' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE disposition_id
+            WHEN 2 THEN 'Blocked'
+            WHEN 3 THEN 'Quarantined'
+            ELSE 'Allowed'
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            'Sandbox verdict: ', COALESCE(sbx_verdict, 'Unknown'),
+            CASE WHEN sbx_threatname IS NOT NULL THEN concat(' threat=', sbx_threatname) ELSE '' END)
+      # ------------ Finding info ------------
+      - name: finding_info.title
+        expr: "COALESCE(sbx_threatname, concat('Sandbox verdict: ', COALESCE(sbx_verdict, 'Unknown')))"
+      - name: finding_info.uid
+        from: sbx_md5
+      - name: finding_info.desc
+        expr: |
+          concat(
+            'verdict=', COALESCE(sbx_verdict, ''),
+            ' filetype=', COALESCE(sbx_filetype, ''))
+      # ------------ Confidence ------------
+      - name: confidence_id
+        expr: |
+          CAST(CASE UPPER(sbx_verdict)
+            WHEN 'MALICIOUS'  THEN 3
+            WHEN 'SUSPICIOUS' THEN 2
+            ELSE 1
+          END AS INT)
+      - name: confidence
+        expr: |
+          CASE confidence_id
+            WHEN 3 THEN 'High'
+            WHEN 2 THEN 'Medium'
+            ELSE 'Low'
+          END
+
+      # ------------ Actor ------------
+      - name: actor.user.name
+        from: sbx_user
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'actor.user.name',    'type', 'User Name',  'value', sbx_user),
+            named_struct('name', 'file.hashes.md5',    'type', 'Hash',       'value', sbx_md5),
+            named_struct('name', 'file.hashes.sha256', 'type', 'Hash',       'value', sbx_sha256)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'sbx_dept',    sbx_dept,
+            'sbx_verdict', sbx_verdict,
+            'sbx_filetype', sbx_filetype,
+            'sbx_md5',     sbx_md5,
+            'sbx_sha256',  sbx_sha256
+          ))
+
+  # ==========================================================================
+  # DATA SECURITY FINDING — Zscaler Endpoint DLP events (class_uid 2006)
+  # ==========================================================================
+  - name: data_security_finding
+    flow_name: data_security_finding_edlp
+    input: zscaler_edlp_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2006 AS INT)
+      - name: class_name
+        literal: Data Security Finding
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE LOWER(edlp_severity)
+            WHEN 'high'   THEN 4
+            WHEN 'medium' THEN 3
+            WHEN 'low'    THEN 2
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 4 THEN 'High'
+            WHEN 3 THEN 'Medium'
+            WHEN 2 THEN 'Low'
+            ELSE 'Informational'
+          END
+      # ------------ Status ------------
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: New
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE UPPER(edlp_action)
+            WHEN 'ALLOW'   THEN 1
+            WHEN 'ALLOWED' THEN 1
+            WHEN 'BLOCK'   THEN 2
+            WHEN 'BLOCKED' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1 THEN 'Allowed'
+            WHEN 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE action_id
+            WHEN 1 THEN 1
+            WHEN 2 THEN 2
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE disposition_id
+            WHEN 1 THEN 'Allowed'
+            WHEN 2 THEN 'Blocked'
+            ELSE 'Unknown'
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            'DLP ', COALESCE(action, 'Unknown'), ': ',
+            COALESCE(edlp_dlpdict, 'policy violation'),
+            ' via ', COALESCE(edlp_channel, 'unknown channel'),
+            ' by ', COALESCE(edlp_user, 'unknown'))
+      # ------------ Finding info ------------
+      - name: finding_info.title
+        expr: "COALESCE(edlp_dlpdict, 'DLP Policy Violation')"
+      - name: finding_info.uid
+        expr: "COALESCE(edlp_dlpidentifier, edlp_filemd5)"
+      - name: finding_info.desc
+        expr: |
+          concat(
+            'dlpdict=', COALESCE(edlp_dlpdict, ''),
+            ' dlpeng=', COALESCE(edlp_dlpeng, ''),
+            ' channel=', COALESCE(edlp_channel, ''),
+            ' action=', COALESCE(edlp_action, ''))
+      # ------------ File ------------
+      - name: file.name
+        from: edlp_filename
+      - name: file.path
+        from: edlp_filepath
+      # ------------ Device / Actor ------------
+      - name: device.hostname
+        from: edlp_hostname
+      - name: actor.user.name
+        from: edlp_user
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', edlp_user),
+            named_struct('name', 'device.hostname', 'type', 'Hostname',  'value', edlp_hostname),
+            named_struct('name', 'file.name',       'type', 'File Name', 'value', edlp_filename)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'edlp_dept',          edlp_dept,
+            'edlp_dlpeng',        edlp_dlpeng,
+            'edlp_dlpidentifier', edlp_dlpidentifier,
+            'edlp_filemd5',       edlp_filemd5,
+            'edlp_filedoctype',   edlp_filedoctype,
+            'edlp_channel',       edlp_channel,
+            'edlp_severity',      edlp_severity
+          ))
+
+  # ==========================================================================
+  # NETWORK ACTIVITY — Zscaler VPN tunnel events (class_uid 4001)
+  # Covers GRE/IPSec site-to-site tunnels from branch offices to Zscaler PoPs.
+  # activity_id is driven by the tunnel lifecycle event (Phase 1/2 up/down/rekey).
+  # ==========================================================================
+  - name: network_activity
+    flow_name: network_activity_tunnel
+    input: zscaler_tunnel_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: |
+          CAST(CASE UPPER(tunnel_event)
+            WHEN 'PHASE1_UP'    THEN 1
+            WHEN 'PHASE2_UP'    THEN 1
+            WHEN 'PHASE1_DOWN'  THEN 2
+            WHEN 'PHASE2_DOWN'  THEN 2
+            WHEN 'PHASE2_REKEY' THEN 99
+            WHEN 'HEARTBEAT'    THEN 5
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Open'
+            WHEN 2 THEN 'Close'
+            WHEN 5 THEN 'Traffic'
+            ELSE 'Other'
+          END
+      - name: activity
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Open'
+            WHEN 2 THEN 'Close'
+            WHEN 5 THEN 'Traffic'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity — DOWN events indicate disruption ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE UPPER(tunnel_event)
+            WHEN 'PHASE1_DOWN' THEN 3
+            WHEN 'PHASE2_DOWN' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      # ------------ Status / Action / Disposition ------------
+      - name: action_id
+        expr: CAST(1 AS INT)
+      - name: action
+        literal: Allowed
+      - name: disposition_id
+        expr: CAST(1 AS INT)
+      - name: disposition
+        literal: Allowed
+      - name: status_id
+        expr: |
+          CAST(CASE UPPER(tunnel_event)
+            WHEN 'PHASE1_DOWN' THEN 2
+            WHEN 'PHASE2_DOWN' THEN 2
+            ELSE 1
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_detail
+        from: tunnel_eventreason
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(tunnel_event, 'Tunnel event'), ': ',
+            COALESCE(tunnel_oloc, ''),
+            ' (', COALESCE(tunnel_type, ''), ')',
+            CASE WHEN tunnel_eventreason IS NOT NULL
+              THEN concat(' reason=', tunnel_eventreason)
+              ELSE ''
+            END)
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: tunnel_oip
+      - name: src_endpoint.location.city
+        from: tunnel_oloc
+      - name: dst_endpoint.ip
+        from: tunnel_dip
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: LOWER(tunnel_type)
+      # ------------ Traffic ------------
+      - name: traffic.bytes_in
+        from: tunnel_rxbytes
+      - name: traffic.bytes_out
+        from: tunnel_txbytes
+      - name: traffic.packets_in
+        from: tunnel_rxpackets
+      - name: traffic.packets_out
+        from: tunnel_txpackets
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', tunnel_oip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', tunnel_dip)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'tunnel_user', tunnel_user
+          ))
