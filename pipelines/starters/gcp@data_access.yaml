@@ -388,8 +388,6 @@ gold:
             ' [', COALESCE(CAST(protoPayload_status_code AS STRING), 'OK'), ']')
       # ------------ File ------------
       # resourceName format: projects/_/buckets/{bucket}/objects/{object-key}
-      - name: file.uid
-        from: protoPayload_resourceName
       - name: file.name
         expr: REGEXP_EXTRACT(protoPayload_resourceName, '/([^/]+)$', 1)
       - name: file.path
@@ -400,18 +398,6 @@ gold:
               THEN concat('/', COALESCE(REGEXP_EXTRACT(protoPayload_resourceName, '/objects/(.+)$', 1), ''))
               ELSE ''
             END)
-      - name: file.type_id
-        expr: |
-          CAST(CASE
-            WHEN protoPayload_resourceName LIKE '%/objects/%' THEN 1
-            ELSE 0
-          END AS INT)
-      - name: file.type
-        expr: |
-          CASE
-            WHEN protoPayload_resourceName LIKE '%/objects/%' THEN 'Regular File'
-            ELSE 'Unknown'
-          END
       # ------------ Actor ------------
       - name: actor.user.name
         from: protoPayload_authenticationInfo_principalEmail
@@ -420,8 +406,6 @@ gold:
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
         from: protoPayload_requestMetadata_callerIp
-      - name: http_request.user_agent
-        from: protoPayload_requestMetadata_callerSuppliedUserAgent
       # ------------ Cloud context ------------
       - name: cloud.provider
         literal: Google
