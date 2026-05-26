@@ -344,6 +344,14 @@ silver:
           expr: "TRY_CAST(try_variant_get(data, '$.txpackets', 'STRING') AS BIGINT)"
         - name: tunnel_user
           expr: try_variant_get(data, '$.vpncredentialname', 'STRING')
+        - name: tunnel_lifetime
+          expr: "TRY_CAST(try_variant_get(data, '$.lifetime', 'STRING') AS BIGINT)"
+        - name: tunnel_dpdrec
+          expr: "TRY_CAST(try_variant_get(data, '$.dpdrec', 'STRING') AS INT)"
+        - name: tunnel_srcport
+          expr: "TRY_CAST(try_variant_get(data, '$.srcport', 'STRING') AS INT)"
+        - name: tunnel_algo
+          expr: try_variant_get(data, '$.algo', 'STRING')
       utils:
         unreferencedColumns:
           preserve: true
@@ -1319,5 +1327,9 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'tunnel_user', tunnel_user
+            'tunnel_user',     tunnel_user,
+            'tunnel_lifetime', tunnel_lifetime,
+            'tunnel_dpdrec',   tunnel_dpdrec,
+            'tunnel_srcport',  tunnel_srcport,
+            'tunnel_algo',     tunnel_algo
           ))
