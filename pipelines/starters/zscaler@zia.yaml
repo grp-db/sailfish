@@ -16,7 +16,7 @@
 #
 # REQUIRED pipeline/cluster Spark config:
 #   spark.sql.legacy.timeParserPolicy = LEGACY
-# Zscaler NSS emits timestamps in ctime format (e.g. "Tue May 12 23:55:43 2026") using locale-sensitive
+# Zscaler NSS emits timestamps in the format "Tue May 12 23:55:43 2026" using locale-sensitive
 # EEE/MMM patterns that Spark 3 rejects in strict mode. Set this in your bundle's sdp.yml or sss.yml:
 #   configuration:
 #     spark.sql.legacy.timeParserPolicy: LEGACY
@@ -43,8 +43,8 @@ bronze:
     # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
     # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
     # COALESCE across Zscaler time fields (priority order matches observed customer data):
-    #   time      — ctime string e.g. "Tue May 12 23:55:43 2026"; web/firewall/DNS/sandbox/DLP; requires LEGACY
-    #   datetime  — tunnel logs only; same ctime format e.g. "Mon Oct 16 22:55:48 2023"; requires LEGACY
+    #   time      — e.g. "Tue May 12 23:55:43 2026"; web/firewall/DNS/sandbox/DLP; requires LEGACY parser policy
+    #   datetime  — tunnel logs only; e.g. "Mon Oct 16 22:55:48 2023"; requires LEGACY parser policy
     #   epochtime — Unix seconds; present in spec but not seen in customer logs; kept as fallback
     -
       - CAST('zscaler' AS STRING) AS source
