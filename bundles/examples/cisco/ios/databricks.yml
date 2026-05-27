@@ -23,6 +23,15 @@ include:
 # Syncs src/ and pipelines/ from the repo root alongside this bundle directory.
 # DABs uses the nearest common ancestor (repo root) as the sync root, so all
 # three folders land directly under ${workspace.file_path}/ on deploy.
+#
+# NOTE: DABs does not support variable interpolation in sync.paths, so paths
+# must be static strings. By default the entire pipelines/ tree is synced,
+# which means all source/source_type preset folders land in the shared workspace
+# location. To reduce the footprint to just this pipeline's preset, replace the
+# last entry with the two specific subdirectories below:
+#
+#   - ../../../../pipelines/examples/cisco/ios
+#   - ../../../../pipelines/customers/cisco/ios   # omit if unused
 sync:
   paths:
     - .

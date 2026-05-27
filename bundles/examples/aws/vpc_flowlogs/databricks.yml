@@ -20,9 +20,18 @@ include:
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── File sync ──────────────────────────────────────────────────────────────────
-# Syncs src/ and pipelines/ from the repo root. The bundle now lives under
+# Syncs src/ and pipelines/ from the repo root. The bundle lives under
 # bundles/examples/<source>/<source_type>/ — four levels deep — so paths walk
 # four `..` segments up to the repo root.
+#
+# NOTE: DABs does not support variable interpolation in sync.paths, so paths
+# must be static strings. By default the entire pipelines/ tree is synced,
+# which means all source/source_type preset folders land in the shared workspace
+# location. To reduce the footprint to just this pipeline's preset, replace the
+# last entry with the two specific subdirectories below:
+#
+#   - ../../../../pipelines/examples/aws/vpc_flowlogs
+#   - ../../../../pipelines/customers/aws/vpc_flowlogs   # omit if unused
 sync:
   paths:
     - .

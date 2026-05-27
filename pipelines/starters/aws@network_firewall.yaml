@@ -144,7 +144,7 @@ gold:
   # ==========================================================================
   - name: network_activity
     input: aws_network_firewall_silver
-    filter: event_event_type = 'flow'
+    filter: event_event_type = 'netflow'
     fields:
       - name: time
         from: time
