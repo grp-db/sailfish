@@ -7,8 +7,9 @@ DSL Lite is a declarative data pipeline framework for ingesting and normalizing 
 ## Repository Structure
 
 - `src/` — Core pipeline engine (DSL parser, medallion orchestration)
-- `pipelines/<source>/<source_type>/preset.yaml` — Data ingestion presets (one per log source)
-- `pipelines/templates/preset.yaml` — Annotated template for new presets
+- `pipelines/<collection>/<source>/<source_type>/preset.yaml` — Data ingestion presets; `<collection>` is `examples`, `starters`, or `customers`
+- `pipelines/starters/` — Ready-to-use starter presets for common log sources; copy one as the base for a new customer preset
+- `pipelines/templates/preset.yaml` — Annotated scaffold for new presets
 - `bundles/` — Declarative Automation Bundle definitions for deployment
 - `ocsf/` — Ready-made OCSF field lists for all 22 event classes; `extensions/` subfolder for customer DDL extensions
 - `docs/dsl_lite_features/` — Architecture overview and advanced deployment configuration
@@ -29,12 +30,13 @@ Presets are YAML files that define how raw logs flow through the three layers:
 - **Silver** — parse structured fields from `value` (text) or `data` VARIANT (JSON)
 - **Gold** — map silver columns to OCSF-compliant field paths using dot notation
 
-Use the `dsl-lite` skill when developing or modifying presets — it contains the complete annotated YAML structure, bronze/silver/gold patterns, OCSF mapping reference, lookup join docs, SQL expression templates, and DNS scenario patterns.
+Start by copying the closest matching preset from `pipelines/starters/` as a base, then iterate using `notebooks/explorer/preset_explorer.py` against real sample data. Use the `dsl-lite` skill when developing or modifying presets — it contains the complete annotated YAML structure, bronze/silver/gold patterns, OCSF mapping reference, lookup join docs, SQL expression templates, and DNS scenario patterns.
 
 ## Key Conventions
 
 - `sourcetype` (no underscore) is the Delta column name; `<source_type>` (with underscore) is the placeholder in templates
 - `clusterBy: [time]` is required on every bronze and silver definition
 - `metadata.log_provider` and `metadata.log_name` must always use `literal:` — never `from: source` or `from: sourcetype`
-- Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in preTransform — the engine injects them automatically
+- Do NOT declare `date`, `processed_time`, or `dsl_id` in preTransform — the engine injects them automatically after all preTransform passes complete
+- Do NOT declare `_metadata` in the **first** preTransform pass — the engine auto-injects it. For **multi-pass preTransform** (e.g. CloudTrail, Avro sources with a `bodyField` second parse), include `"_metadata"` explicitly in every pass after the first or it will be dropped by the `selectExpr`
 - Silver `fields:` should only contain columns extracted or derived from the bronze payload — `preserve: true` carries all bronze columns forward automatically
