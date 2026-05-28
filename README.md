@@ -95,7 +95,7 @@ databricks bundle run cisco_ios_sdp -t dev
 DSL Lite ingests from file-based sources via Databricks Auto Loader:
 - **Cloud Storage**: S3, ADLS Gen2, Google Cloud Storage
 - **Databricks Volumes**: Unity Catalog volumes
-- **Log Formats**: JSON, JSON Lines, CSV, Parquet, text/syslog, and more
+- **Log Formats**: JSON, JSON Lines, CSV, Parquet, Avro, text/syslog, and more
 
 ---
 
