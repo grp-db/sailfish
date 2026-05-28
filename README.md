@@ -70,6 +70,7 @@ databricks bundle run cisco_ios_sdp -t dev
 
 ## Development Tools
 
+- **[OCSF DDL](notebooks/ddl/create_ocsf_tables.py)** — creates the OCSF gold tables in Unity Catalog; run once per environment before deploying any pipeline. Supports customer DDL extensions for adding custom columns.
 - **[Preset Agent](notebooks/agent/preset_agent.py)** — generates a first-draft `preset.yaml` from a UC table or raw log samples via the Databricks Foundation Model API; useful when raw data cannot leave the customer environment.
 - **[Preset Explorer](notebooks/explorer/preset_explorer.py)** — run bronze, silver, and gold transforms in batch against sample data, preview outputs, and iterate on YAML before production deployment.
 - **[Pipeline Profiler](notebooks/profiler/pipeline_profiler.py)** — schema diff, null-rate profile, E2E sample run, and OCSF coverage check. Outputs a timestamped Markdown report to a Volume path.
