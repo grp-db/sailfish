@@ -58,10 +58,19 @@ def validate_preset(path: Path) -> list[str]:
     # ── Check for un-replaced placeholders ──────────────────────────────────
     raw = path.read_text()
     import re
+    # Strip comment text (full-line and inline) so instructional comments
+    # (e.g. "# CHANGE ME: /Volumes/<catalog>/..." or "ALTER TABLE <catalog>.<table_name>...")
+    # don't trigger false positives.
+    def strip_comments(line: str) -> str:
+        # Full-line comment — drop entirely
+        if re.match(r"^\s*#", line):
+            return ""
+        # Inline comment — drop from the first whitespace-preceded '#' onwards
+        return re.sub(r"\s#.*$", "", line)
+
+    non_comment = "\n".join(strip_comments(line) for line in raw.splitlines())
     # Only match lowercase-starting tokens — SQL generics (ARRAY<VARIANT>, MAP<K,V>) are all-caps and not placeholders
-    placeholders = set(re.findall(r"<[a-z][a-zA-Z0-9_ /]*>", raw))
-    # Ignore the intentional placeholder comment in the template itself
-    placeholders -= {"<current-user>", "<catalog>", "<schema>"}
+    placeholders = set(re.findall(r"<[a-z][a-zA-Z0-9_ /]*>", non_comment))
     if placeholders:
         errors.append(f"  ✗  Un-replaced placeholders: {', '.join(sorted(placeholders))}")
 
