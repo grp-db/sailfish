@@ -84,7 +84,7 @@ databricks bundle run cisco_ios_sdp -t dev
 - **Agentic AI preset authoring** — generate first-draft presets from UC table schemas and raw log samples
 - **Self-contained deployment** — no dependencies on external DSL infrastructure
 - **OCSF-compliant** — outputs data in Open Cybersecurity Schema Framework format
-- **Multiple execution modes** — Spark Declarative Pipelines (SDP) or standalone Spark jobs (SSS)
+- **Multiple execution modes** — Spark Declarative Pipelines (SDP) or Spark Structured Streaming (SSS)
 - **Flexible input sources** — Databricks Volumes, S3, ADLS, GCS, and more via Auto Loader
 - **Secret management** — reference Databricks Secrets via `{{secrets/<scope>/<key>}}`
 - **Streaming or batch** — run continuously or triggered with `availableNow`
