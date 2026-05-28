@@ -1,132 +1,101 @@
-# Vault - OCSF Template Utilities
+# Vault — Operational Scripts & Guides
 
-This folder contains utility scripts for maintaining and validating OCSF YAML templates, plus lookup table artifacts for enterprise deployments.
+Utility scripts for scaffolding, validating, and maintaining DSL Lite presets and OCSF templates, plus reference guides and customer materials.
+
+---
+
+## Scripts
+
+### `new_preset_bundle.py`
+Databricks notebook that scaffolds a new preset directory and bundle in one step. Run in the workspace — set `SOURCE`, `SOURCE_TYPE`, `VENDOR`, and `LOG_TYPE` and it creates the full directory structure with all placeholders filled in.
+
+---
+
+### `validate_preset.py`
+Validates preset YAML files for structural correctness. Run before deploying a new or modified preset.
+
+```bash
+# Validate all presets under pipelines/
+python3 vault/validate_preset.py
+
+# Validate a single preset
+python3 vault/validate_preset.py pipelines/starters/aws@cloudtrail.yaml
+```
+
+Checks required keys, non-empty `autoloader.inputs`, `bronze.name`, silver transform structure, gold field/input references, and un-replaced `<placeholder>` values. Exit code 0 on pass, 1 on errors.
+
+---
+
+### `check_preset_fields.py`
+**Preset → DDL** validator. Checks that every field a preset's gold tables write actually exists in the OCSF DDL (`notebooks/ddl/create_ocsf_tables.py`). Run when adding or modifying a preset to catch invalid field paths before deployment.
+
+```bash
+# Check all starters
+python3 vault/check_preset_fields.py
+
+# Check a single preset
+python3 vault/check_preset_fields.py pipelines/starters/aws@cloudtrail.yaml
+```
+
+---
+
+### `check_template_fields.py`
+**DDL → OCSF templates** validator. Checks that every column in `create_ocsf_tables.py` has a corresponding entry in the `ocsf/` YAML templates. Run after updating the DDL to see if templates need updating.
+
+```bash
+python3 vault/check_template_fields.py
+```
+
+---
+
+### `add_missing_fields.py`
+Automatically adds missing fields from `create_ocsf_tables.py` to the `ocsf/` YAML templates. Run after `check_template_fields.py` identifies gaps. Modifies templates in place — review changes before committing.
+
+```bash
+python3 vault/add_missing_fields.py
+```
+
+---
+
+### `standardize_category_class.py`
+Standardizes the `category_name`, `category_uid`, `class_name`, `class_uid` block across all `ocsf/` YAML templates to match the [OCSF schema](https://schema.ocsf.io/) UIDs and ordering. Also contains the canonical category/class UID reference table — useful when adding a new OCSF event class.
+
+```bash
+python3 vault/standardize_category_class.py
+```
+
+Modifies templates in place — review changes before committing.
+
+---
+
+## When to Use
+
+| Situation | Script |
+|---|---|
+| Adding or modifying a preset | `validate_preset.py` + `check_preset_fields.py` |
+| Adding a new OCSF event class to DDL | `check_template_fields.py` → `add_missing_fields.py` |
+| Need canonical OCSF category/class UIDs | Reference `standardize_category_class.py` mapping table |
+| Starting a new source/source_type from scratch | `new_preset_bundle.py` notebook |
+
+---
 
 ## lookups/
 
 Reference data for stream-static lookup joins in DSL Lite presets.
 
 | File | Purpose |
-|------|---------|
+|---|---|
 | `data_policy_lookup.sql` | DDL + INSERT example for the data policy lookup table (`feed_id STRING, data_policy VARIANT`) |
 | `data_policy_lookup_example.yaml` | Full preset example showing the data policy lookup join and gold OCSF mapping |
 
-The data policy lookup is the preferred approach for attaching org context and data classification to presets without hardcoding org data. See `.agents/skills/dsl-lite/references/9-data-policy.md` (Pattern B) for the full join configuration and gold mapping.
+See `.agents/skills/dsl-lite/references/9-data-policy.md` (Pattern B) for the full join configuration and gold mapping.
 
 ---
 
-## Scripts
+## Reference Materials
 
-### `validate_preset.py`
-Validates DSL Lite preset YAML files for structural correctness before deployment.
-
-**Usage:**
-```bash
-# Validate all presets under pipelines/
-python3 vault/validate_preset.py
-
-# Validate a single preset
-python3 vault/validate_preset.py pipelines/cisco/ios/preset.yaml
-```
-
-**What it checks:**
-- Required top-level keys: `name`, `autoloader`, `bronze`, `silver`, `gold`
-- `autoloader.inputs` is non-empty and `format` is set
-- `bronze.name` is present; `preTransform` includes a `time` column
-- Each `silver.transform` entry has a `name` and `fields`
-- Each `gold` entry has `name`, `input`, and `fields`; `input` references a defined silver table
-- No un-replaced `<placeholder>` values remain
-
-Exit code 0 if all presets pass, 1 if any errors are found (suitable for CI).
-
----
-
-### `check_template_fields.py`
-Compares OCSF table schemas defined in `notebooks/ddl/create_ocsf_tables.py` with the corresponding YAML templates in `ocsf/`. 
-
-**Usage:**
-```bash
-python3 vault/check_template_fields.py
-```
-
-**Output:**
-- Lists all tables checked
-- Shows missing fields for each table
-- Provides a summary of total missing fields
-
-### `add_missing_fields.py`
-Automatically adds missing fields from the table definitions to the YAML templates.
-
-**Usage:**
-```bash
-python3 vault/add_missing_fields.py
-```
-
-**What it does:**
-- Reads table schemas from `notebooks/ddl/create_ocsf_tables.py`
-- Compares with existing YAML templates
-- Adds missing fields with appropriate TODO comments
-- Preserves existing YAML structure and formatting
-- Inserts fields before the metadata section
-
-**Note:** This script modifies the YAML templates in place. Make sure to review changes before committing.
-
-### `standardize_category_class.py`
-Standardizes the category & class section across all OCSF YAML templates to match the format from [OCSF schema](https://schema.ocsf.io/).
-
-**Usage:**
-```bash
-python3 vault/standardize_category_class.py
-```
-
-**What it does:**
-- Ensures all templates use the standardized format:
-  ```yaml
-  # Category & Class
-  - name: category_name
-    literal: <Category Name>
-  - name: category_uid
-    expr: CAST(<uid> AS INT)
-  - name: class_name
-    literal: <Class Name>
-  - name: class_uid
-    expr: CAST(<uid> AS INT)
-  ```
-- Updates category and class UIDs to match the official OCSF schema
-- Ensures consistent ordering (category_name, category_uid, class_name, class_uid)
-- Uses `expr: CAST(X AS INT)` for UIDs instead of `literal: X`
-
-**Note:** This script modifies the YAML templates in place. Based on the OCSF schema at https://schema.ocsf.io/
-
-### `field_comparison_report.txt`
-A detailed report generated by `check_template_fields.py` showing:
-- All missing fields per table
-- Field counts and statistics
-- Summary of most commonly missing fields
-
-## When to Use
-
-- **After updating `create_ocsf_tables.py`**: Run `check_template_fields.py` to see if templates need updates
-- **Before a release**: Run `check_template_fields.py` to ensure all templates are complete
-- **To sync templates with table definitions**: Run `add_missing_fields.py` to automatically add missing fields
-
-## Field Categories
-
-The scripts identify several categories of commonly missing fields:
-
-1. **Common OCSF fields** (missing in many tables):
-   - `enrichments`, `observables`, `unmapped` - Advanced/extensibility fields
-   - `status_code`, `status_detail` - Status information
-   - `action`, `action_id` - Action tracking
-   - `severity`, `timezone_offset` - Event metadata
-
-2. **Table-specific fields**:
-   - Fields unique to certain event types
-   - Nested STRUCT fields that may be partially represented
-
-## Notes
-
-- The scripts skip `dsl_id` as it's auto-generated
-- Nested fields (e.g., `metadata.version`) are handled specially
-- Fields are inserted before the metadata section to maintain logical grouping
-
+| File | Purpose |
+|---|---|
+| `github_sync_guide.md` | Repo mirroring workflow for customer environments without GitHub access |
+| `DSL_Lite_Primer.html` | Customer-facing primer (HTML) |
+| `DSL Lite — Cybersecurity Data & AI Engineering Accelerator.pdf` | Customer-facing deck (PDF) |
