@@ -177,4 +177,4 @@ gold:
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', value, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
-        expr: CAST(to_json(named_struct('field_one', field_one, 'field_two', field_two)) AS VARIANT)
+        expr: to_variant_object(named_struct('field_one', field_one, 'field_two', field_two))
