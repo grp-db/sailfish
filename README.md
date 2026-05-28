@@ -19,7 +19,7 @@ designed for customers building production-grade cybersecurity pipelines with mi
 
 DSL Lite implements a **Bronze** (ingest & amend) → **Silver** (parse & curate) → **Gold** (map & normalize to OCSF) medallion architecture optimized for security data pipelines.
 
-![Example pipeline graph (bronze, silver, gold)](docs/sdp_pipeline_graph.png)
+<img src="docs/sdp_pipeline_graph.png" alt="Example pipeline graph (bronze, silver, gold)" width="640"/>
 
 *Figure: Example DSL Lite pipeline graph showing Auto Loader (bronze), silver transform, and multiple OCSF gold table sinks.*
 
