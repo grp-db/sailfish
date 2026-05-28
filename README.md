@@ -55,7 +55,7 @@ dsl_lite/
 
 ## Deployment
 
-Pipelines are deployed via **Declarative Automation Bundles** — one bundle per log source, each deploying independently with no cross-pipeline dependencies.
+Pipelines are deployed via **Declarative Automation Bundles** — one bundle per log source, each deploying independently with no cross-pipeline dependencies. Use [`vault/new_preset_bundle.py`](vault/new_preset_bundle.py) in your Databricks workspace to set up the preset and bundle for a new log source.
 
 ```bash
 cd bundles/examples/cisco/ios
