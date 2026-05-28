@@ -35,8 +35,14 @@ Start by copying the closest matching preset from `pipelines/starters/` as a bas
 ## Key Conventions
 
 - `sourcetype` (no underscore) is the Delta column name; `<source_type>` (with underscore) is the placeholder in templates
-- `clusterBy: [time]` is required on every bronze and silver definition
-- `metadata.log_provider` and `metadata.log_name` must always use `literal:` — never `from: source` or `from: sourcetype`
+- `clusterBy: [time]` is required on every bronze and silver definition — always set explicitly
+- `metadata.log_provider` and `metadata.log_name` must always use `literal:` — never `from: source` or `from: sourcetype`; hardcode the vendor/source type string
 - Do NOT declare `date`, `processed_time`, or `dsl_id` in preTransform — the engine injects them automatically after all preTransform passes complete
 - Do NOT declare `_metadata` in the **first** preTransform pass — the engine auto-injects it. For **multi-pass preTransform** (e.g. CloudTrail, Avro sources with a `bodyField` second parse), include `"_metadata"` explicitly in every pass after the first or it will be dropped by the `selectExpr`
-- Silver `fields:` should only contain columns extracted or derived from the bronze payload — `preserve: true` carries all bronze columns forward automatically
+- Silver `fields:` should only contain columns extracted or derived from the bronze payload — `preserve: true` carries all bronze columns forward automatically; do NOT re-declare bronze columns (`time`, `date`, `source`, `sourcetype`, `dsl_id`, `data`, `value`, etc.) in silver
+- **Gold table names must exactly match OCSF class names** — check `ocsf/` for the canonical name; a mismatch silently writes to the wrong sink
+- **`dsl_id` is column 1, `time` is column 2** in every gold table — required for Delta liquid clustering to succeed without column reordering
+- **`try_variant_get` over `data:field::TYPE` shorthand** — `::TYPE` fails silently on type mismatch; always use `try_variant_get(data, '$.field', 'TYPE')` for JSON extraction
+- **`to_variant_object()` for `unmapped`** — preferred over `CAST(to_json(...) AS VARIANT)`; produces native VARIANT without JSON round-trip
+- **`"on"` must be quoted in YAML** for lookup join conditions — unquoted `on` is parsed as boolean `True` and breaks the join config
+- **Double backslashes in regex** — use `\\d`, `\\w`, `\\S` in YAML unquoted strings and `|` block scalars; avoid double-quoted YAML strings for regex patterns
