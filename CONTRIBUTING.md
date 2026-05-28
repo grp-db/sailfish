@@ -10,7 +10,7 @@ Replace `<source>` and `<source_type>` with your actual values throughout (e.g. 
 
 ### Step 1 — Scaffold
 
-Run `vault/new_preset_bundle.py` in your workspace with `SOURCE`, `SOURCE_TYPE`, `VENDOR`, and `LOG_TYPE` set. It creates the preset directory and bundle scaffold in one step.
+Optionally, run `vault/new_preset_bundle.py` in your Databricks workspace with `SOURCE`, `SOURCE_TYPE`, `VENDOR`, and `LOG_TYPE` set — it creates the preset directory and bundle scaffold in one step. If you prefer, you can skip this and manually create the directory structure by copying from `pipelines/starters/` and `bundles/templates/`.
 
 ### Step 2 — Build the preset
 
