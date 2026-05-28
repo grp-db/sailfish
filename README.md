@@ -3,6 +3,8 @@
 > **🏗️ Databricks Accelerator** · **🛡️ Cybersecurity Data Engineering** · **🤖 Agentic AI**
 >
 > Built by Databricks Forward Deployed Engineering
+>
+> **Builder & Author:** Garrett R Peternel, FDE | *Cybersecurity Data Engineering & Agentic AI @ Databricks*
 
 ## Overview
 
