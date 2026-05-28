@@ -26,34 +26,25 @@ DSL Lite implements a **Bronze** (ingest & amend) → **Silver** (parse & curate
 
 ```
 dsl_lite/
-├── src/                          # Python engine
-│   ├── dsl.py                   # Core DSL Lite logic
-│   ├── utils.py                 # Utility functions
-│   ├── sdp_medallion.py         # Entry point for SDP pipelines
-│   ├── sss_bronze.py            # Bronze layer task (SSS mode)
-│   ├── sss_silver.py            # Silver layer task (SSS mode)
-│   ├── sss_gold.py              # Gold (OCSF) layer task (SSS mode)
-│   └── sss_medallion.py         # Combined Bronze→Silver→Gold task (SSS mode)
-├── pipelines/                    # Preset YAML configurations
-│   ├── examples/                 #   reference presets (Cisco, Zeek, Cloudflare, GitHub, Okta, AWS)
-│   ├── starters/                 #   starter kit presets for customer deployments
-│   ├── customers/                #   customer-private presets
-│   └── templates/                #   starting scaffold for new presets
-├── bundles/                      # Declarative Automation Bundles (see bundles/README.md)
-│   ├── examples/                 #   reference bundles shipped with the repo
-│   ├── customers/                #   customer-private bundles
-│   └── templates/                #   starting scaffolds for new bundles
-├── notebooks/                    # Databricks notebooks
-│   ├── ddl/create_ocsf_tables.py        # OCSF gold table creation + customer DDL extensions
-│   ├── explorer/preset_explorer.py      # Interactive preset development notebook
-│   ├── agent/preset_agent.py            # Agentic preset authoring via Databricks Foundation Model API
-│   └── profiler/pipeline_profiler.py    # Schema diff, data profile, E2E sample run, OCSF coverage
-├── ocsf/                         # OCSF field templates (22 event classes + customer extensions)
-├── docs/                         # Reference documentation
-│   ├── dsl_lite_features/        # Architecture and advanced configuration guides
-│   └── ocsf_ddl_fields/          # DDL reference for common OCSF structs
-├── vault/                        # Operational scripts, internal guides, and customer primer
-└── raw_logs/                     # Sample logs for local development
+├── src/              # Python engine (DSL core, SDP + SSS entry points)
+├── pipelines/        # Preset YAML configurations
+│   ├── starters/     #   ready-to-use presets for customer deployments
+│   ├── examples/     #   reference presets (Cisco, Zeek, Cloudflare, GitHub, Okta, AWS)
+│   ├── customers/    #   customer-private presets
+│   └── templates/    #   scaffold for new presets
+├── bundles/          # Declarative Automation Bundles (see bundles/README.md)
+│   ├── examples/     #   reference bundles
+│   ├── customers/    #   customer-private bundles
+│   └── templates/    #   scaffold for new bundles
+├── notebooks/        # Databricks notebooks
+│   ├── ddl/          #   OCSF gold table creation + customer DDL extensions
+│   ├── explorer/     #   interactive preset development
+│   ├── agent/        #   agentic preset authoring
+│   └── profiler/     #   schema diff, data profile, OCSF coverage
+├── ocsf/             # OCSF field templates (22 event classes + extensions)
+├── docs/             # Architecture and advanced configuration guides
+├── vault/            # Operational scripts and guides
+└── raw_logs/         # Sample logs for local development
 ```
 
 ---
