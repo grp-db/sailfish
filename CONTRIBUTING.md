@@ -92,7 +92,11 @@ For migration scenarios (replacing a legacy table), also run the **Pipeline Prof
 
 Bundles live under `bundles/customers/<source>/<source_type>/` (customer-private) or `bundles/examples/<source>/<source_type>/` (public reference). Use `customers` for any real customer work.
 
-**Copy the templates:**
+**Option A — Notebook scaffold (recommended)**
+
+Run **[vault/new_preset_bundle.py](vault/new_preset_bundle.py)** in your workspace. Set `SOURCE`, `SOURCE_TYPE`, `VENDOR`, and `LOG_TYPE` — it creates the full directory structure and fills in all placeholders automatically, then move on to the variables step below.
+
+**Option B — Copy the templates manually:**
 
 ```bash
 DEST=bundles/customers/<source>/<source_type>
@@ -230,11 +234,11 @@ git push origin feature/my-source-sourcetype
 ## Validating All Presets
 
 ```bash
-# Validate all pipelines at once
+# Validate all presets under pipelines/
 python3 vault/validate_preset.py
 
-# Or via make
-make validate-presets
+# Validate a single preset
+python3 vault/validate_preset.py pipelines/examples/<source>/<source_type>/preset.yaml
 ```
 
 ---

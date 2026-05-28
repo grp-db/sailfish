@@ -277,9 +277,11 @@ Then set `sss_checkpoints_base` in `databricks.yml` to point to it.
 
 ## Adding a New Bundle
 
-See **[CONTRIBUTING.md](../../CONTRIBUTING.md#step-3--add-a-bundle)** for a step-by-step walkthrough.
+The fastest way to scaffold a new preset + bundle is the **[New Preset Bundle notebook](../../vault/new_preset_bundle.py)**. Run it in your workspace with `SOURCE`, `SOURCE_TYPE`, `VENDOR`, and `LOG_TYPE` set — it creates the full directory structure and fills in all placeholders automatically.
 
-Templates for all three bundle files live in `bundles/templates/` — copy and fill in placeholders rather than copying from an existing bundle.
+For a manual step-by-step walkthrough see **[CONTRIBUTING.md](../../CONTRIBUTING.md#step-3--add-a-bundle)**.
+
+Templates for all three bundle files also live in `bundles/templates/` if you prefer to copy and edit directly.
 
 ---
 
