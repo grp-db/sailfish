@@ -3,12 +3,12 @@
 # Covers: Web proxy, firewall, DNS, cloud sandbox, endpoint DLP, and VPN tunnel log feeds
 #         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
 #         and records with leading/trailing whitespace; TRY_PARSE_JSON(TRIM(value)) handles both safely.
-#         Known upstream data quality issue: ~0.25% of records are structurally complete JSON
-#         (balanced braces, no control chars) but contain an unescaped " character inside a long
-#         field value (typically a URL-related field like eurlpath). These cannot be rescued by
-#         regexp_replace and are intentionally dropped via the data IS NOT NULL filter in silver.
-#         Root cause is a Zscaler NSS feed encoding defect — raw field content was not JSON-escaped
-#         before being written to the log.
+#         Known upstream data quality issues in URL field values (eurlpath and similar):
+#         1. Bare backslashes (e.g. \%22 in URL-encoded content) — handled by replace() in
+#            preTransform which escapes all \ to \\ before TRY_PARSE_JSON.
+#         2. Unescaped " characters inside long field values — cannot be rescued; those records
+#            land in bronze with data IS NULL and are excluded from silver (accepted data loss).
+#         Root cause: Zscaler NSS writes raw URL content into JSON fields without JSON-escaping.
 #         All feeds load into one bronze table. Silver tables discriminate by unique field presence:
 #         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
 #         dlpdictnames→endpoint DLP, tunneltype→tunnel.
@@ -106,15 +106,20 @@ bronze:
   clusterBy: [time]
   preTransform:
     # Pass 1: parse raw text → VARIANT. Engine auto-injects _metadata here.
-    # regexp_replace strips trailing spaces from JSON key names (e.g. "eurlpath " → "eurlpath")
-    # before parsing — Zscaler NSS emits keys with a trailing ASCII space (0x20, confirmed).
-    # Pattern [ ]+"(?=[ ]*:) uses a literal space character class, NOT \s: Spark SQL strips
-    # the backslash from unrecognised escapes in string literals so \s reaches the Java regex
-    # engine as the letter "s". Lookahead [ ]*: ensures we only match key-closing quotes.
-    # TRY_PARSE_JSON(TRIM(...)) tolerates malformed JSON and leading/trailing record
-    # whitespace. Returns NULL on bad records; filtered in silver by data IS NOT NULL.
+    # Two pre-processing steps before TRY_PARSE_JSON:
+    #   1. replace() escapes all bare backslashes → \\  Zscaler NSS writes raw URL content
+    #      (e.g. \%22) directly into JSON field values without JSON-escaping the backslash.
+    #      \% is an invalid JSON escape sequence and causes TRY_PARSE_JSON to return NULL.
+    #      replace() is used (not regexp_replace) because it is a literal substitution —
+    #      no regex backslash escaping ambiguity.
+    #   2. regexp_replace strips trailing ASCII spaces from JSON key names (e.g. "eurlpath "
+    #      → "eurlpath"). Uses literal [ ] not \s: Spark SQL strips backslashes from
+    #      unrecognised escape sequences so \s reaches the Java regex engine as "s".
+    # TRY_PARSE_JSON(TRIM(...)) tolerates leading/trailing record whitespace and remaining
+    # malformed records (e.g. unescaped " in values). Returns NULL on bad records; those
+    # rows land in bronze with data IS NULL and are excluded from silver.
     -
-      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(value, '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS data"
+      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(replace(value, '\\\\', '\\\\\\\\'), '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS data"
     # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
     # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
     # COALESCE across Zscaler time fields (priority order matches observed customer data):
