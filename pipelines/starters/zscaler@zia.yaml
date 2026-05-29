@@ -35,11 +35,12 @@ bronze:
   clusterBy: [time]
   preTransform:
     # Pass 1: parse raw text → VARIANT. Engine auto-injects _metadata here.
-    # TRY_PARSE_JSON(TRIM(value)) tolerates malformed JSON and leading/trailing
-    # whitespace that Zscaler NSS occasionally emits. Returns NULL on bad records;
-    # these are filtered in silver by data IS NOT NULL checks.
+    # regexp_replace strips trailing spaces from JSON key names (e.g. "eurlpath " → "eurlpath")
+    # before parsing — Zscaler NSS occasionally emits keys with trailing whitespace.
+    # TRY_PARSE_JSON(TRIM(...)) tolerates malformed JSON and leading/trailing record
+    # whitespace. Returns NULL on bad records; filtered in silver by data IS NOT NULL.
     -
-      - "TRY_CAST(TRY_PARSE_JSON(TRIM(value)) AS VARIANT) AS data"
+      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(value, '\"([^\"]*?) +\"(?=\\s*:)', '\"$1\"'))) AS VARIANT) AS data"
     # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
     # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
     # COALESCE across Zscaler time fields (priority order matches observed customer data):
