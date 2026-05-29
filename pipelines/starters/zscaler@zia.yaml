@@ -25,13 +25,15 @@
 # bronze parse failures. Replace the path placeholder with your actual path.
 #
 # 1. Check whether the key-normalisation regex helps, is neutral, or breaks records:
-#    NOTE: the regex uses no backreference ($1 is the widget prefix in Databricks SQL
-#    notebooks). Pattern replaces trailing \s+"(?=\s*:) directly with " instead.
+#    NOTE: pattern uses literal space [ ] not \s — Spark SQL strips backslash from
+#    unrecognized escape sequences in string literals, so \s reaches the regex engine
+#    as the letter "s" instead of the whitespace class. Hex of the key confirmed
+#    the trailing char is ASCII 0x20 (plain space), so [ ] is exact and unambiguous.
 #
 #    SELECT
 #      (TRY_PARSE_JSON(TRIM(value)) IS NULL)                                  AS fails_before_regex,
 #      (TRY_PARSE_JSON(TRIM(regexp_replace(value,
-#         '(?U)\s+"(?=\s*:)', '"'))) IS NULL)                                       AS fails_after_regex,
+#         '[ ]+"(?=[ ]*:)', '"'))) IS NULL)                                         AS fails_after_regex,
 #      count(*)                                                                AS n
 #    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
 #    GROUP BY 1, 2;
@@ -77,7 +79,7 @@
 #      try_variant_get(TRY_PARSE_JSON(TRIM(value)),
 #        '$.eurlpath ', 'STRING') IS NOT NULL                                   AS key_with_space,
 #      try_variant_get(TRY_PARSE_JSON(TRIM(regexp_replace(value,
-#        '(?U)\s+"(?=\s*:)', '"'))),
+#        '[ ]+"(?=[ ]*:)', '"'))),
 #        '$.eurlpath', 'STRING') IS NOT NULL                                    AS key_no_space_after_regex,
 #      count(*)                                                                 AS n
 #    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
@@ -93,7 +95,7 @@
 #
 #    SELECT
 #      TRY_PARSE_JSON(TRIM(regexp_replace(value,
-#        '(?U)\s+"(?=\s*:)', '"'))) IS NOT NULL                        AS still_parses_after_regex,
+#        '[ ]+"(?=[ ]*:)', '"'))) IS NOT NULL                          AS still_parses_after_regex,
 #      count(*)                                                        AS n
 #    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
 #    WHERE TRY_PARSE_JSON(TRIM(value)) IS NOT NULL
@@ -156,14 +158,15 @@ bronze:
   clusterBy: [time]
   preTransform:
     # Pass 1: parse raw text → VARIANT. Engine auto-injects _metadata here.
-    # regexp_replace strips trailing whitespace from JSON key names (e.g. "eurlpath " → "eurlpath")
-    # before parsing — Zscaler NSS emits keys with trailing non-ASCII whitespace (e.g. U+00A0
-    # non-breaking space). Pattern (?U)\s+"(?=\s*:) targets whitespace directly before the
-    # closing quote of a key (lookahead ensures it's followed by :); no backreference needed.
+    # regexp_replace strips trailing spaces from JSON key names (e.g. "eurlpath " → "eurlpath")
+    # before parsing — Zscaler NSS emits keys with a trailing ASCII space (0x20, confirmed).
+    # Pattern [ ]+"(?=[ ]*:) uses a literal space character class, NOT \s: Spark SQL strips
+    # the backslash from unrecognised escapes in string literals so \s reaches the Java regex
+    # engine as the letter "s". Lookahead [ ]*: ensures we only match key-closing quotes.
     # TRY_PARSE_JSON(TRIM(...)) tolerates malformed JSON and leading/trailing record
     # whitespace. Returns NULL on bad records; filtered in silver by data IS NOT NULL.
     -
-      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(value, '(?U)\\s+\"(?=\\s*:)', '\"'))) AS VARIANT) AS data"
+      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(value, '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS data"
     # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
     # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
     # COALESCE across Zscaler time fields (priority order matches observed customer data):
