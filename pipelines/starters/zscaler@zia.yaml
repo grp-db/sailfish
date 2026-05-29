@@ -2,7 +2,8 @@
 # Format: JSON text (one record per line) delivered to S3 via Zscaler NSS feeds
 # Covers: Web proxy, firewall, DNS, cloud sandbox, endpoint DLP, and VPN tunnel log feeds
 #         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
-#         and records with leading/trailing whitespace; TRY_PARSE_JSON(TRIM(value)) handles both safely.
+#         and records with leading/trailing whitespace. preTransform sanitises keys and known
+#         bad escape sequences before TRY_PARSE_JSON; see bronze preTransform comments for detail.
 #         Known upstream data quality issues in URL field values (eurlpath and similar):
 #         1. Backslash before % (e.g. \%22) — handled by replace() in preTransform which
 #            removes the invalid \ before % characters. Targeted to \% only to preserve
@@ -57,9 +58,9 @@
 #    All true + has_spaced_key=false → unescaped " in a field value (Zscaler encoding defect,
 #    ~0.25% of records — accepted data loss, cannot be rescued by regexp_replace).
 #    has_control_char=true → literal newline/tab splitting the record (different issue).
-#    starts_with_brace=false → fragment or non-JSON line.
+#    starts_with_brace=false → non-JSON line or upstream data quality issue.
 #
-# 3. Confirm parsed records are full JSON objects, not bare strings (fragmentation check):
+# 3. Confirm parsed records are full JSON objects, not bare string values:
 #
 #    SELECT
 #      typeof(TRY_PARSE_JSON(TRIM(value))) AS data_type,
@@ -69,7 +70,7 @@
 #    GROUP BY 1;
 #
 #    Expected: all rows data_type='object'.
-#    data_type='string' rows indicate fragmentation (bare quoted timestamp on its own line).
+#    data_type='string' rows indicate the raw value is a bare JSON string, not an object.
 #
 # 4. Verify the key-normalisation regex makes trailing-space keys accessible:
 #
