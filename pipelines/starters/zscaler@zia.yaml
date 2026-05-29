@@ -29,7 +29,7 @@
 #    SELECT
 #      (TRY_PARSE_JSON(TRIM(value)) IS NULL)                                  AS fails_before_regex,
 #      (TRY_PARSE_JSON(TRIM(regexp_replace(value,
-#         '"([^"]*?) +"(?=\s*:)', '"$1"'))) IS NULL)                          AS fails_after_regex,
+#         '(?U)"([^"]*?)\s+"(?=\s*:)', '"$1"'))) IS NULL)                          AS fails_after_regex,
 #      count(*)                                                                AS n
 #    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
 #    GROUP BY 1, 2;
@@ -75,7 +75,7 @@
 #      try_variant_get(TRY_PARSE_JSON(TRIM(value)),
 #        '$.eurlpath ', 'STRING') IS NOT NULL                                   AS key_with_space,
 #      try_variant_get(TRY_PARSE_JSON(TRIM(regexp_replace(value,
-#        '"([^"]*?) +"(?=\s*:)', '"$1"'))),
+#        '(?U)"([^"]*?)\s+"(?=\s*:)', '"$1"'))),
 #        '$.eurlpath', 'STRING') IS NOT NULL                                    AS key_no_space_after_regex,
 #      count(*)                                                                 AS n
 #    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
@@ -108,12 +108,13 @@ bronze:
   clusterBy: [time]
   preTransform:
     # Pass 1: parse raw text → VARIANT. Engine auto-injects _metadata here.
-    # regexp_replace strips trailing spaces from JSON key names (e.g. "eurlpath " → "eurlpath")
-    # before parsing — Zscaler NSS occasionally emits keys with trailing whitespace.
+    # regexp_replace strips trailing whitespace from JSON key names (e.g. "eurlpath " → "eurlpath")
+    # before parsing — Zscaler NSS emits keys with trailing non-ASCII whitespace (e.g. U+00A0
+    # non-breaking space). (?U) enables Unicode-aware \s so all Unicode whitespace is matched.
     # TRY_PARSE_JSON(TRIM(...)) tolerates malformed JSON and leading/trailing record
     # whitespace. Returns NULL on bad records; filtered in silver by data IS NOT NULL.
     -
-      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(value, '\"([^\"]*?) +\"(?=\\s*:)', '\"$1\"'))) AS VARIANT) AS data"
+      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(value, '(?U)\"([^\"]*?)\\s+\"(?=\\s*:)', '\"$1\"'))) AS VARIANT) AS data"
     # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
     # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
     # COALESCE across Zscaler time fields (priority order matches observed customer data):
