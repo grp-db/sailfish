@@ -1,8 +1,8 @@
-# DSL Lite
+# DSL Lite (a.k.a. SAILFISH)
 
 This file provides guidance to AI-based development tools when working with files in this repository.
 
-DSL Lite is a declarative data pipeline framework for ingesting and normalizing raw security logs into OCSF-compliant tables using a medallion architecture (Bronze → Silver → Gold).
+DSL Lite *(Databricks Security Lakehouse — Lite · a.k.a. SAILFISH: Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure, Harmonized)* is a declarative data pipeline framework for ingesting and normalizing raw security logs into OCSF-compliant tables using a medallion architecture (Bronze → Silver → Gold).
 
 ## Repository Structure
 

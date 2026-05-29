@@ -8,7 +8,7 @@
 
 ## Overview
 
-**DSL Lite** *(Databricks Security Lakehouse — Lite)* is a reusable Databricks accelerator for cybersecurity data engineering. It uses configuration files called "presets" to transform security logs into bronze, silver, and gold layers with [OCSF (Open Cybersecurity Schema Framework)](https://schema.ocsf.io/) compliant schemas via a three-layer medallion architecture, designed for customers building production-grade cybersecurity pipelines with minimal configuration.
+**DSL Lite** *(Databricks Security Lakehouse — Lite · a.k.a. **SAILFISH**: Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure, Harmonized)* is a reusable Databricks accelerator for cybersecurity data engineering. It uses configuration files called "presets" to transform security logs into bronze, silver, and gold layers with [OCSF (Open Cybersecurity Schema Framework)](https://schema.ocsf.io/) compliant schemas via a three-layer medallion architecture, designed for customers building production-grade cybersecurity pipelines with minimal configuration.
 
 ---
 
