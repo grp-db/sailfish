@@ -2,6 +2,7 @@
 # Format: JSONL from Azure Monitor diagnostic settings
 # Covers: structured (AZFWxxx) and legacy (AzureFirewallxxx) log categories
 # Documentation: https://learn.microsoft.com/en-us/azure/firewall/monitor-firewall-reference
+# Format compatibility: handles both nested ($.properties.X) and pre-flattened ($.X) log structures
 name: azure_firewall
 title: "Azure Firewall"
 description: "Azure Firewall logs from Azure Monitor diagnostic settings"
@@ -20,7 +21,7 @@ bronze:
     -
       - CAST('azure' AS STRING) AS source
       - CAST('firewall' AS STRING) AS sourcetype
-      - TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP) as time
+      - TRY_CAST(COALESCE(try_variant_get(data, '$.time', 'STRING'), try_variant_get(data, '$.TimeGenerated', 'STRING')) AS TIMESTAMP) as time
       - "data"
 
 silver:
@@ -38,101 +39,106 @@ silver:
           expr: try_variant_get(data, '$.resourceId', 'string')
         # ------------ Structured fields (AZFWxxx categories) ------------
         - name: properties_Action
-          expr: try_variant_get(data, '$.properties.Action', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.Action', 'string'), try_variant_get(data, '$.Action', 'string'))
         - name: properties_SourceIp
-          expr: try_variant_get(data, '$.properties.SourceIp', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.SourceIp', 'string'), try_variant_get(data, '$.SourceIp', 'string'))
         - name: properties_SourcePort
-          expr: try_variant_get(data, '$.properties.SourcePort', 'int')
+          expr: COALESCE(try_variant_get(data, '$.properties.SourcePort', 'int'), try_variant_get(data, '$.SourcePort', 'int'))
         - name: properties_DestinationIp
-          expr: try_variant_get(data, '$.properties.DestinationIp', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.DestinationIp', 'string'), try_variant_get(data, '$.DestinationIp', 'string'))
         - name: properties_DestinationPort
-          expr: try_variant_get(data, '$.properties.DestinationPort', 'int')
+          expr: COALESCE(try_variant_get(data, '$.properties.DestinationPort', 'int'), try_variant_get(data, '$.DestinationPort', 'int'))
         - name: properties_Protocol
-          expr: UPPER(try_variant_get(data, '$.properties.Protocol', 'string'))
+          expr: UPPER(COALESCE(try_variant_get(data, '$.properties.Protocol', 'string'), try_variant_get(data, '$.Protocol', 'string')))
         - name: properties_Fqdn
-          expr: NULLIF(try_variant_get(data, '$.properties.Fqdn', 'string'), '')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.properties.Fqdn', 'string'), try_variant_get(data, '$.Fqdn', 'string')), '')
         - name: properties_PolicyName
-          expr: try_variant_get(data, '$.properties.PolicyName', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.PolicyName', 'string'), try_variant_get(data, '$.PolicyName', 'string'))
         - name: properties_RuleName
-          expr: try_variant_get(data, '$.properties.RuleName', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.RuleName', 'string'), try_variant_get(data, '$.RuleName', 'string'))
         - name: properties_RuleCollectionName
-          expr: try_variant_get(data, '$.properties.RuleCollectionName', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.RuleCollectionName', 'string'), try_variant_get(data, '$.RuleCollectionName', 'string'))
         - name: properties_RuleCollectionGroupName
-          expr: try_variant_get(data, '$.properties.RuleCollectionGroupName', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.RuleCollectionGroupName', 'string'), try_variant_get(data, '$.RuleCollectionGroupName', 'string'))
         # ------------ DNS query fields (AZFWDnsQuery + legacy AzureFirewallDnsProxy) ------------
         - name: properties_QueryName
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.QueryName', 'string'),
+              try_variant_get(data, '$.QueryName', 'string'),
               NULLIF(REGEXP_EXTRACT(
-                try_variant_get(data, '$.properties.msg', 'string'),
+                COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
                 'DNS Request: .+? \\w+ IN ([^ .]+\\.[^ ]+)\\.', 1), ''),
               NULLIF(REGEXP_EXTRACT(
-                try_variant_get(data, '$.properties.msg', 'string'),
+                COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
                 'Error: \\d+ ([^ .]+\\.[^ ]+)\\.', 1), ''))
         - name: properties_QueryType
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.QueryType', 'string'),
+              try_variant_get(data, '$.QueryType', 'string'),
               NULLIF(REGEXP_EXTRACT(
-                try_variant_get(data, '$.properties.msg', 'string'),
+                COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
                 'DNS Request: .+? \\d+ (\\w+) IN', 1), ''),
               NULLIF(REGEXP_EXTRACT(
-                try_variant_get(data, '$.properties.msg', 'string'),
+                COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
                 'Error: \\d+ [^ ]+\\. (\\w+):', 1), ''))
         - name: properties_ResponseCode
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.ResponseCode', 'string'),
+              try_variant_get(data, '$.ResponseCode', 'string'),
               NULLIF(REGEXP_EXTRACT(
-                try_variant_get(data, '$.properties.msg', 'string'),
+                COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
                 '(?:true|false) \\d+ (\\w+) ', 1), ''))
         - name: properties_ResponseFlags
-          expr: try_variant_get(data, '$.properties.ResponseFlags', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.ResponseFlags', 'string'), try_variant_get(data, '$.ResponseFlags', 'string'))
         - name: properties_RequestSize
-          expr: try_variant_get(data, '$.properties.RequestSize', 'int')
+          expr: COALESCE(try_variant_get(data, '$.properties.RequestSize', 'int'), try_variant_get(data, '$.RequestSize', 'int'))
         - name: properties_ResponseSize
-          expr: try_variant_get(data, '$.properties.ResponseSize', 'int')
+          expr: COALESCE(try_variant_get(data, '$.properties.ResponseSize', 'int'), try_variant_get(data, '$.ResponseSize', 'int'))
         - name: properties_DnsServerIp
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.DnsServerIp', 'string'),
+              try_variant_get(data, '$.DnsServerIp', 'string'),
               NULLIF(REGEXP_EXTRACT(
-                try_variant_get(data, '$.properties.msg', 'string'),
+                COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
                 '->(\\d+\\.\\d+\\.\\d+\\.\\d+):', 1), ''))
         - name: dns_src_ip
           expr: |
             coalesce(
               try_variant_get(data, '$.properties.SourceIp', 'string'),
+              try_variant_get(data, '$.SourceIp', 'string'),
               NULLIF(REGEXP_EXTRACT(
-                try_variant_get(data, '$.properties.msg', 'string'),
+                COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
                 'DNS Request: (\\d+\\.\\d+\\.\\d+\\.\\d+):', 1), ''),
               NULLIF(REGEXP_EXTRACT(
-                try_variant_get(data, '$.properties.msg', 'string'),
+                COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
                 'read \\w+ (\\d+\\.\\d+\\.\\d+\\.\\d+):', 1), ''))
         - name: dns_error
           expr: |
             NULLIF(REGEXP_EXTRACT(
-              try_variant_get(data, '$.properties.msg', 'string'),
+              COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string')),
               'Error: (.*)', 1), '')
         # ------------ NAT fields (AZFWNatRule) ------------
         - name: properties_TranslatedIp
-          expr: try_variant_get(data, '$.properties.TranslatedIp', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.TranslatedIp', 'string'), try_variant_get(data, '$.TranslatedIp', 'string'))
         - name: properties_TranslatedPort
-          expr: try_variant_get(data, '$.properties.TranslatedPort', 'int')
+          expr: COALESCE(try_variant_get(data, '$.properties.TranslatedPort', 'int'), try_variant_get(data, '$.TranslatedPort', 'int'))
         # ------------ Threat Intel fields (AZFWThreatIntel) ------------
         - name: properties_ThreatDescription
-          expr: try_variant_get(data, '$.properties.ThreatDescription', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.ThreatDescription', 'string'), try_variant_get(data, '$.ThreatDescription', 'string'))
         # ------------ IDPS fields (AZFWIdpsSignature) ------------
         - name: properties_SignatureId
-          expr: try_variant_get(data, '$.properties.SignatureId', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.SignatureId', 'string'), try_variant_get(data, '$.SignatureId', 'string'))
         - name: properties_Description
-          expr: try_variant_get(data, '$.properties.Description', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.Description', 'string'), try_variant_get(data, '$.Description', 'string'))
         - name: properties_Severity
-          expr: try_variant_get(data, '$.properties.Severity', 'int')
+          expr: COALESCE(try_variant_get(data, '$.properties.Severity', 'int'), try_variant_get(data, '$.Severity', 'int'))
         # ------------ Legacy msg field (AzureFirewallxxx categories) ------------
         - name: properties_msg
-          expr: try_variant_get(data, '$.properties.msg', 'string')
+          expr: COALESCE(try_variant_get(data, '$.properties.msg', 'string'), try_variant_get(data, '$.msg', 'string'))
       utils:
         unreferencedColumns:
           preserve: true
