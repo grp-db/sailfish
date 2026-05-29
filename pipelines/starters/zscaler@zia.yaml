@@ -4,10 +4,14 @@
 #         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
 #         and records with leading/trailing whitespace; TRY_PARSE_JSON(TRIM(value)) handles both safely.
 #         Known upstream data quality issues in URL field values (eurlpath and similar):
-#         1. Bare backslashes (e.g. \%22 in URL-encoded content) — handled by replace() in
-#            preTransform which escapes all \ to \\ before TRY_PARSE_JSON.
-#         2. Unescaped " characters inside long field values — cannot be rescued; those records
-#            land in bronze with data IS NULL and are excluded from silver (accepted data loss).
+#         1. Backslash before % (e.g. \%22) — handled by replace() in preTransform which
+#            removes the invalid \ before % characters. Targeted to \% only to preserve
+#            valid \" escape sequences elsewhere.
+#         2. Partial VARIANT from lenient parser — TRY_PARSE_JSON returns a partial object
+#            (e.g. just {"time": "..."}) rather than NULL when it hits a malformed value
+#            mid-record. Pass 2 validates the VARIANT has a feed-discriminating field;
+#            partial-only records are forced to data IS NULL.
+#         3. Unescaped " in values — cannot be rescued; land in bronze as data IS NULL.
 #         Root cause: Zscaler NSS writes raw URL content into JSON fields without JSON-escaping.
 #         All feeds load into one bronze table. Silver tables discriminate by unique field presence:
 #         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
@@ -105,38 +109,48 @@ bronze:
   name: zscaler_zia_bronze
   clusterBy: [time]
   preTransform:
-    # Pass 1: parse raw text → VARIANT. Engine auto-injects _metadata here.
+    # Pass 1: parse raw text → temp VARIANT _data_partial. Engine auto-injects _metadata here.
     # Two pre-processing steps before TRY_PARSE_JSON:
-    #   1. replace() escapes all bare backslashes → \\  Zscaler NSS writes raw URL content
-    #      (e.g. \%22) directly into JSON field values without JSON-escaping the backslash.
-    #      \% is an invalid JSON escape sequence and causes TRY_PARSE_JSON to return NULL.
-    #      replace() is used (not regexp_replace) because it is a literal substitution —
-    #      no regex backslash escaping ambiguity.
+    #   1. replace() removes backslashes before % (e.g. \%22 → %22). Zscaler NSS writes raw
+    #      URL-encoded content into JSON field values without JSON-escaping the backslash.
+    #      \% is an invalid JSON escape sequence → TRY_PARSE_JSON returns NULL.
+    #      Targeted to \% only (not all backslashes) so valid \" escapes elsewhere in the
+    #      record are preserved. replace() avoids regex backslash escaping ambiguity.
     #   2. regexp_replace strips trailing ASCII spaces from JSON key names (e.g. "eurlpath "
     #      → "eurlpath"). Uses literal [ ] not \s: Spark SQL strips backslashes from
     #      unrecognised escape sequences so \s reaches the Java regex engine as "s".
-    # TRY_PARSE_JSON(TRIM(...)) tolerates leading/trailing record whitespace and remaining
-    # malformed records (e.g. unescaped " in values). Returns NULL on bad records; those
-    # rows land in bronze with data IS NULL and are excluded from silver.
+    # Result stored as _data_partial (not data) so Pass 2 can validate before writing data.
     -
-      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(replace(value, '\\\\', '\\\\\\\\'), '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS data"
-    # Pass 2: standard 4-column extraction. _metadata must be carried explicitly
-    # (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
+      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(replace(value, '\\\\%', '%'), '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS _data_partial"
+    # Pass 2: validate _data_partial and produce final columns. _metadata must be carried
+    # explicitly (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
     # COALESCE across Zscaler time fields (priority order matches observed customer data):
     #   time      — e.g. "Tue May 12 23:55:43 2026"; web/firewall/DNS/sandbox/DLP; requires LEGACY parser policy
     #   datetime  — tunnel logs only; e.g. "Mon Oct 16 22:55:48 2023"; requires LEGACY parser policy
     #   epochtime — Unix seconds; present in spec but not seen in customer logs; kept as fallback
+    # data is NULL-guarded: Databricks TRY_PARSE_JSON is a lenient parser — on malformed JSON
+    # it returns a partial VARIANT containing only the fields it parsed before the error (often
+    # just {"time": "..."}), rather than NULL. The CASE checks for at least one feed-discriminating
+    # field; records that only partially parsed (no feed-specific field present) are forced to NULL.
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
       - >-
         COALESCE(
-          to_timestamp(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
-          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP),
-          to_timestamp(regexp_replace(try_variant_get(data, '$.datetime', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
-          timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE))
+          to_timestamp(regexp_replace(try_variant_get(_data_partial, '$.time', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
+          TRY_CAST(try_variant_get(_data_partial, '$.time', 'STRING') AS TIMESTAMP),
+          to_timestamp(regexp_replace(try_variant_get(_data_partial, '$.datetime', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
+          timestamp_seconds(TRY_CAST(try_variant_get(_data_partial, '$.epochtime', 'STRING') AS DOUBLE))
         ) AS time
-      - "data"
+      - >-
+        CASE WHEN
+          try_variant_get(_data_partial, '$.reqmethod',    'STRING') IS NOT NULL OR
+          try_variant_get(_data_partial, '$.csip',         'STRING') IS NOT NULL OR
+          try_variant_get(_data_partial, '$.req',          'STRING') IS NOT NULL OR
+          try_variant_get(_data_partial, '$.verdict',      'STRING') IS NOT NULL OR
+          try_variant_get(_data_partial, '$.dlpdictnames', 'STRING') IS NOT NULL OR
+          try_variant_get(_data_partial, '$.tunneltype',   'STRING') IS NOT NULL
+        THEN _data_partial ELSE NULL END AS data
       - "_metadata"
 
 # --------------------------------------------------------------------------- #
