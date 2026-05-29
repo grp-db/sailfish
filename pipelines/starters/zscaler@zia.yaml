@@ -88,7 +88,7 @@ bronze:
     #   3. regexp_replace normalises trailing spaces in key names (e.g. "eurlpath " → "eurlpath").
     # Stored as _data_partial so Pass 2 can validate before writing data.
     -
-      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(regexp_replace(replace(value, '\\\\%', '%'), '\"e(?:url(?:path)?) *\"[ ]*:[ ]*\".*?\"(?=[ ]*,[ ]*\")', '\"eurl\":\"\"'), '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS _data_partial"
+      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(regexp_replace(replace(value, '\\\\%', '%'), '\"(e(?:url(?:path)?)) *\"[ ]*:[ ]*\".*?\"(?=[ ]*,[ ]*\")', '\"$1\":\"\"'), '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS _data_partial"
     # Pass 2: validate _data_partial → final columns. _metadata carried explicitly (not auto-injected).
     # COALESCE time fields: time (web/fw/DNS/sandbox/DLP), datetime (tunnel), epochtime (fallback).
     # CASE guard: TRY_PARSE_JSON is lenient — returns partial VARIANT on malformed JSON rather
