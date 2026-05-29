@@ -14,6 +14,54 @@
 # Endpoint DLP log format: https://help.zscaler.com/zia/nss-feed-output-format-endpoint-dlp-logs
 # Tunnel log format:       https://help.zscaler.com/zia/nss-feed-output-format-tunnel-logs
 #
+# ---------------------------------------------------------------------------
+# DIAGNOSTICS — run these in a Databricks SQL notebook to investigate
+# bronze parse failures. Replace the path placeholder with your actual path.
+#
+# 1. Check whether the key-normalisation regex helps, is neutral, or breaks records:
+#
+#    SELECT
+#      (TRY_PARSE_JSON(TRIM(value)) IS NULL)                                  AS fails_before_regex,
+#      (TRY_PARSE_JSON(TRIM(regexp_replace(value,
+#         '"([^"]*?) +"(?=\s*:)', '"$1"'))) IS NULL)                          AS fails_after_regex,
+#      count(*)                                                                AS n
+#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
+#    GROUP BY 1, 2;
+#
+#    Expect: fails_before=true → fails_after=false rows (regex fixed them).
+#    Bad sign: fails_before=false → fails_after=true rows (regex broke them).
+#
+# 2. Structural profile of records that fail JSON parsing:
+#
+#    SELECT
+#      length(value)                    AS len,
+#      left(value, 1) = '{'             AS starts_with_brace,
+#      right(trim(value), 1) = '}'      AS ends_with_brace,
+#      value RLIKE '"eurlpath '         AS has_spaced_key,
+#      value RLIKE '[\t\n\r]'           AS has_embedded_whitespace_char
+#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
+#    WHERE TRY_PARSE_JSON(TRIM(value)) IS NULL
+#    LIMIT 20;
+#
+#    has_embedded_whitespace_char=true → a literal newline/tab inside a field
+#    value is splitting the record; fix requires a pre-processing step.
+#    starts_with_brace=false → record is a fragment or non-JSON line.
+#
+# 3. For records that DO parse, check whether data is a full JSON object or
+#    just a bare string (e.g. a lone timestamp — indicates record fragmentation):
+#
+#    SELECT
+#      typeof(TRY_PARSE_JSON(TRIM(value))) AS data_type,
+#      count(*)                            AS n
+#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
+#    WHERE TRY_PARSE_JSON(TRIM(value)) IS NOT NULL
+#    GROUP BY 1;
+#
+#    All rows should be data_type='object'. Any data_type='string' rows mean
+#    a line contains only a bare quoted value (e.g. "Tue Apr 12 ...") rather
+#    than a full JSON record — confirms record fragmentation from embedded newlines.
+# ---------------------------------------------------------------------------
+#
 # REQUIRED pipeline/cluster Spark config:
 #   spark.sql.legacy.timeParserPolicy = LEGACY
 # Zscaler NSS emits timestamps in the format "Tue May 12 23:55:43 2026" using locale-sensitive
