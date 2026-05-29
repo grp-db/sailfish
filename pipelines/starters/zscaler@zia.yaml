@@ -85,8 +85,54 @@
 #    GROUP BY 1, 2;
 #
 #    key_with_space=true,  key_no_space_after_regex=true  → regex normalised the key ✓
-#    key_with_space=true,  key_no_space_after_regex=false → regex not fixing it (wrong whitespace char?)
+#    key_with_space=true,  key_no_space_after_regex=false → see Queries 5 and 6
 #    key_with_space=false, key_no_space_after_regex=false → eurlpath key has no space in these records
+#
+# 5. Narrow down WHY Query 4 shows key_no_space_after_regex=false.
+#    Run on the same records that have the spaced key (1872 rows):
+#
+#    SELECT
+#      TRY_PARSE_JSON(TRIM(regexp_replace(value,
+#        '(?U)\s+"(?=\s*:)', '"'))) IS NOT NULL                        AS still_parses_after_regex,
+#      count(*)                                                        AS n
+#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
+#    WHERE TRY_PARSE_JSON(TRIM(value)) IS NOT NULL
+#      AND try_variant_get(TRY_PARSE_JSON(TRIM(value)), '$.eurlpath ', 'STRING') IS NOT NULL
+#    GROUP BY 1;
+#
+#    still_parses=false → the regex is breaking the JSON for these records;
+#                         the trailing char is \s but the pattern also hits something
+#                         else in the record (e.g. a value containing space+quote+colon).
+#                         Fix: use a more targeted literal replace — see fix note below.
+#    still_parses=true  → the JSON is fine after the regex but the key is still spaced;
+#                         the trailing char is NOT \s (e.g. U+200B zero-width space).
+#                         Run Query 6 to identify the exact byte.
+#
+# 6. Hex-dump the key bytes to identify the exact trailing character:
+#
+#    SELECT
+#      hex(encode(regexp_extract(value, '"(eurlpath[^"]*)"[ \t\r\n]*:', 1), 'UTF-8')) AS key_hex,
+#      count(*) AS n
+#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
+#    WHERE try_variant_get(TRY_PARSE_JSON(TRIM(value)), '$.eurlpath ', 'STRING') IS NOT NULL
+#    GROUP BY 1
+#    ORDER BY n DESC;
+#
+#    Decode the last bytes after 6575726c70617468 (= "eurlpath"):
+#      ...20       → ASCII space        (U+0020) — \s matches, regex should work
+#      ...c2a0     → non-breaking space (U+00A0) — \s with (?U) matches, regex should work
+#      ...e2808b   → zero-width space   (U+200B) — NOT matched by \s even with (?U)
+#      ...c2a0...  → any multi-byte seq → non-ASCII char not in Java \s class
+#
+#    FIX if still_parses=false (regex breaks JSON):
+#      Use replace() with the literal key name instead of a broad regex:
+#        replace(replace(value, '"eurlpath \xc2\xa0"', '"eurlpath"'), '"eurlpath "', '"eurlpath"')
+#      Or use a pattern anchored to known identifier chars:
+#        regexp_replace(value, '"([a-z_][a-z0-9_]*)\s+"(?=\s*:)', '"$1"')  -- needs $1, pipeline only
+#
+#    FIX if trailing char is U+200B (still_parses=true but key unchanged):
+#      Extend the pattern to include U+200B explicitly:
+#        regexp_replace(value, '(?U)[\s​]+"(?=\s*:)', '"')
 # ---------------------------------------------------------------------------
 #
 # REQUIRED pipeline/cluster Spark config:
