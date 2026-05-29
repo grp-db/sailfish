@@ -186,6 +186,8 @@ silver:
           expr: try_variant_get(data, '$.host', 'STRING')
         - name: web_url
           expr: try_variant_get(data, '$.url', 'STRING')
+        - name: web_urlpath
+          expr: try_variant_get(data, '$.urlpath', 'STRING')
         - name: web_reqmethod
           expr: try_variant_get(data, '$.reqmethod', 'STRING')
         - name: web_status
@@ -613,6 +615,7 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'web_dept',         web_dept,
+            'web_urlpath',      web_urlpath,
             'web_urlcat',       web_urlcat,
             'web_bamd5',        web_bamd5,
             'web_threat',       web_threat,
