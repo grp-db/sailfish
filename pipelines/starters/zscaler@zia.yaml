@@ -4,16 +4,14 @@
 #         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
 #         and records with leading/trailing whitespace. preTransform sanitises keys and known
 #         bad escape sequences before TRY_PARSE_JSON; see bronze preTransform comments for detail.
-#         Known upstream data quality issues in URL field values (eurlpath and similar):
-#         1. Backslash before % (e.g. \%22) — handled by replace() in preTransform which
-#            removes the invalid \ before % characters. Targeted to \% only to preserve
-#            valid \" escape sequences elsewhere.
-#         2. Partial VARIANT from lenient parser — TRY_PARSE_JSON returns a partial object
-#            (e.g. just {"time": "..."}) rather than NULL when it hits a malformed value
-#            mid-record. Pass 2 validates the VARIANT has a feed-discriminating field;
-#            partial-only records are forced to data IS NULL.
-#         3. Unescaped " in values — cannot be rescued; land in bronze as data IS NULL.
-#         Root cause: Zscaler NSS writes raw URL content into JSON fields without JSON-escaping.
+#         Known upstream data quality issues — all handled in bronze preTransform:
+#         1. Backslash before % (e.g. \%22) — removed by replace() before TRY_PARSE_JSON.
+#         2. eurl/eurlpath values contain embedded JSON structures ({}, [], %22) from a
+#            non-standard custom extractor — entire key-value pair stripped by regexp_replace.
+#         3. Partial VARIANT from lenient parser — Pass 2 CASE guard forces these to NULL.
+#         4. Remaining unescaped " in non-URL fields — cannot be rescued; data IS NULL.
+#         Note: some data originates from a non-standard custom extractor rather than native
+#         Zscaler NSS JSON export; the extractor does not properly JSON-encode URL values.
 #         All feeds load into one bronze table. Silver tables discriminate by unique field presence:
 #         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
 #         dlpdictnames→endpoint DLP, tunneltype→tunnel.
@@ -29,19 +27,20 @@
 # DIAGNOSTICS — run these in a Databricks SQL notebook to investigate
 # bronze parse failures. Replace the path placeholder with your actual path.
 #
-# 1. Parse failure rate — check whether the key-normalisation regex is neutral
-#    (expected: no false→true rows; the regex fixes key names, not value defects):
+# 1. Parse failure rate across the full preTransform sanitization chain:
 #
 #    SELECT
-#      (TRY_PARSE_JSON(TRIM(value)) IS NULL)                                  AS fails_before_regex,
-#      (TRY_PARSE_JSON(TRIM(regexp_replace(value,
-#         '[ ]+"(?=[ ]*:)', '"'))) IS NULL)                                         AS fails_after_regex,
+#      (TRY_PARSE_JSON(TRIM(value)) IS NULL)                                  AS fails_raw,
+#      (TRY_PARSE_JSON(TRIM(regexp_replace(regexp_replace(replace(value, '\\%', '%'),
+#         '"e(?:url(?:path)?) *"[ ]*:[ ]*".*?"(?=[ ]*,[ ]*")', '"eurl":""'),
+#         '[ ]+"(?=[ ]*:)', '"'))) IS NULL)                                   AS fails_after_sanitize,
 #      count(*)                                                                AS n
 #    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
 #    GROUP BY 1, 2;
 #
-#    Expected: false/false (most records) + true/true (records with unescaped " in values).
-#    Bad sign: false/true rows — the regex is breaking records that parsed fine before.
+#    Expected: false/false (clean records) + true/false (rescued by sanitization) +
+#    true/true (unrescueable — unescaped " in non-URL fields, accepted data loss).
+#    Bad sign: false/true rows — sanitization is breaking records that parsed fine before.
 #
 # 2. Structural profile of records that fail JSON parsing:
 #
@@ -55,8 +54,8 @@
 #    WHERE TRY_PARSE_JSON(TRIM(value)) IS NULL
 #    LIMIT 20;
 #
-#    All true + has_spaced_key=false → unescaped " in a field value (Zscaler encoding defect,
-#    ~0.25% of records — accepted data loss, cannot be rescued by regexp_replace).
+#    All true + has_spaced_key=false → unescaped " in a non-URL field value (accepted data
+#    loss — cannot be rescued by regexp_replace without breaking valid records).
 #    has_control_char=true → literal newline/tab splitting the record (different issue).
 #    starts_with_brace=false → non-JSON line or upstream data quality issue.
 #
@@ -111,18 +110,25 @@ bronze:
   clusterBy: [time]
   preTransform:
     # Pass 1: parse raw text → temp VARIANT _data_partial. Engine auto-injects _metadata here.
-    # Two pre-processing steps before TRY_PARSE_JSON:
+    # Three pre-processing steps before TRY_PARSE_JSON:
     #   1. replace() removes backslashes before % (e.g. \%22 → %22). Zscaler NSS writes raw
     #      URL-encoded content into JSON field values without JSON-escaping the backslash.
     #      \% is an invalid JSON escape sequence → TRY_PARSE_JSON returns NULL.
     #      Targeted to \% only (not all backslashes) so valid \" escapes elsewhere in the
     #      record are preserved. replace() avoids regex backslash escaping ambiguity.
-    #   2. regexp_replace strips trailing ASCII spaces from JSON key names (e.g. "eurlpath "
+    #   2. regexp_replace removes eurl/eurlpath key-value pairs (replaced with "eurl":"") before
+    #      TRY_PARSE_JSON. These URL fields are OCSF-irrelevant but their values contain embedded
+    #      JSON structures ({}, [], %22) from a non-standard extractor that corrupt the outer JSON
+    #      record. Non-greedy .*? anchored to the next JSON key boundary (,") consumes the full
+    #      broken value regardless of embedded special characters. These fields are never last in
+    #      the record so the lookahead is always satisfiable.
+    #      Alternative (targeted, only fixes %22} pattern): replace(value, '%22}', '%22')
+    #   3. regexp_replace strips trailing ASCII spaces from JSON key names (e.g. "eurlpath "
     #      → "eurlpath"). Uses literal [ ] not \s: Spark SQL strips backslashes from
     #      unrecognised escape sequences so \s reaches the Java regex engine as "s".
     # Result stored as _data_partial (not data) so Pass 2 can validate before writing data.
     -
-      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(replace(value, '\\\\%', '%'), '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS _data_partial"
+      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(regexp_replace(replace(value, '\\\\%', '%'), '\"e(?:url(?:path)?) *\"\\\\s*:\\\\s*\".*?\"(?=\\\\s*,\\\\s*\")', '\"eurl\":\"\"'), '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS _data_partial"
     # Pass 2: validate _data_partial and produce final columns. _metadata must be carried
     # explicitly (engine only auto-injects into Pass 1; a selectExpr drops unlisted columns).
     # COALESCE across Zscaler time fields (priority order matches observed customer data):
