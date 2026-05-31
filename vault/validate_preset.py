@@ -33,6 +33,10 @@ PIPELINES_DIR = REPO_ROOT / "pipelines"
 
 REQUIRED_TOP_LEVEL = ["name", "autoloader", "bronze", "silver", "gold"]
 
+# Placeholders intentionally left in starter/template files for users to fill in.
+# These are documented "CHANGE ME" values and should not trigger the placeholder check.
+ALLOWED_PLACEHOLDERS = {"<catalog>", "<schema>"}
+
 
 def error(path: Path, msg: str) -> str:
     return f"  ✗  {msg}"
@@ -69,8 +73,9 @@ def validate_preset(path: Path) -> list[str]:
         return re.sub(r"\s#.*$", "", line)
 
     non_comment = "\n".join(strip_comments(line) for line in raw.splitlines())
-    # Only match lowercase-starting tokens — SQL generics (ARRAY<VARIANT>, MAP<K,V>) are all-caps and not placeholders
-    placeholders = set(re.findall(r"<[a-z][a-zA-Z0-9_ /]*>", non_comment))
+    # Only match lowercase-starting tokens — SQL generics (ARRAY<VARIANT>, MAP<K,V>) are all-caps and not placeholders.
+    # Subtract ALLOWED_PLACEHOLDERS — those are intentional "CHANGE ME" values expected in starters.
+    placeholders = set(re.findall(r"<[a-z][a-zA-Z0-9_ /]*>", non_comment)) - ALLOWED_PLACEHOLDERS
     if placeholders:
         errors.append(f"  ✗  Un-replaced placeholders: {', '.join(sorted(placeholders))}")
 
@@ -201,10 +206,12 @@ if __name__ == "__main__":
                 print(f"File not found: {p}", file=sys.stderr)
             sys.exit(1)
     else:
-        # Default: find all preset.yaml files under pipelines/, skip templates
+        # Default: find all preset YAML files under pipelines/, skip templates.
+        # Covers both examples (preset.yaml) and starters (*@*.yaml).
         paths = sorted(
-            p for p in PIPELINES_DIR.rglob("preset.yaml")
+            p for p in PIPELINES_DIR.rglob("*.yaml")
             if "templates" not in p.parts
+            and (p.name == "preset.yaml" or p.parent.name == "starters")
         )
         if not paths:
             print("No preset.yaml files found under pipelines/")
