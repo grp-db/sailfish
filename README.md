@@ -24,7 +24,7 @@
 | **F** | **Fast** | Databricks Auto Loader + Spark Declarative Pipelines with continuous or `availableNow` micro-batch ingestion; `dsl_id` deterministic deduplication via `eventId` makes reruns and backfills safe without duplicating rows. |
 | **I** | **Integrative** | One preset YAML is the single integration point for any cybersecurity vendor log from cloud-agnostic object storage — curating and reshaping each source into a shared OCSF schema so every vendor feeds the same analytics framework. |
 | **S** | **Secure** | Serverless compute, Unity Catalog RBAC on every gold table, and DAB `run_as` service principals enforce least-privilege execution; raw logs never leave the customer environment during agentic preset authoring. |
-| **H** | **Harmonized** | All framework components — Auto Loader ingestion, preset transforms, OCSF gold tables, and validation tooling — are tied together under [Declarative Automation Bundles](bundles/README.md) with a single `databricks.yml`; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) and Pipeline Profiler ensure schema correctness and data quality across every deployment. |
+| **H** | **Harmonized** | All framework components — Auto Loader ingestion, preset transforms, OCSF gold tables, and validation tooling — are tied together under [Declarative Automation Bundles](bundles/README.md) with a single `databricks.yml`; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) and [Pipeline Profiler](notebooks/profiler/pipeline_profiler.py) ensure schema correctness and data quality across every deployment. |
 
 ---
 
