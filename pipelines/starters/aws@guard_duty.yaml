@@ -16,6 +16,7 @@ bronze:
   name: aws_guard_duty_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
+  eventId: "try_variant_get(data, '$.id', 'STRING')"
   preTransform:
     -
       - CAST('aws' AS STRING) AS source

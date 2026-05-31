@@ -120,6 +120,24 @@ The bronze layer does **minimal transformation** — primarily extracting a time
 
 **Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in preTransform** — the engine injects them automatically. Duplicates cause pipeline failures.
 
+**`eventId` — always evaluate when building or reviewing a preset.** If the source emits a native per-event unique identifier, set `bronze.eventId` so `dsl_id` is deterministic across pipeline reruns (enabling natural deduplication). If there is no native UID, omit `eventId` — the engine falls back to a random suffix.
+
+| Source | eventId expression |
+|--------|--------------------|
+| GCP Cloud Logging | `try_variant_get(data, '$.insertId', 'STRING')` |
+| AWS CloudTrail | `try_variant_get(data, '$.eventID', 'STRING')` |
+| AWS GuardDuty | `try_variant_get(data, '$.id', 'STRING')` |
+| Azure Activity Logs | `try_variant_get(data, '$.eventDataId', 'STRING')` |
+| Azure AAD Sign-in | `try_variant_get(data, '$.properties.id', 'STRING')` |
+| Microsoft Defender XDR | `CAST(try_variant_get(data, '$.properties.ReportId', 'long') AS STRING)` |
+| Cloudflare HTTP Requests | `try_variant_get(data, '$.RayID', 'STRING')` |
+| Cloudflare Gateway DNS | `try_variant_get(data, '$.QueryID', 'STRING')` |
+| Okta System Log | `try_variant_get(data, '$.uuid', 'STRING')` |
+| GitHub Audit Logs | `try_variant_get(data, '$.id', 'STRING')` |
+| Zeek conn | `try_variant_get(data, '$.uid', 'STRING')` |
+
+Sources **without** a native event UID (omit `eventId`): AWS VPC Flow Logs, AWS Network Firewall, AWS WAF, Azure NSG Flow Logs, Azure NSG Diagnostic, Azure Firewall, Zscaler ZIA, Cisco IOS syslog, CloudTrail Digest (manifest, not events).
+
 **JSON source** — use `loadAsSingleVariant: true`:
 ```yaml
 bronze:
