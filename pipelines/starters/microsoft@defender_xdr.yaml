@@ -406,13 +406,6 @@ gold:
         expr: "try_variant_get(data, '$.properties.ProcessId', 'int')"
       - name: process.uid
         expr: "try_variant_get(data, '$.properties.ProcessUniqueId', 'string')"
-      - name: process.file.hashes
-        expr: |
-          filter(array(
-            named_struct('algorithm', 'SHA-256', 'algorithm_id', 3, 'value', try_variant_get(data, '$.properties.SHA256', 'string')),
-            named_struct('algorithm', 'SHA-1',   'algorithm_id', 2, 'value', try_variant_get(data, '$.properties.SHA1', 'string')),
-            named_struct('algorithm', 'MD5',     'algorithm_id', 1, 'value', try_variant_get(data, '$.properties.MD5', 'string'))
-          ), x -> x.value IS NOT NULL)
       - name: process.user.name
         expr: "try_variant_get(data, '$.properties.AccountName', 'string')"
       - name: process.user.uid
@@ -429,19 +422,6 @@ gold:
         expr: "try_variant_get(data, '$.properties.InitiatingProcessUniqueId', 'string')"
       - name: actor.process.cpid
         expr: "CAST(try_variant_get(data, '$.properties.InitiatingProcessParentId', 'int') AS STRING)"
-      - name: actor.process.file.hashes
-        expr: |
-          filter(array(
-            named_struct('algorithm', 'SHA-256', 'algorithm_id', 3, 'value', try_variant_get(data, '$.properties.InitiatingProcessSHA256', 'string')),
-            named_struct('algorithm', 'SHA-1',   'algorithm_id', 2, 'value', try_variant_get(data, '$.properties.InitiatingProcessSHA1', 'string')),
-            named_struct('algorithm', 'MD5',     'algorithm_id', 1, 'value', try_variant_get(data, '$.properties.InitiatingProcessMD5', 'string'))
-          ), x -> x.value IS NOT NULL)
-      - name: actor.process.parent_process
-        expr: |
-          to_variant_object(named_struct(
-            'name', try_variant_get(data, '$.properties.InitiatingProcessParentFileName', 'string'),
-            'pid',  try_variant_get(data, '$.properties.InitiatingProcessParentId', 'int')
-          ))
       - name: actor.user.name
         expr: "try_variant_get(data, '$.properties.InitiatingProcessAccountName', 'string')"
       - name: actor.user.uid
@@ -505,8 +485,15 @@ gold:
             'properties_LogonId', try_variant_get(data, '$.properties.LogonId', 'string'),
             'properties_InitiatingProcessLogonId', try_variant_get(data, '$.properties.InitiatingProcessLogonId', 'string'),
             'properties_AccountDomain', try_variant_get(data, '$.properties.AccountDomain', 'string'),
+            'properties_SHA256', try_variant_get(data, '$.properties.SHA256', 'string'),
+            'properties_SHA1', try_variant_get(data, '$.properties.SHA1', 'string'),
+            'properties_MD5', try_variant_get(data, '$.properties.MD5', 'string'),
             'properties_InitiatingProcessAccountDomain', try_variant_get(data, '$.properties.InitiatingProcessAccountDomain', 'string'),
-            'properties_InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string')
+            'properties_InitiatingProcessParentFileName', try_variant_get(data, '$.properties.InitiatingProcessParentFileName', 'string'),
+            'properties_InitiatingProcessFolderPath', try_variant_get(data, '$.properties.InitiatingProcessFolderPath', 'string'),
+            'properties_InitiatingProcessSHA256', try_variant_get(data, '$.properties.InitiatingProcessSHA256', 'string'),
+            'properties_InitiatingProcessSHA1', try_variant_get(data, '$.properties.InitiatingProcessSHA1', 'string'),
+            'properties_InitiatingProcessMD5', try_variant_get(data, '$.properties.InitiatingProcessMD5', 'string')
           ))
 
   # ═══════════════════════════════════════════════════════════════════════════ #

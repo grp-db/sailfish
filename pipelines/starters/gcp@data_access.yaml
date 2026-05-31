@@ -435,9 +435,6 @@ gold:
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
         from: protoPayload_requestMetadata_callerIp
-      # ------------ HTTP request ------------
-      - name: http_request.user_agent
-        from: protoPayload_requestMetadata_callerSuppliedUserAgent
       # ------------ Cloud context ------------
       - name: cloud.provider
         literal: Google
@@ -490,6 +487,7 @@ gold:
             'protoPayload_authorizationInfo_permission',             protoPayload_authorizationInfo_permission,
             'protoPayload_authorizationInfo_resource',               protoPayload_authorizationInfo_resource,
             'protoPayload_requestMetadata_callerNetwork',            protoPayload_requestMetadata_callerNetwork,
+            'protoPayload_requestMetadata_callerSuppliedUserAgent',  protoPayload_requestMetadata_callerSuppliedUserAgent,
             'protoPayload_authenticationInfo_serviceAccountKeyName', protoPayload_authenticationInfo_serviceAccountKeyName,
             'gcs_bucket', REGEXP_EXTRACT(protoPayload_resourceName, '/buckets/([^/]+)', 1)
           ))
