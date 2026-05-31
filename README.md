@@ -9,7 +9,7 @@
 
 ## Overview
 
-**DSL Lite** *(Databricks Security Lakehouse — Lite)*, a.k.a. **SAILFISH** *(Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure, Harmonized)*, is a reusable Databricks accelerator for cybersecurity data engineering. It uses configuration files called "presets" to transform security logs into bronze, silver, and gold layers with [OCSF (Open Cybersecurity Schema Framework)](https://schema.ocsf.io/) compliant schemas via a three-layer medallion architecture, designed for customers building production-grade cybersecurity pipelines with minimal configuration.
+**DSL Lite** (a.k.a. **SAILFISH**) is a reusable Databricks accelerator for cybersecurity data engineering. Preset YAML files drive a Bronze → Silver → Gold medallion pipeline that normalizes raw security logs into [OCSF](https://schema.ocsf.io/) 1.7.0-compliant gold tables — production-grade pipelines with minimal configuration.
 
 ---
 
@@ -61,7 +61,7 @@ dsl_lite/
 │   ├── explorer/     #   interactive preset development
 │   ├── agent/        #   agentic preset authoring
 │   └── profiler/     #   schema diff, data profile, OCSF coverage
-├── ocsf/             # OCSF field templates (22 event classes + extensions)
+├── ocsf/             # OCSF field templates (23 event classes + extensions)
 ├── docs/             # Architecture and advanced configuration guides
 ├── vault/            # Operational scripts and guides
 └── raw_logs/         # Sample logs for local development
@@ -97,14 +97,12 @@ databricks bundle run cisco_ios_sdp -t dev
 
 ## Key Features
 
-- **Agentic AI preset authoring** — generate first-draft presets from UC table schemas and raw log samples
-- **One-command deployment** — Declarative Automation Bundles (DABs) via CLI or Databricks UI
-- **End-to-end medallion pipelines** — Bronze → Silver → Gold via SDP or SSS
-- **Schema-enforced OCSF compliance** — typed, versioned OCSF 1.7.0 gold tables across all event classes
-- **Unique event tracking** — `dsl_id` per event for deduplication, lineage, and rerun safety
-- **Continuous or micro-batch** — continuous stream or triggered with `availableNow`
-- **AI-native development** — built-in `AGENTS.md` and skill bundle for AI coding tools and Databricks Genie
-- **Flexible ingestion** — object storage and file formats via Databricks Auto Loader
+- **`dsl_id` deduplication** — deterministic event ID (`xxhash64` of a native source UID) makes pipeline reruns and historical backfills safe without duplicating rows
+- **Preset validation tooling** — `vault/validate_preset.py` checks structure and `vault/check_preset_fields.py` validates every gold field against the live DDL before deployment
+- **Customer DDL extensions** — add custom columns to any OCSF gold table via `ocsf/extensions/` without touching core DDL
+- **Pipeline Profiler** — schema diff, null-rate profile, E2E sample run, and OCSF coverage report output as a timestamped Markdown artifact
+- **Independent bundle deployments** — one DAB per log source; no cross-pipeline dependencies; deploy, update, or tear down any source without touching others
+- **`unmapped` VARIANT catch-all** — every gold table carries an `unmapped` VARIANT column so no source field is ever silently dropped
 
 ---
 

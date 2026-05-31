@@ -1,12 +1,12 @@
 ---
 name: dsl-lite
 description: >
-  Develop, modify, and improve DSL Lite data ingestion presets — YAML-based declarative ETL
-  pipelines that transform raw security logs through Bronze/Silver/Gold layers into
-  OCSF-normalized tables. Use when working with preset.yaml files, adding gold tables, mapping
+  Develop, modify, and improve DSL Lite (a.k.a. SAILFISH) data ingestion presets — YAML-based
+  declarative ETL pipelines that transform raw security logs through Bronze/Silver/Gold layers into
+  OCSF-normalized tables. Use when working with `preset.yaml` files, adding gold tables, mapping
   events to OCSF classes, adding lookup joins, creating new data sources, or modifying any file
-  under pipelines/. Also use when the user mentions presets, data ingestion, OCSF mapping, gold
-  tables, silver transforms, bronze layer, or preset.yaml.
+  under `pipelines/`. Also use when the user mentions presets, data ingestion, OCSF mapping, gold
+  tables, silver transforms, bronze layer, `preset.yaml`, DSL Lite, or SAILFISH.
 ---
 
 # DSL Lite Preset Development (a.k.a. SAILFISH)
@@ -39,7 +39,7 @@ Pipelines (SDP) — no Python changes required.
 
 1. **Existing presets** in `pipelines/` — study similar data sources for patterns
 2. **Sample data** in `raw_logs/<source>/<source_type>/` — understand the raw format
-3. **OCSF templates** in `ocsf/` — ready-made field lists for all 22 event classes
+3. **OCSF templates** in `ocsf/` — ready-made field lists for all 23 event classes
 4. **Preset template** at `pipelines/templates/preset.yaml` — annotated starter template
 5. **Architecture doc** at `docs/dsl_lite_features/architecture.md` — layer schemas, data flow
 6. **Reference files** bundled with this skill (see below)
@@ -249,7 +249,7 @@ See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full co
 | [references/2-bronze-patterns.md](references/2-bronze-patterns.md) | Timestamp patterns, multi-pass preTransform, lookup order of ops |
 | [references/3-silver-patterns.md](references/3-silver-patterns.md) | try_variant_get, REGEXP_EXTRACT, TRY_CAST rules, multiple transforms |
 | [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) | OCSF table catalog, required fields, enum values, endpoint patterns |
-| [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 22 OCSF tables |
+| [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 23 OCSF tables |
 | [references/6-gold-expressions.md](references/6-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
 | [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/8-preset-patterns.md](references/8-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |
