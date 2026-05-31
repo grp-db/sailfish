@@ -24,7 +24,7 @@
 | **F** | **Fast** | Databricks Auto Loader + Spark Declarative Pipelines with continuous or `availableNow` micro-batch ingestion; `dsl_id` deterministic deduplication via `eventId` makes pipeline reruns and historical backfills safe without duplicating bronze rows. |
 | **I** | **Integrative** | One preset YAML per source, one OCSF gold schema for all — ingests diverse cybersecurity vendor logs from cloud-agnostic object storage, curates and reshapes each source into OCSF to unify cross-vendor analytics. |
 | **S** | **Secure** | Serverless compute, Unity Catalog RBAC on every gold table, and DAB `run_as` service principals for least-privilege execution; the Preset Agent generates presets from schema metadata so raw logs never leave the customer environment during authoring. |
-| **H** | **Harmonized** | Declarative Automation Bundles manage the full Dev → Staging → Production lifecycle from a single `databricks.yml`; Auto Loader checkpoints guarantee exactly-once delivery; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) provisions all 23 gold tables; the [Pipeline Profiler](notebooks/profiler/pipeline_profiler.py) and DDL validators keep data quality and OCSF coverage measurable before every deployment. |
+| **H** | **Harmonized** | [Declarative Automation Bundles](bundles/README.md) manage the full Dev → Staging → Production lifecycle from a single `databricks.yml`; Auto Loader checkpoints guarantee exactly-once delivery; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) provisions all 23 gold tables; the [Pipeline Profiler](notebooks/profiler/pipeline_profiler.py) and DDL validators keep data quality and OCSF coverage measurable before every deployment. |
 
 ---
 
