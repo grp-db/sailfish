@@ -18,6 +18,7 @@ bronze:
   name: gcp_data_access_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
+  eventId: "try_variant_get(data, '$.insertId', 'STRING')"
   preTransform:
     -
       - CAST('gcp' AS STRING) AS source
@@ -65,7 +66,17 @@ silver:
           expr: try_variant_get(data, '$.protoPayload.authorizationInfo[0].granted', 'boolean')
         # ------------ Request metadata ------------
         - name: protoPayload_requestMetadata_callerIp
-          expr: NULLIF(try_variant_get(data, '$.protoPayload.requestMetadata.callerIp', 'string'), '')
+          expr: |
+            CASE
+              WHEN try_variant_get(data, '$.protoPayload.requestMetadata.callerIp', 'string') IS NULL
+                OR try_variant_get(data, '$.protoPayload.requestMetadata.callerIp', 'string') = ''
+                OR LOWER(try_variant_get(data, '$.protoPayload.requestMetadata.callerIp', 'string'))
+                   IN ('private', 'gce-internal-ip', 'gce-external-ip', 'internal')
+                OR NOT (try_variant_get(data, '$.protoPayload.requestMetadata.callerIp', 'string') LIKE '%.%'
+                   OR try_variant_get(data, '$.protoPayload.requestMetadata.callerIp', 'string') LIKE '%:%')
+              THEN NULL
+              ELSE try_variant_get(data, '$.protoPayload.requestMetadata.callerIp', 'string')
+            END
         - name: protoPayload_requestMetadata_callerSuppliedUserAgent
           expr: try_variant_get(data, '$.protoPayload.requestMetadata.callerSuppliedUserAgent', 'string')
         - name: protoPayload_requestMetadata_callerNetwork
@@ -90,7 +101,20 @@ gold:
   # ==========================================================================
   - name: api_activity
     input: gcp_data_access_silver
-    filter: logName LIKE '%data_access%'
+    filter: |
+      logName LIKE '%data_access%'
+      AND NOT (protoPayload_serviceName = 'storage.googleapis.com')
+      AND NOT (
+        LOWER(protoPayload_methodName) LIKE '%setiampolicy'
+        OR LOWER(protoPayload_methodName) LIKE '%getiampolicy'
+        OR protoPayload_serviceName IN (
+          'iam.googleapis.com',
+          'iamcredentials.googleapis.com',
+          'cloudidentity.googleapis.com',
+          'orgpolicy.googleapis.com',
+          'admin.googleapis.com'
+        )
+      )
     fields:
       - name: time
         from: time
@@ -238,6 +262,10 @@ gold:
         literal: JSON
       - name: metadata.log_version
         literal: "gcp@data_access:version@1.0"
+      - name: metadata.uid
+        from: insertId
+      - name: metadata.tenant_uid
+        expr: REGEXP_EXTRACT(logName, 'projects/([^/]+)/logs', 1)
       - name: metadata.event_code
         from: protoPayload_methodName
       - name: metadata.log_source
@@ -262,6 +290,7 @@ gold:
           to_variant_object(named_struct(
             'insertId',                                          insertId,
             'resource_type',                                     resource_type,
+            'protoPayload_serviceName',                          protoPayload_serviceName,
             'protoPayload_authorizationInfo_permission',         protoPayload_authorizationInfo_permission,
             'protoPayload_authorizationInfo_resource',           protoPayload_authorizationInfo_resource,
             'protoPayload_requestMetadata_callerNetwork',        protoPayload_requestMetadata_callerNetwork,
@@ -406,6 +435,9 @@ gold:
       # ------------ Endpoints ------------
       - name: src_endpoint.ip
         from: protoPayload_requestMetadata_callerIp
+      # ------------ HTTP request ------------
+      - name: http_request.user_agent
+        from: protoPayload_requestMetadata_callerSuppliedUserAgent
       # ------------ Cloud context ------------
       - name: cloud.provider
         literal: Google
@@ -426,6 +458,10 @@ gold:
         literal: JSON
       - name: metadata.log_version
         literal: "gcp@data_access:version@1.0"
+      - name: metadata.uid
+        from: insertId
+      - name: metadata.tenant_uid
+        expr: REGEXP_EXTRACT(logName, 'projects/([^/]+)/logs', 1)
       - name: metadata.event_code
         from: protoPayload_methodName
       - name: metadata.log_source
@@ -450,9 +486,216 @@ gold:
           to_variant_object(named_struct(
             'insertId',                                              insertId,
             'resource_type',                                         resource_type,
+            'protoPayload_serviceName',                              protoPayload_serviceName,
             'protoPayload_authorizationInfo_permission',             protoPayload_authorizationInfo_permission,
             'protoPayload_authorizationInfo_resource',               protoPayload_authorizationInfo_resource,
             'protoPayload_requestMetadata_callerNetwork',            protoPayload_requestMetadata_callerNetwork,
             'protoPayload_authenticationInfo_serviceAccountKeyName', protoPayload_authenticationInfo_serviceAccountKeyName,
             'gcs_bucket', REGEXP_EXTRACT(protoPayload_resourceName, '/buckets/([^/]+)', 1)
+          ))
+
+  # ==========================================================================
+  # ENTITY MANAGEMENT — IAM / identity / policy administration
+  # SetIamPolicy/GetIamPolicy on any resource, plus IAM, Cloud Identity,
+  # Org Policy, and Workspace Admin service operations.
+  # ==========================================================================
+  - name: entity_management
+    input: gcp_data_access_silver
+    filter: |
+      logName LIKE '%data_access%'
+      AND (
+        LOWER(protoPayload_methodName) LIKE '%setiampolicy'
+        OR LOWER(protoPayload_methodName) LIKE '%getiampolicy'
+        OR protoPayload_serviceName IN (
+          'iam.googleapis.com',
+          'iamcredentials.googleapis.com',
+          'cloudidentity.googleapis.com',
+          'orgpolicy.googleapis.com',
+          'admin.googleapis.com'
+        )
+      )
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(protoPayload_methodName) RLIKE '\\.(get|list|read|describe|check|lookup|fetch|query|watch)$'
+              OR LOWER(protoPayload_methodName) LIKE 'list%'
+              OR LOWER(protoPayload_methodName) LIKE 'get%' THEN 2
+            WHEN LOWER(protoPayload_methodName) RLIKE '\\.(create|insert|write|add|generate)$'
+              OR LOWER(protoPayload_methodName) LIKE 'create%' THEN 1
+            WHEN LOWER(protoPayload_methodName) RLIKE '\\.(update|patch|set|modify|replace|enable|disable)$'
+              OR LOWER(protoPayload_methodName) LIKE 'update%'
+              OR LOWER(protoPayload_methodName) LIKE 'set%' THEN 3
+            WHEN LOWER(protoPayload_methodName) RLIKE '\\.(delete|remove|destroy|purge)$'
+              OR LOWER(protoPayload_methodName) LIKE 'delete%' THEN 4
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Create'
+            WHEN 2 THEN 'Read'
+            WHEN 3 THEN 'Update'
+            WHEN 4 THEN 'Delete'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3004 AS INT)
+      - name: class_name
+        literal: Entity Management
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE UPPER(severity)
+            WHEN 'DEBUG'     THEN 1
+            WHEN 'INFO'      THEN 1
+            WHEN 'NOTICE'    THEN 1
+            WHEN 'WARNING'   THEN 2
+            WHEN 'ERROR'     THEN 4
+            WHEN 'CRITICAL'  THEN 5
+            WHEN 'ALERT'     THEN 5
+            WHEN 'EMERGENCY' THEN 5
+            ELSE 0
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 1 THEN 'Informational'
+            WHEN 2 THEN 'Low'
+            WHEN 4 THEN 'High'
+            WHEN 5 THEN 'Critical'
+            ELSE 'Unknown'
+          END
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN protoPayload_status_code = 0 OR protoPayload_status_code IS NULL THEN 1
+            ELSE 2
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        expr: CAST(protoPayload_status_code AS STRING)
+      - name: status_detail
+        from: protoPayload_status_message
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE protoPayload_authorizationInfo_granted
+            WHEN true  THEN 1
+            WHEN false THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1 THEN 'Allowed'
+            WHEN 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        from: action_id
+      - name: disposition
+        from: action
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(protoPayload_methodName, ''), ' on ',
+            COALESCE(protoPayload_resourceName, ''),
+            ' by ', COALESCE(protoPayload_authenticationInfo_principalEmail, 'unknown'),
+            ' [', COALESCE(CAST(protoPayload_status_code AS STRING), 'OK'), ']')
+      # ------------ API ------------
+      - name: api.operation
+        from: protoPayload_methodName
+      - name: api.response.code
+        expr: CAST(protoPayload_status_code AS STRING)
+      - name: api.response.message
+        from: protoPayload_status_message
+      # ------------ Actor ------------
+      - name: actor.user.name
+        from: protoPayload_authenticationInfo_principalEmail
+      - name: actor.user.uid
+        from: protoPayload_authenticationInfo_principalEmail
+      # ------------ Managed entity ------------
+      - name: entity.name
+        from: protoPayload_resourceName
+      - name: entity.uid
+        from: protoPayload_resourceName
+      - name: entity.type
+        from: resource_type
+      # ------------ Cloud context ------------
+      - name: cloud.provider
+        literal: Google
+      - name: cloud.project_uid
+        expr: REGEXP_EXTRACT(logName, 'projects/([^/]+)/logs', 1)
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: GCP Cloud Audit Logs
+      - name: metadata.product.vendor_name
+        literal: Google
+      - name: metadata.log_provider
+        literal: gcp
+      - name: metadata.log_name
+        literal: data_access
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "gcp@data_access:version@1.0"
+      - name: metadata.uid
+        from: insertId
+      - name: metadata.tenant_uid
+        expr: REGEXP_EXTRACT(logName, 'projects/([^/]+)/logs', 1)
+      - name: metadata.event_code
+        from: protoPayload_methodName
+      - name: metadata.log_source
+        from: logName
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'actor.user.name', 'type', 'User Name',    'value', protoPayload_authenticationInfo_principalEmail),
+            named_struct('name', 'entity.name',     'type', 'Resource UID', 'value', protoPayload_resourceName),
+            named_struct('name', 'api.operation',   'type', 'Resource UID', 'value', protoPayload_methodName),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address',   'value', protoPayload_requestMetadata_callerIp)
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'insertId',                                              insertId,
+            'resource_type',                                         resource_type,
+            'protoPayload_serviceName',                              protoPayload_serviceName,
+            'protoPayload_authorizationInfo_permission',             protoPayload_authorizationInfo_permission,
+            'protoPayload_authorizationInfo_resource',               protoPayload_authorizationInfo_resource,
+            'protoPayload_requestMetadata_callerIp',                 protoPayload_requestMetadata_callerIp,
+            'protoPayload_requestMetadata_callerSuppliedUserAgent',  protoPayload_requestMetadata_callerSuppliedUserAgent,
+            'protoPayload_requestMetadata_callerNetwork',            protoPayload_requestMetadata_callerNetwork,
+            'protoPayload_authenticationInfo_serviceAccountKeyName', protoPayload_authenticationInfo_serviceAccountKeyName
           ))

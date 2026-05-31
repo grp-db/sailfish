@@ -16,6 +16,7 @@ bronze:
   name: gcp_firewall_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
+  eventId: "try_variant_get(data, '$.insertId', 'STRING')"
   preTransform:
     -
       - CAST('gcp' AS STRING) AS source
