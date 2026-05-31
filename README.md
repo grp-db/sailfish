@@ -22,9 +22,9 @@
 | **I** | **Intelligence** | Built on the Databricks Data Intelligence Platform — Unity Catalog governs every gold table and Genie Spaces enables natural language querying over normalized security data semantics. |
 | **L** | **Lakehouse** | Bronze → Silver → Gold on Delta Lake — ACID transactions, time travel, and liquid clustering in one open format, governed by Unity Catalog with no separate data warehouse required. |
 | **F** | **Fast** | Databricks Auto Loader + Spark Declarative Pipelines with continuous or `availableNow` micro-batch ingestion; `dsl_id` deterministic deduplication via `eventId` makes reruns and backfills safe without duplicating rows. |
-| **I** | **Integrative** | One preset YAML per source, one OCSF gold schema for all — ingests diverse cybersecurity vendor logs from cloud-agnostic object storage, curates and reshapes each source into OCSF to unify cross-vendor analytics. |
+| **I** | **Integrative** | One preset YAML is the single integration point for any cybersecurity vendor log from cloud-agnostic object storage — curating and reshaping each source into a shared OCSF schema so every vendor feeds the same analytics framework. |
 | **S** | **Secure** | Serverless compute, Unity Catalog RBAC on every gold table, and DAB `run_as` service principals enforce least-privilege execution; raw logs never leave the customer environment during agentic preset authoring. |
-| **H** | **Harmonized** | [Declarative Automation Bundles](bundles/README.md) manage the full Dev → Staging → Production lifecycle from a single `databricks.yml`; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) provisions all 23 gold tables; DDL validators and the Pipeline Profiler keep data quality and OCSF coverage measurable before every deployment. |
+| **H** | **Harmonized** | All framework components — Auto Loader ingestion, preset transforms, OCSF gold tables, and validation tooling — are tied together under [Declarative Automation Bundles](bundles/README.md) with a single `databricks.yml`; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) and Pipeline Profiler ensure schema correctness and data quality across every deployment. |
 
 ---
 
