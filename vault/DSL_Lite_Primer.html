@@ -37,10 +37,11 @@
     }
     .header-left h1 span { color: #FF3621; }
     .header-left .tagline {
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 400;
       color: #a8bcc8;
       margin-top: 4px;
+      white-space: nowrap;
     }
     .header-right {
       text-align: right;
@@ -146,19 +147,19 @@
     .source-item .source-tables { color: #6b7f8e; font-size: 9px; margin-top: 1px; }
 
     /* ── Tool cards ──────────────────────────────────────────── */
-    .tool-row { display: flex; flex-direction: column; gap: 5px; }
+    .tool-row { display: flex; flex-direction: column; gap: 3px; }
     .tool-card {
       display: flex;
       gap: 8px;
       align-items: flex-start;
       background: #f7f9fb;
       border-radius: 4px;
-      padding: 6px 8px;
+      padding: 4px 7px;
       border-left: 3px solid #1b3a4b;
     }
-    .tool-card .tool-icon { font-size: 14px; line-height: 1; padding-top: 1px; }
-    .tool-card .tool-name { font-weight: 600; font-size: 10px; color: #1a2332; }
-    .tool-card .tool-desc { font-size: 9.5px; color: #556370; margin-top: 1px; }
+    .tool-card .tool-icon { font-size: 13px; line-height: 1; padding-top: 1px; }
+    .tool-card .tool-name { font-weight: 600; font-size: 9.5px; color: #1a2332; }
+    .tool-card .tool-desc { font-size: 9px; color: #556370; margin-top: 1px; }
 
     /* ── Requirements ────────────────────────────────────────── */
     .req-row {
@@ -234,7 +235,7 @@
   <!-- Header -->
   <div class="header">
     <div class="header-left">
-      <h1>DSL <span>Lite</span> · SAILFISH</h1>
+      <h1>DSL <span>Lite</span> · SAIL<span>FISH</span></h1>
       <div style="font-size:9px;color:#7eb8d4;font-style:italic;margin-top:2px;margin-bottom:3px;">Databricks Security Lakehouse · Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure, Harmonized</div>
       <div class="tagline">Cybersecurity Data Engineering &amp; Agentic AI Accelerator on Databricks &nbsp;·&nbsp; Medallion Architecture &nbsp;·&nbsp; OCSF 1.7.0</div>
     </div>
@@ -287,12 +288,12 @@
       <div class="section">
         <div class="section-title">Key Features</div>
         <ul class="feature-list">
-          <li><strong>Zero Spark code</strong> — declarative YAML presets define the full end-to-end pipeline</li>
+          <li><strong>Declarative YAML pipelines</strong> — preset YAML files define the full end-to-end pipeline with no custom Spark code required</li>
           <li><strong>OCSF 1.7.0 compliance</strong> — unified Common Information Model across all vendors for cross-source security analytics</li>
           <li><strong>OCSF categories &amp; events</strong> — Network, System, IAM, Findings, Application Activity · classes: DNS, HTTP, File System, Authentication, Process, API, and more</li>
-          <li><strong>Source lineage tracking</strong> — <em>source</em>, <em>sourcetype</em>, and <em>time</em> carried through every layer</li>
-          <li><strong>Multi-format ingestion</strong> — JSON, CSV, Syslog, and text via Auto Loader as Variant data type or text format</li>
-          <li><strong>Streaming &amp; batch</strong> — continuous or trigger-based pipeline execution</li>
+          <li><strong>Source lineage tracking</strong> — <em>source</em>, <em>sourcetype</em>, <em>time</em>, and <em>raw_data</em> carried through every layer; <em>unmapped</em> VARIANT in gold preserves all unmodeled fields</li>
+          <li><strong>Multi-format ingestion</strong> — JSON, CSV, Avro, Syslog, and text via Auto Loader as Variant data type or text payload</li>
+          <li><strong>Streaming &amp; micro-batch</strong> — continuous or trigger-based pipeline execution</li>
           <li><strong>Schema enforcement</strong> — typed, versioned OCSF gold tables for performance and governance</li>
           <li><strong>Lookup enrichment</strong> — enrich events with Delta or CSV reference tables</li>
           <li><strong>Liquid Clustering</strong> — time-based clustering optimized for security queries</li>
