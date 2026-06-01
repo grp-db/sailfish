@@ -95,16 +95,6 @@ databricks bundle run cisco_ios_sdp -t dev
 
 ---
 
-## Key Features
-
-- **`dsl_id` deduplication** — deterministic event ID (`xxhash64` of a native source UID) makes pipeline reruns and historical backfills safe without duplicating rows
-- **Preset validation tooling** — `vault/validate_preset.py` checks structure and `vault/check_preset_fields.py` validates every gold field against the live DDL before deployment
-- **Customer DDL extensions** — add custom columns to any OCSF gold table via `ocsf/extensions/` without touching core DDL
-- **Pipeline Profiler** — schema diff, null-rate profile, E2E sample run, and OCSF coverage report output as a timestamped Markdown artifact
-- **Independent bundle deployments** — one DAB per log source; no cross-pipeline dependencies; deploy, update, or tear down any source without touching others
-- **`unmapped` VARIANT catch-all** — every gold table carries an `unmapped` VARIANT column so no source field is ever silently dropped
-
----
 
 ## Supported Data Sources
 
