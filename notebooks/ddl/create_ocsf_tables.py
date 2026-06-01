@@ -43,6 +43,7 @@ Common OCSF Field Patterns:
 # COMMAND ----------
 
 dbutils.widgets.dropdown("confirm_recreate_tables", "NO", ["YES", "NO"], "⚠️ Confirm: Recreate all OCSF tables (will DROP existing data)")
+dbutils.widgets.text("confirm_catalog_name", "", "⚠️ Type the catalog name to confirm (e.g. dsl_lite)")
 dbutils.widgets.text("customer_extensions_path", "", "Customer Extensions YAML — UC Volume path or notebooks/ddl/customers/<name>.yaml (blank = skip)")
 
 # COMMAND ----------
@@ -89,7 +90,16 @@ dbutils.widgets.text("customer_extensions_path", "", "Customer Extensions YAML �
 
 # COMMAND ----------
 
+catalog_name = 'dsl_lite'
+gold_database = 'ocsf'
+bronze_database = 'bronze' # or name of vendor oem (i.e. cisco)
+silver_database = 'silver' # or name of vendor oem (i.e. cisco)
+
+# COMMAND ----------
+
 confirmation = dbutils.widgets.get("confirm_recreate_tables")
+confirm_catalog = dbutils.widgets.get("confirm_catalog_name").strip()
+
 if confirmation != "YES":
     raise Exception(
         "❌ SAFETY CHECK FAILED: You must set 'confirm_recreate_tables' widget to 'YES' to proceed.\n"
@@ -97,15 +107,15 @@ if confirmation != "YES":
         "If you did not intend to run this, please STOP NOW."
     )
 
+if confirm_catalog != catalog_name:
+    raise Exception(
+        f"❌ SAFETY CHECK FAILED: Catalog name mismatch.\n"
+        f"Expected '{catalog_name}' but got '{confirm_catalog}'.\n"
+        f"Set the 'confirm_catalog_name' widget to the exact catalog name to proceed."
+    )
+
 print("✅ Confirmation received. Proceeding with OCSF table creation...")
 print("⚠️  WARNING: This will CREATE OR REPLACE all tables, dropping existing data!")
-
-# COMMAND ----------
-
-catalog_name = 'dsl_lite'
-gold_database = 'ocsf'
-bronze_database = 'bronze' # or name of vendor oem (i.e. cisco)
-silver_database = 'silver' # or name of vendor oem (i.e. cisco)
 
 # COMMAND ----------
 
@@ -1424,12 +1434,11 @@ TBLPROPERTIES (
 # Uses ALTER TABLE ADD COLUMNS (idempotent) and Delta's native dot-notation
 # for nested STRUCT fields (e.g. metadata.tenant_id).
 
-from yaml import safe_load as _yaml_load
-
 _ext_path = dbutils.widgets.get("customer_extensions_path").strip()
 if not _ext_path:
     print("ℹ️  customer_extensions_path not set — skipping customer DDL extensions.")
 else:
+    from yaml import safe_load as _yaml_load
     try:
         with open(_ext_path) as _f:
             _ext = _yaml_load(_f) or {}
