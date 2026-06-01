@@ -34,13 +34,6 @@
 #      ROUND(SUM(CASE WHEN data IS NULL THEN 1 ELSE 0 END)/COUNT(*), 4)    AS null_rate
 #    FROM <catalog>.<schema>.zscaler_zia_bronze
 #    GROUP BY 1 ORDER BY 4 DESC LIMIT 20;
-#
-# 3. Confirm MAP parsed records contain expected keys:
-#
-#    SELECT array_contains(map_keys(from_json(TRIM(value), 'map<string,string>')), 'reqmethod') AS has_reqmethod,
-#      count(*) AS n
-#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
-#    GROUP BY 1;
 # ---------------------------------------------------------------------------
 #
 # REQUIRED pipeline/cluster Spark config:
