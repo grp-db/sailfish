@@ -70,10 +70,10 @@ bronze:
     # to VARIANT so downstream silver/gold expressions work unchanged.
     -
       - "to_variant_object(transform_keys(from_json(TRIM(value), 'map<string,string>'), (k, v) -> trim(k))) AS _data_partial"
-    # Pass 2: validate _data_partial → final columns. _metadata carried explicitly (not auto-injected).
+    # Pass 2: produce final columns. _metadata carried explicitly (not auto-injected).
     # COALESCE time fields: time (web/fw/DNS/sandbox/DLP), datetime (tunnel), epochtime (fallback).
-    # CASE guard: forces data to NULL when no feed-discriminating field is present (non-ZIA records,
-    # empty maps from completely unparseable lines).
+    # CASE guard: sets data=NULL when no feed-discriminating field is present — keeps bronze clean
+    # and makes data IS NULL a reliable signal for non-ZIA or completely unparseable records.
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
