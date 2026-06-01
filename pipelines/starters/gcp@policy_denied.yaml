@@ -267,7 +267,6 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'insertId',                                              insertId,
             'resource_type',                                         resource_type,
             'protoPayload_serviceName',                              protoPayload_serviceName,
             'protoPayload_authorizationInfo_permission',             protoPayload_authorizationInfo_permission,
