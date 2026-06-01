@@ -59,8 +59,8 @@ bronze:
       - "to_variant_object(transform_keys(from_json(TRIM(value), 'map<string,string>'), (k, v) -> trim(k))) AS _data_partial"
     # Pass 2: produce final columns. _metadata carried explicitly (not auto-injected).
     # COALESCE time fields: time (web/fw/DNS/sandbox/DLP), datetime (tunnel), epochtime (fallback).
-    # try_to_timestamp handles the Zscaler "EEE MMM d HH:mm:ss yyyy" format without requiring
-    # spark.sql.legacy.timeParserPolicy = LEGACY — returns NULL on failure instead of throwing.
+    # try_parse_timestamp handles the Zscaler "EEE MMM d HH:mm:ss yyyy" format without requiring
+    # spark.sql.legacy.timeParserPolicy = LEGACY — Databricks-native, returns NULL on no match.
     # CASE guard: sets data=NULL when no feed-discriminating field is present — keeps bronze clean
     # and makes data IS NULL a reliable signal for non-ZIA or completely unparseable records.
     -
@@ -68,9 +68,9 @@ bronze:
       - CAST('zia' AS STRING) AS sourcetype
       - >-
         COALESCE(
-          try_to_timestamp(regexp_replace(try_variant_get(_data_partial, '$.time', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
+          try_parse_timestamp(regexp_replace(try_variant_get(_data_partial, '$.time', 'STRING'), '  +', ' '), {'EEE MMM d HH:mm:ss yyyy'}),
           TRY_CAST(try_variant_get(_data_partial, '$.time', 'STRING') AS TIMESTAMP),
-          try_to_timestamp(regexp_replace(try_variant_get(_data_partial, '$.datetime', 'STRING'), '  +', ' '), 'EEE MMM d HH:mm:ss yyyy'),
+          try_parse_timestamp(regexp_replace(try_variant_get(_data_partial, '$.datetime', 'STRING'), '  +', ' '), {'EEE MMM d HH:mm:ss yyyy'}),
           timestamp_seconds(TRY_CAST(try_variant_get(_data_partial, '$.epochtime', 'STRING') AS DOUBLE))
         ) AS time
       - >-
