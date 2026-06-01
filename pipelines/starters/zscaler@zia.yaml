@@ -14,27 +14,6 @@
 # Sandbox log format:      https://help.zscaler.com/zia/nss-feed-output-format-sandbox-verdict-logs
 # Endpoint DLP log format: https://help.zscaler.com/zia/nss-feed-output-format-endpoint-dlp-logs
 # Tunnel log format:       https://help.zscaler.com/zia/nss-feed-output-format-tunnel-logs
-#
-# ---------------------------------------------------------------------------
-# DIAGNOSTICS — run in a Databricks SQL notebook to check bronze parse failures.
-#
-# 1. Null rate in the bronze table:
-#
-#    SELECT data IS NULL AS data_null, time IS NULL AS time_null, count(*) AS n
-#    FROM <catalog>.<schema>.zscaler_zia_bronze
-#    GROUP BY 1, 2 ORDER BY 1, 2;
-#    -- data_null=true/time_null=true: non-JSON lines or completely malformed records.
-#    -- data_null=false/time_null=true: parsed but no recognisable timestamp field.
-#
-# 2. Null rate by source file (identify files with quality issues):
-#
-#    SELECT _metadata.file_path,
-#      SUM(CASE WHEN data IS NULL THEN 1 ELSE 0 END)                        AS null_count,
-#      COUNT(*)                                                              AS total,
-#      ROUND(SUM(CASE WHEN data IS NULL THEN 1 ELSE 0 END)/COUNT(*), 4)    AS null_rate
-#    FROM <catalog>.<schema>.zscaler_zia_bronze
-#    GROUP BY 1 ORDER BY 4 DESC LIMIT 20;
-# ---------------------------------------------------------------------------
 
 name: zscaler_zia
 title: "Zscaler ZIA NSS Logs"
