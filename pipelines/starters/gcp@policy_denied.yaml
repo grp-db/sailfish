@@ -7,18 +7,18 @@
 #
 # Policy Denied logs are always denials (status.code != 0, disposition = Blocked).
 # protoPayload.metadata contains orgPolicyViolationInfo with the violated constraint details.
-name: gcp_policy
+name: gcp_policy_denied
 title: "GCP Cloud Audit Logs — Policy Denied"
 description: "GCP Cloud Audit Logs (Policy Denied) — requests blocked by Organization Policy constraints, exported from Cloud Logging."
 author: "Databricks Community"
 
 autoloader:
   inputs:
-    - /Volumes/<catalog>/<schema>/raw/gcp/policy/   # CHANGE ME
+    - /Volumes/<catalog>/<schema>/raw/gcp/policy_denied/   # CHANGE ME
   format: json
 
 bronze:
-  name: gcp_policy_bronze
+  name: gcp_policy_denied_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
   eventId: "try_variant_get(data, '$.insertId', 'STRING')"
@@ -35,7 +35,7 @@ bronze:
 
 silver:
   transform:
-    - name: gcp_policy_silver
+    - name: gcp_policy_denied_silver
       clusterBy: [time]
       filter: data is not null
       fields:
@@ -108,7 +108,7 @@ silver:
 
 gold:
   - name: api_activity
-    input: gcp_policy_silver
+    input: gcp_policy_denied_silver
     filter: logName LIKE '%policy%'
     fields:
       - name: time
