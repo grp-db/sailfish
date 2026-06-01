@@ -2,7 +2,8 @@
 # Format: JSON text (one record per line) delivered to S3 via Zscaler NSS feeds
 # Covers: Web proxy, firewall, DNS, cloud sandbox, endpoint DLP, and VPN tunnel log feeds
 #         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON.
-#         preTransform sanitises keys and bad escape sequences before TRY_PARSE_JSON.
+#         preTransform parses via MAP<STRING,STRING> for resilient handling of malformed field
+#         values and normalises key names before converting to VARIANT.
 #         All feeds load into one bronze table. Silver tables discriminate by unique field presence:
 #         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
 #         dlpdictnames→endpoint DLP, tunneltype→tunnel.
@@ -17,44 +18,29 @@
 # ---------------------------------------------------------------------------
 # DIAGNOSTICS — run in a Databricks SQL notebook to check bronze parse failures.
 #
-# 1. Parse failure rate before vs after preTransform sanitization:
+# 1. Null rate in the bronze table:
 #
-#    SELECT
-#      (TRY_PARSE_JSON(TRIM(value)) IS NULL)                                  AS fails_raw,
-#      (TRY_PARSE_JSON(TRIM(regexp_replace(regexp_replace(replace(value, '\\%', '%'),
-#         '"e(?:url(?:path)?) *"[ ]*:[ ]*".*?"(?=[ ]*,[ ]*")', '"eurl":""'),
-#         '[ ]+"(?=[ ]*:)', '"'))) IS NULL)                                   AS fails_after_sanitize,
-#      count(*)                                                                AS n
-#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
-#    GROUP BY 1, 2;
-#    -- Bad sign: false/true rows (sanitization breaking clean records).
-#    -- true/true = accepted loss (unescaped " in non-URL field values).
+#    SELECT data IS NULL AS data_null, time IS NULL AS time_null, count(*) AS n
+#    FROM <catalog>.<schema>.zscaler_zia_bronze
+#    GROUP BY 1, 2 ORDER BY 1, 2;
+#    -- data_null=true/time_null=true: non-JSON lines or completely malformed records.
+#    -- data_null=false/time_null=true: parsed but no recognisable timestamp field.
 #
-# 2. Structural profile of records that fail parsing:
+# 2. Null rate by source file (identify files with quality issues):
 #
-#    SELECT length(value) AS len, left(value,1)='{' AS starts_brace,
-#      right(trim(value),1)='}' AS ends_brace, value RLIKE '"eurlpath ' AS has_spaced_key,
-#      value RLIKE '[\t\n\r]' AS has_control_char
-#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
-#    WHERE TRY_PARSE_JSON(TRIM(value)) IS NULL LIMIT 20;
+#    SELECT _metadata.file_path,
+#      SUM(CASE WHEN data IS NULL THEN 1 ELSE 0 END)                        AS null_count,
+#      COUNT(*)                                                              AS total,
+#      ROUND(SUM(CASE WHEN data IS NULL THEN 1 ELSE 0 END)/COUNT(*), 4)    AS null_rate
+#    FROM <catalog>.<schema>.zscaler_zia_bronze
+#    GROUP BY 1 ORDER BY 4 DESC LIMIT 20;
 #
-# 3. Confirm records are JSON objects (not bare strings):
+# 3. Confirm MAP parsed records contain expected keys:
 #
-#    SELECT typeof(TRY_PARSE_JSON(TRIM(value))) AS data_type, count(*) AS n
-#    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
-#    WHERE TRY_PARSE_JSON(TRIM(value)) IS NOT NULL GROUP BY 1;
-#    -- All rows should be data_type='object'.
-#
-# 4. Verify key-normalisation regex fixes trailing-space keys:
-#
-#    SELECT
-#      try_variant_get(TRY_PARSE_JSON(TRIM(value)), '$.eurlpath ', 'STRING') IS NOT NULL AS key_with_space,
-#      try_variant_get(TRY_PARSE_JSON(TRIM(regexp_replace(value, '[ ]+"(?=[ ]*:)', '"'))),
-#        '$.eurlpath', 'STRING') IS NOT NULL                                               AS key_normalised,
+#    SELECT array_contains(map_keys(from_json(TRIM(value), 'map<string,string>')), 'reqmethod') AS has_reqmethod,
 #      count(*) AS n
 #    FROM text.`/Volumes/<catalog>/<schema>/raw/zscaler/zia/`
-#    WHERE TRY_PARSE_JSON(TRIM(value)) IS NOT NULL GROUP BY 1, 2;
-#    -- true/false → pattern not matching; ensure [ ] not \s (Spark SQL strips backslash escapes).
+#    GROUP BY 1;
 # ---------------------------------------------------------------------------
 #
 # REQUIRED pipeline/cluster Spark config:
@@ -77,22 +63,17 @@ bronze:
   name: zscaler_zia_bronze
   clusterBy: [time]
   preTransform:
-    # Pass 1: sanitize raw text → VARIANT _data_partial. Three steps before TRY_PARSE_JSON:
-    #   1. replace() removes \% sequences (e.g. \%22 → %22) — invalid JSON escape from NSS URL encoding.
-    #      Targeted to \% only so valid \" escapes elsewhere are preserved.
-    #   2. regexp_replace replaces eurl/eurlpath values with "" — these fields contain embedded JSON
-    #      structures ({}, [], %22) from a non-standard extractor that corrupt the outer record.
-    #      Non-greedy .*? anchored to the next key boundary (,") handles any embedded characters.
-    #      Uses [ ]* not \s*: Spark SQL strips backslashes from unrecognised escape sequences.
-    #      Alternative (targeted): replace(value, '%22}', '%22')
-    #   3. regexp_replace normalises trailing spaces in key names (e.g. "eurlpath " → "eurlpath").
-    # Stored as _data_partial so Pass 2 can validate before writing data.
+    # Pass 1: parse raw text → VARIANT _data_partial.
+    # from_json MAP<STRING,STRING> is more resilient than TRY_PARSE_JSON — malformed field values
+    # are skipped rather than failing the whole record. transform_keys + trim normalises trailing
+    # spaces in key names (e.g. "eurlpath " → "eurlpath"). to_variant_object converts the MAP
+    # to VARIANT so downstream silver/gold expressions work unchanged.
     -
-      - "TRY_CAST(TRY_PARSE_JSON(TRIM(regexp_replace(regexp_replace(replace(value, '\\\\%', '%'), '\"(e(?:url(?:path)?)) *\"[ ]*:[ ]*\".*?\"(?=[ ]*,[ ]*\")', '\"$1\":\"\"'), '[ ]+\"(?=[ ]*:)', '\"'))) AS VARIANT) AS _data_partial"
+      - "to_variant_object(transform_keys(from_json(TRIM(value), 'map<string,string>'), (k, v) -> trim(k))) AS _data_partial"
     # Pass 2: validate _data_partial → final columns. _metadata carried explicitly (not auto-injected).
     # COALESCE time fields: time (web/fw/DNS/sandbox/DLP), datetime (tunnel), epochtime (fallback).
-    # CASE guard: TRY_PARSE_JSON is lenient — returns partial VARIANT on malformed JSON rather
-    # than NULL. Checking for a feed-discriminating field forces partial records to NULL.
+    # CASE guard: forces data to NULL when no feed-discriminating field is present (non-ZIA records,
+    # empty maps from completely unparseable lines).
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
