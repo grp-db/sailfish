@@ -1,0 +1,333 @@
+# AWS Global Accelerator Flow Logs → OCSF Network Activity
+# Format: space-delimited CSV with header row, delivered to S3 via Global Accelerator flow log config
+# Covers: accepted and rejected TCP/UDP flows through the accelerator (INGRESS and EGRESS)
+# Documentation: https://docs.aws.amazon.com/global-accelerator/latest/dg/monitoring-global-accelerator.flow-logs.html
+name: aws_global_accelerator
+title: "AWS Global Accelerator Flow Logs"
+description: "AWS Global Accelerator flow logs (v2+) from S3 — space-delimited CSV with header. Records all TCP/UDP flows through the accelerator including client, accelerator, and endpoint IPs, byte/packet counts, and ACCEPT/REJECT disposition."
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/global-accelerator/   # CHANGE ME
+  format: csv
+  options:
+    sep: " "
+    header: "true"
+
+bronze:
+  name: aws_global_accelerator_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('global_accelerator' AS STRING) AS sourcetype
+      - COALESCE(
+          timestamp_seconds(try_variant_get(data, '$.start_time', 'BIGINT')),
+          timestamp_seconds(try_variant_get(data, '$.end_time',   'BIGINT')),
+          CURRENT_TIMESTAMP()
+        ) AS time
+      - "data"
+
+silver:
+  transform:
+    - name: aws_global_accelerator_silver
+      clusterBy: [time]
+      filter: data is not null
+      fields:
+        - name: log_version
+          expr: try_variant_get(data, '$.version', 'int')
+        - name: aws_account_id
+          expr: NULLIF(try_variant_get(data, '$.aws_account_id', 'string'), '-')
+        - name: accelerator_id
+          expr: NULLIF(try_variant_get(data, '$.accelerator_id', 'string'), '-')
+        - name: client_ip
+          expr: NULLIF(try_variant_get(data, '$.client_ip', 'string'), '-')
+        - name: client_port
+          expr: try_variant_get(data, '$.client_port', 'int')
+        - name: accelerator_ip
+          expr: NULLIF(try_variant_get(data, '$.accelerator_ip', 'string'), '-')
+        - name: accelerator_port
+          expr: try_variant_get(data, '$.accelerator_port', 'int')
+        - name: endpoint_ip
+          expr: NULLIF(try_variant_get(data, '$.endpoint_ip', 'string'), '-')
+        - name: endpoint_port
+          expr: try_variant_get(data, '$.endpoint_port', 'int')
+        - name: protocol
+          expr: try_variant_get(data, '$.protocol', 'int')
+        - name: ip_address_type
+          expr: NULLIF(try_variant_get(data, '$.ip_address_type', 'string'), '-')
+        - name: packets
+          expr: try_variant_get(data, '$.packets', 'long')
+        - name: bytes
+          expr: try_variant_get(data, '$.bytes', 'long')
+        - name: start_epoch
+          expr: try_variant_get(data, '$.start_time', 'long')
+        - name: end_epoch
+          expr: try_variant_get(data, '$.end_time', 'long')
+        - name: action
+          expr: NULLIF(try_variant_get(data, '$.action', 'string'), '-')
+        - name: log_status
+          expr: NULLIF(try_variant_get(data, '$.log-status', 'string'), '-')
+        # ga_source_ip is '-' when client IP preservation is enabled
+        - name: ga_source_ip
+          expr: NULLIF(try_variant_get(data, '$.globalaccelerator_source_ip', 'string'), '-')
+        # ga_source_port is 0 when client IP preservation is enabled
+        - name: ga_source_port
+          expr: |
+            CASE WHEN try_variant_get(data, '$.globalaccelerator_source_port', 'int') != 0
+              THEN try_variant_get(data, '$.globalaccelerator_source_port', 'int')
+            END
+        - name: endpoint_region
+          expr: NULLIF(try_variant_get(data, '$.endpoint_region', 'string'), '-')
+        - name: ga_region
+          expr: NULLIF(try_variant_get(data, '$.globalaccelerator_region', 'string'), '-')
+        - name: direction
+          expr: NULLIF(try_variant_get(data, '$.direction', 'string'), '-')
+        # vpc_id and reject_reason are v2.0 only (present when client IP preservation is enabled)
+        - name: vpc_id
+          expr: NULLIF(try_variant_get(data, '$.vpc_id', 'string'), '-')
+        - name: reject_reason
+          expr: NULLIF(try_variant_get(data, '$.reject_reason', 'string'), '-')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # ==========================================================================
+  # NETWORK ACTIVITY — all flow records (INGRESS and EGRESS, ACCEPT and REJECT)
+  # client_ip is always the external client; endpoint_ip is always the backend.
+  # The direction field (INGRESS/EGRESS) is explicit — no IP-range heuristics needed.
+  # ==========================================================================
+  - name: network_activity
+    input: aws_global_accelerator_silver
+    fields:
+      - name: time
+        from: time
+      # -------- Activity --------
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: activity
+        literal: Traffic
+      # -------- Category & Class --------
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      # -------- Severity --------
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'REJECT' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            ELSE 'Informational'
+          END
+      # -------- Status --------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN log_status = 'OK'      THEN 1
+            WHEN log_status IN ('NODATA', 'SKIPDATA') THEN 99
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN status_id = 1  THEN 'Success'
+            WHEN status_id = 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        from: log_status
+      - name: status_detail
+        expr: |
+          CASE
+            WHEN log_status = 'OK' AND reject_reason IS NOT NULL
+              THEN concat('Flow rejected: ', reject_reason)
+            WHEN log_status = 'OK'       THEN 'Flow log recorded'
+            WHEN log_status = 'NODATA'   THEN 'No data during aggregation interval'
+            WHEN log_status = 'SKIPDATA' THEN 'Data skipped during aggregation interval'
+            ELSE COALESCE(log_status, 'Unknown')
+          END
+      # -------- Action / Disposition --------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN action = 'ACCEPT' THEN 1
+            WHEN action = 'REJECT' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 1 THEN 'Allowed'
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        from: action_id
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 1 THEN 'Allowed'
+            WHEN disposition_id = 2 THEN 'Blocked'
+            ELSE 'Unknown'
+          END
+      # -------- Source endpoint (always the external client) --------
+      - name: src_endpoint.ip
+        from: client_ip
+      - name: src_endpoint.port
+        from: client_port
+      # -------- Destination endpoint (always the backend) --------
+      - name: dst_endpoint.ip
+        from: endpoint_ip
+      - name: dst_endpoint.port
+        from: endpoint_port
+      - name: dst_endpoint.location.region
+        from: endpoint_region
+      - name: dst_endpoint.vpc_uid
+        from: vpc_id
+      # -------- Connection info --------
+      - name: connection_info.protocol_num
+        from: protocol
+      - name: connection_info.protocol_name
+        expr: |
+          CASE
+            WHEN protocol = 1  THEN 'icmp'
+            WHEN protocol = 6  THEN 'tcp'
+            WHEN protocol = 17 THEN 'udp'
+            WHEN protocol = 47 THEN 'gre'
+            WHEN protocol = 58 THEN 'icmpv6'
+            ELSE NULL
+          END
+      - name: connection_info.protocol_ver_id
+        expr: |
+          CAST(CASE
+            WHEN ip_address_type = 'IPv4' THEN 4
+            WHEN ip_address_type = 'IPv6' THEN 6
+            ELSE 0
+          END AS INT)
+      - name: connection_info.protocol_ver
+        from: ip_address_type
+      - name: connection_info.direction_id
+        expr: |
+          CAST(CASE
+            WHEN direction = 'INGRESS' THEN 1
+            WHEN direction = 'EGRESS'  THEN 2
+            ELSE 0
+          END AS INT)
+      - name: connection_info.direction
+        expr: |
+          CASE
+            WHEN direction = 'INGRESS' THEN 'Inbound'
+            WHEN direction = 'EGRESS'  THEN 'Outbound'
+            ELSE 'Unknown'
+          END
+      - name: connection_info.uid
+        expr: |
+          SHA2(CONCAT_WS('|',
+            COALESCE(client_ip, ''),
+            COALESCE(CAST(client_port AS STRING), ''),
+            COALESCE(endpoint_ip, ''),
+            COALESCE(CAST(endpoint_port AS STRING), ''),
+            COALESCE(CAST(protocol AS STRING), ''),
+            COALESCE(CAST(start_epoch AS STRING), '')),
+          256)
+      # -------- Traffic --------
+      - name: traffic.bytes
+        from: bytes
+      - name: traffic.packets
+        from: packets
+      # -------- Timing --------
+      - name: start_time
+        expr: timestamp_seconds(start_epoch)
+      - name: end_time
+        expr: timestamp_seconds(end_epoch)
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # -------- Cloud context --------
+      - name: cloud.provider
+        literal: AWS
+      - name: cloud.account.uid
+        from: aws_account_id
+      - name: cloud.region
+        from: endpoint_region
+      # -------- Message --------
+      - name: message
+        expr: |
+          CASE
+            WHEN client_ip IS NULL AND endpoint_ip IS NULL THEN
+              concat(COALESCE(log_status, 'NODATA'), ' accel=', COALESCE(accelerator_id, ''))
+            ELSE
+              concat(
+                COALESCE(action, ''), ' ',
+                COALESCE(client_ip, ''), ':', COALESCE(CAST(client_port AS STRING), ''),
+                ' -> ',
+                COALESCE(accelerator_ip, ''), ':', COALESCE(CAST(accelerator_port AS STRING), ''),
+                ' -> ',
+                COALESCE(endpoint_ip, ''), ':', COALESCE(CAST(endpoint_port AS STRING), ''),
+                ' [', COALESCE(direction, ''), ']')
+          END
+      # -------- Metadata --------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Global Accelerator
+      - name: metadata.product.vendor_name
+        literal: AWS
+      - name: metadata.log_provider
+        literal: aws
+      - name: metadata.log_name
+        literal: global_accelerator
+      - name: metadata.log_format
+        literal: CSV
+      - name: metadata.log_version
+        literal: "aws@global_accelerator:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        from: connection_info.uid
+      # -------- Observables --------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip',   'type', 'IP Address', 'value', client_ip),
+            named_struct('name', 'dst_endpoint.ip',   'type', 'IP Address', 'value', endpoint_ip),
+            named_struct('name', 'accelerator_ip',    'type', 'IP Address', 'value', accelerator_ip),
+            named_struct('name', 'cloud.account.uid', 'type', 'Account Object: uid', 'value', aws_account_id)
+          ), x -> x.value IS NOT NULL)
+      # -------- Raw data --------
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # -------- Unmapped (GA-specific fields without direct OCSF equivalents) --------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'log_version',      log_version,
+            'accelerator_id',   accelerator_id,
+            'accelerator_ip',   accelerator_ip,
+            'accelerator_port', accelerator_port,
+            'ga_source_ip',     ga_source_ip,
+            'ga_source_port',   ga_source_port,
+            'ga_region',        ga_region,
+            'log_status',       log_status,
+            'reject_reason',    reject_reason
+          ))
