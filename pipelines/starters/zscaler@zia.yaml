@@ -3,11 +3,12 @@
 # Covers: Web proxy, firewall, DNS, cloud sandbox, endpoint DLP, and VPN tunnel log feeds
 #         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
 #         (unescaped characters in URL fields like eurl, eurlpath, ereferer, erefererpath).
-#         preTransform uses a three-tier parser: (1) try_parse_json for clean records,
-#         (2) from_json MAP for records with unescaped URL field values — recovers all fields
-#         up to the bad value so the record still routes to silver, (3) _corrupt_record wrapper
-#         for truly unrecoverable lines. Query corrupt records with:
-#         try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
+#         preTransform uses a two-tier parser: (1) try_parse_json for clean records,
+#         (2) _corrupt_record wrapper for unrecoverable lines. Corrupt records still route to
+#         silver — each silver field COALESCEs the normal VARIANT path with a regexp_extract
+#         fallback on the raw _corrupt_record string. time/date/dsl_id are populated in bronze
+#         pass 2 via the same regexp_extract approach.
+#         Query corrupt records with: try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
 #         All feeds share one bronze table. Silver tables route by unique field presence:
 #         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
 #         dlpdictnames→endpoint DLP, tunneltype→tunnel.
@@ -33,16 +34,14 @@ bronze:
   name: zscaler_zia_bronze
   clusterBy: [time]
   preTransform:
-    # Pass 1: parse raw text → VARIANT data. Three-tier COALESCE:
+    # Pass 1: parse raw text → VARIANT data. Two-tier COALESCE:
     # 1. try_parse_json — full fidelity VARIANT. Guarded by timestamp field presence to reject
     #    JSON scalar strings (e.g. "Tue Apr 21 12:12:12 2025") that parse successfully but are
     #    not real ZIA records.
-    # 2. from_json MAP<STRING,STRING> fallback — recovers records where unescaped characters in
-    #    URL fields (eurl, eurlpath, ereferer, erefererpath) break strict JSON parsing. Fields up
-    #    to the bad value are recovered; the corrupt field and anything after it are dropped.
-    #    These records route to silver normally with NULL for the unrecoverable fields.
-    # 3. _corrupt_record wrapper — truly unrecoverable lines (no timestamp in either parser).
-    #    Query with: try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
+    # 2. _corrupt_record wrapper — unrecoverable lines (invalid JSON or no timestamp field).
+    #    Silver tables recover these via regexp_extract COALESCEs on the raw string. Query with:
+    #    try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
+    #    Pass 2 extracts time/date/dsl_id for these records via regexp_extract fallbacks.
     -
       - >-
         COALESCE(
@@ -51,11 +50,6 @@ bronze:
             try_variant_get(try_parse_json(TRIM(value)), '$.datetime',  'STRING') IS NOT NULL OR
             try_variant_get(try_parse_json(TRIM(value)), '$.epochtime', 'STRING') IS NOT NULL
           THEN try_parse_json(TRIM(value)) END,
-          CASE WHEN
-            element_at(from_json(TRIM(value), 'map<string,string>'), 'time')      IS NOT NULL OR
-            element_at(from_json(TRIM(value), 'map<string,string>'), 'datetime')  IS NOT NULL OR
-            element_at(from_json(TRIM(value), 'map<string,string>'), 'epochtime') IS NOT NULL
-          THEN to_variant_object(transform_keys(from_json(TRIM(value), 'map<string,string>'), (k, v) -> trim(k))) END,
           to_variant_object(named_struct('_corrupt_record', TRIM(value)))
         ) AS data
     # Pass 2: produce final columns. _metadata carried explicitly (not auto-injected).
@@ -63,6 +57,8 @@ bronze:
     # Zscaler NSS timestamps look like "Mon Jan  1 00:00:00 2024". DateTimeFormatter (Spark 3.0+)
     # does not support E (day-of-week) in to_timestamp. Strip the weekday prefix with a second
     # regexp_replace before parsing — it's redundant for timestamp construction anyway.
+    # The last four branches handle _corrupt_record rows: regexp_extract pulls the timestamp
+    # field directly from the raw string so that time, date, and dsl_id are never NULL.
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
@@ -71,7 +67,11 @@ bronze:
           try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
           TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP),
           try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.datetime', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
-          timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE))
+          timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE)),
+          try_to_timestamp(regexp_replace(regexp_replace(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"time"\\s*:\\s*"([^"]*)"', 1), ''), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
+          TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"time"\\s*:\\s*"([^"]*)"', 1), '') AS TIMESTAMP),
+          try_to_timestamp(regexp_replace(regexp_replace(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"datetime"\\s*:\\s*"([^"]*)"', 1), ''), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
+          timestamp_seconds(TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"epochtime"\\s*:\\s*"([^"]*)"', 1), '') AS DOUBLE))
         ) AS time
       - data
       - "_metadata"
@@ -87,66 +87,186 @@ silver:
     # ==========================================================================
     - name: zscaler_web_silver
       clusterBy: [time]
-      filter: "data IS NOT NULL AND try_variant_get(data, '$.reqmethod', 'string') IS NOT NULL"
+      filter: >-
+        data IS NOT NULL AND (
+          try_variant_get(data, '$.reqmethod', 'string') IS NOT NULL OR
+          NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reqmethod"\\s*:\\s*"([^"]*)"', 1), '') IS NOT NULL
+        )
       fields:
         - name: web_user
-          expr: try_variant_get(data, '$.login', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.login', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"login"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_dept
-          expr: try_variant_get(data, '$.dept', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.dept', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dept"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_cip
-          expr: try_variant_get(data, '$.cip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.cip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"cip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_serverip
-          expr: try_variant_get(data, '$.sip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.sip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"sip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_host
-          expr: try_variant_get(data, '$.host', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.host', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"host"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_url
-          expr: try_variant_get(data, '$.url', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.url', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"url"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_urlpath
-          expr: try_variant_get(data, '$.urlpath', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.urlpath', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"urlpath"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_reqmethod
-          expr: try_variant_get(data, '$.reqmethod', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.reqmethod', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reqmethod"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_status
-          expr: "TRY_CAST(try_variant_get(data, '$.respcode', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.respcode', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"respcode"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: web_reqsize
-          expr: "TRY_CAST(try_variant_get(data, '$.reqsize', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.reqsize', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reqsize"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: web_respsize
-          expr: "TRY_CAST(try_variant_get(data, '$.respsize', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.respsize', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"respsize"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: web_ua
-          expr: try_variant_get(data, '$.ua', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.ua', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"ua"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_action
-          expr: try_variant_get(data, '$.action', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.action', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"action"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_threat
-          expr: try_variant_get(data, '$.threatname', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.threatname', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"threatname"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_bamd5
-          expr: try_variant_get(data, '$.bamd5', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.bamd5', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"bamd5"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_appname
-          expr: try_variant_get(data, '$.appname', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.appname', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"appname"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_urlcat
-          expr: try_variant_get(data, '$.urlcat', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.urlcat', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"urlcat"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_proto
-          expr: try_variant_get(data, '$.proto', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.proto', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"proto"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_port
-          expr: "TRY_CAST(try_variant_get(data, '$.srv_dport', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.srv_dport', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"srv_dport"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: web_location
-          expr: try_variant_get(data, '$.location', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.location', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"location"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_rulelabel
-          expr: try_variant_get(data, '$.rulelabel', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.rulelabel', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"rulelabel"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_reason
-          expr: try_variant_get(data, '$.reason', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.reason', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reason"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_malwarecat
-          expr: try_variant_get(data, '$.malwarecat', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.malwarecat', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"malwarecat"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_sha256
-          expr: try_variant_get(data, '$.sha256', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.sha256', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"sha256"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_filetype
-          expr: try_variant_get(data, '$.filetype', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filetype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filetype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_filename
-          expr: try_variant_get(data, '$.filename', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filename', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filename"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_referer
-          expr: try_variant_get(data, '$.referer', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.referer', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"referer"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_srcip_country
-          expr: try_variant_get(data, '$.srcip_country', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.srcip_country', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"srcip_country"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: web_ssldecrypted
-          expr: try_variant_get(data, '$.ssldecrypted', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.ssldecrypted', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"ssldecrypted"\\s*:\\s*"([^"]*)"', 1), '')
+            )
       utils:
         unreferencedColumns:
           preserve: true
@@ -156,58 +276,162 @@ silver:
     # ==========================================================================
     - name: zscaler_firewall_silver
       clusterBy: [time]
-      filter: "data IS NOT NULL AND try_variant_get(data, '$.csip', 'string') IS NOT NULL"
+      filter: >-
+        data IS NOT NULL AND (
+          try_variant_get(data, '$.csip', 'string') IS NOT NULL OR
+          NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"csip"\\s*:\\s*"([^"]*)"', 1), '') IS NOT NULL
+        )
       fields:
         - name: fw_csip
-          expr: try_variant_get(data, '$.csip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.csip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"csip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_cdip
-          expr: try_variant_get(data, '$.cdip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.cdip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"cdip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_csport
-          expr: "TRY_CAST(try_variant_get(data, '$.csport', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.csport', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"csport"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: fw_cdport
-          expr: "TRY_CAST(try_variant_get(data, '$.cdport', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.cdport', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"cdport"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: fw_ssip
-          expr: try_variant_get(data, '$.ssip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.ssip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"ssip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_sdip
-          expr: try_variant_get(data, '$.sdip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.sdip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"sdip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_ssport
-          expr: "TRY_CAST(try_variant_get(data, '$.ssport', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.ssport', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"ssport"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: fw_sdport
-          expr: "TRY_CAST(try_variant_get(data, '$.sdport', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.sdport', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"sdport"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: fw_proto
-          expr: try_variant_get(data, '$.ipproto', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.ipproto', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"ipproto"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_action
-          expr: try_variant_get(data, '$.action', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.action', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"action"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_rulelabel
-          expr: try_variant_get(data, '$.rulelabel', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.rulelabel', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"rulelabel"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_user
-          expr: try_variant_get(data, '$.login', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.login', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"login"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_dept
-          expr: try_variant_get(data, '$.dept', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.dept', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dept"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_inbytes
-          expr: "TRY_CAST(try_variant_get(data, '$.inbytes', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.inbytes', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"inbytes"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: fw_outbytes
-          expr: "TRY_CAST(try_variant_get(data, '$.outbytes', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.outbytes', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"outbytes"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: fw_avgduration
-          expr: "TRY_CAST(try_variant_get(data, '$.avgduration', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.avgduration', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"avgduration"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: fw_networkapp
-          expr: try_variant_get(data, '$.nwapp', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.nwapp', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"nwapp"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_nataction
-          expr: try_variant_get(data, '$.dnat', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.dnat', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dnat"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_location
-          expr: try_variant_get(data, '$.location', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.location', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"location"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_durationms
-          expr: "TRY_CAST(try_variant_get(data, '$.durationms', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.durationms', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"durationms"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: fw_nwsvc
-          expr: try_variant_get(data, '$.nwsvc', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.nwsvc', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"nwsvc"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_threatcat
-          expr: try_variant_get(data, '$.threatcat', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.threatcat', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"threatcat"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_threatname
-          expr: try_variant_get(data, '$.threatname', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.threatname', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"threatname"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_srcip_country
-          expr: try_variant_get(data, '$.srcip_country', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.srcip_country', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"srcip_country"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: fw_destcountry
-          expr: try_variant_get(data, '$.destcountry', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.destcountry', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"destcountry"\\s*:\\s*"([^"]*)"', 1), '')
+            )
       utils:
         unreferencedColumns:
           preserve: true
@@ -217,42 +441,114 @@ silver:
     # ==========================================================================
     - name: zscaler_dns_silver
       clusterBy: [time]
-      filter: "data IS NOT NULL AND try_variant_get(data, '$.req', 'string') IS NOT NULL"
+      filter: >-
+        data IS NOT NULL AND (
+          try_variant_get(data, '$.req', 'string') IS NOT NULL OR
+          NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"req"\\s*:\\s*"([^"]*)"', 1), '') IS NOT NULL
+        )
       fields:
         - name: dns_cip
-          expr: try_variant_get(data, '$.cip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.cip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"cip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_sip
-          expr: try_variant_get(data, '$.sip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.sip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"sip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_dns_req
-          expr: try_variant_get(data, '$.req', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.req', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"req"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_dns_resp
-          expr: try_variant_get(data, '$.res', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.res', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"res"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_dns_reqtype
-          expr: try_variant_get(data, '$.reqtype', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.reqtype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reqtype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_action
-          expr: try_variant_get(data, '$.reqaction', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.reqaction', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reqaction"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_dept
-          expr: try_variant_get(data, '$.dept', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.dept', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dept"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_user
-          expr: try_variant_get(data, '$.login', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.login', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"login"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_urlcat
-          expr: try_variant_get(data, '$.domcat', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.domcat', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"domcat"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_location
-          expr: try_variant_get(data, '$.location', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.location', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"location"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_resaction
-          expr: try_variant_get(data, '$.resaction', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.resaction', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"resaction"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_respipcat
-          expr: try_variant_get(data, '$.respipcat', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.respipcat', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"respipcat"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_resrulelabel
-          expr: try_variant_get(data, '$.resrulelabel', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.resrulelabel', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"resrulelabel"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_reqrulelabel
-          expr: try_variant_get(data, '$.reqrulelabel', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.reqrulelabel', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reqrulelabel"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_durationms
-          expr: "TRY_CAST(try_variant_get(data, '$.durationms', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.durationms', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"durationms"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: dns_error
-          expr: try_variant_get(data, '$.error', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.error', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"error"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_protocol
-          expr: try_variant_get(data, '$.protocol', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.protocol', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"protocol"\\s*:\\s*"([^"]*)"', 1), '')
+            )
       utils:
         unreferencedColumns:
           preserve: true
@@ -262,22 +558,54 @@ silver:
     # ==========================================================================
     - name: zscaler_sandbox_silver
       clusterBy: [time]
-      filter: "data IS NOT NULL AND try_variant_get(data, '$.verdict', 'string') IS NOT NULL"
+      filter: >-
+        data IS NOT NULL AND (
+          try_variant_get(data, '$.verdict', 'string') IS NOT NULL OR
+          NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"verdict"\\s*:\\s*"([^"]*)"', 1), '') IS NOT NULL
+        )
       fields:
         - name: sbx_md5
-          expr: try_variant_get(data, '$.file_md5', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.file_md5', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"file_md5"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: sbx_sha256
-          expr: try_variant_get(data, '$.file_sha256', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.file_sha256', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"file_sha256"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: sbx_filetype
-          expr: try_variant_get(data, '$.filetype', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filetype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filetype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: sbx_verdict
-          expr: try_variant_get(data, '$.verdict', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.verdict', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"verdict"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: sbx_threatname
-          expr: try_variant_get(data, '$.threatname', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.threatname', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"threatname"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: sbx_filetypecategory
-          expr: try_variant_get(data, '$.filetypecategory', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filetypecategory', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filetypecategory"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: sbx_mitre_tactics
-          expr: try_variant_get(data, '$.mitre_tactics', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.mitre_tactics', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"mitre_tactics"\\s*:\\s*"([^"]*)"', 1), '')
+            )
       utils:
         unreferencedColumns:
           preserve: true
@@ -287,46 +615,126 @@ silver:
     # ==========================================================================
     - name: zscaler_edlp_silver
       clusterBy: [time]
-      filter: "data IS NOT NULL AND try_variant_get(data, '$.dlpdictnames', 'string') IS NOT NULL"
+      filter: >-
+        data IS NOT NULL AND (
+          try_variant_get(data, '$.dlpdictnames', 'string') IS NOT NULL OR
+          NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dlpdictnames"\\s*:\\s*"([^"]*)"', 1), '') IS NOT NULL
+        )
       fields:
         - name: edlp_user
-          expr: try_variant_get(data, '$.user', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.user', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"user"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_hostname
-          expr: try_variant_get(data, '$.devicehostname', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.devicehostname', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"devicehostname"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_action
-          expr: try_variant_get(data, '$.actiontaken', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.actiontaken', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"actiontaken"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_dlpdict
-          expr: try_variant_get(data, '$.dlpdictnames', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.dlpdictnames', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dlpdictnames"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_dlpeng
-          expr: try_variant_get(data, '$.dlpengnames', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.dlpengnames', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dlpengnames"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_dlpidentifier
-          expr: try_variant_get(data, '$.dlpidentifier', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.dlpidentifier', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dlpidentifier"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_filename
-          expr: try_variant_get(data, '$.itemname', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.itemname', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"itemname"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_filepath
-          expr: try_variant_get(data, '$.filesrcpath', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filesrcpath', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filesrcpath"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_filemd5
-          expr: try_variant_get(data, '$.filemd5', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filemd5', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filemd5"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_filedoctype
-          expr: try_variant_get(data, '$.filedoctype', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filedoctype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filedoctype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_dept
-          expr: try_variant_get(data, '$.department', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.department', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"department"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_channel
-          expr: try_variant_get(data, '$.channel', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.channel', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"channel"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_severity
-          expr: try_variant_get(data, '$.severity', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.severity', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"severity"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_filesha
-          expr: try_variant_get(data, '$.filesha', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filesha', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filesha"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_triggeredrulelabel
-          expr: try_variant_get(data, '$.triggeredrulelabel', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.triggeredrulelabel', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"triggeredrulelabel"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_logtype
-          expr: try_variant_get(data, '$.logtype', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.logtype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"logtype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_activitytype
-          expr: try_variant_get(data, '$.activitytype', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.activitytype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"activitytype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_dsttype
-          expr: try_variant_get(data, '$.dsttype', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.dsttype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dsttype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: edlp_filetypename
-          expr: try_variant_get(data, '$.filetypename', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.filetypename', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"filetypename"\\s*:\\s*"([^"]*)"', 1), '')
+            )
       utils:
         unreferencedColumns:
           preserve: true
@@ -336,38 +744,102 @@ silver:
     # ==========================================================================
     - name: zscaler_tunnel_silver
       clusterBy: [time]
-      filter: "data IS NOT NULL AND try_variant_get(data, '$.tunneltype', 'string') IS NOT NULL"
+      filter: >-
+        data IS NOT NULL AND (
+          try_variant_get(data, '$.tunneltype', 'string') IS NOT NULL OR
+          NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"tunneltype"\\s*:\\s*"([^"]*)"', 1), '') IS NOT NULL
+        )
       fields:
         - name: tunnel_type
-          expr: try_variant_get(data, '$.tunneltype', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.tunneltype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"tunneltype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: tunnel_event
-          expr: try_variant_get(data, '$.event', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.event', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"event"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: tunnel_eventreason
-          expr: try_variant_get(data, '$.eventreason', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.eventreason', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"eventreason"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: tunnel_oloc
-          expr: try_variant_get(data, '$.locationname', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.locationname', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"locationname"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: tunnel_oip
-          expr: try_variant_get(data, '$.sourceip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.sourceip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"sourceip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: tunnel_dip
-          expr: try_variant_get(data, '$.destvip', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.destvip', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"destvip"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: tunnel_rxbytes
-          expr: "TRY_CAST(try_variant_get(data, '$.rxbytes', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.rxbytes', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"rxbytes"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: tunnel_txbytes
-          expr: "TRY_CAST(try_variant_get(data, '$.txbytes', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.txbytes', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"txbytes"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: tunnel_rxpackets
-          expr: "TRY_CAST(try_variant_get(data, '$.rxpackets', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.rxpackets', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"rxpackets"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: tunnel_txpackets
-          expr: "TRY_CAST(try_variant_get(data, '$.txpackets', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.txpackets', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"txpackets"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: tunnel_user
-          expr: try_variant_get(data, '$.vpncredentialname', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.vpncredentialname', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"vpncredentialname"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: tunnel_lifetime
-          expr: "TRY_CAST(try_variant_get(data, '$.lifetime', 'STRING') AS BIGINT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.lifetime', 'STRING') AS BIGINT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"lifetime"\\s*:\\s*"([^"]*)"', 1), '') AS BIGINT)
+            )
         - name: tunnel_dpdrec
-          expr: "TRY_CAST(try_variant_get(data, '$.dpdrec', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.dpdrec', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dpdrec"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: tunnel_srcport
-          expr: "TRY_CAST(try_variant_get(data, '$.srcport', 'STRING') AS INT)"
+          expr: >-
+            COALESCE(
+              TRY_CAST(try_variant_get(data, '$.srcport', 'STRING') AS INT),
+              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"srcport"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
+            )
         - name: tunnel_algo
-          expr: try_variant_get(data, '$.algo', 'STRING')
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.algo', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"algo"\\s*:\\s*"([^"]*)"', 1), '')
+            )
       utils:
         unreferencedColumns:
           preserve: true
