@@ -30,25 +30,19 @@ bronze:
   clusterBy: [time]
   preTransform:
     # Pass 1: parse raw text → VARIANT _data_partial + preserve raw value for corrupt-record capture.
-    # try_parse_json is attempted first (full VARIANT fidelity, including URL fields like eurl).
-    # Falls back to from_json MAP<STRING,STRING> for records where unescaped characters in URL
-    # fields (eurl, eurlpath, ereferer, erefererpath) break strict JSON parsing — those fields are
-    # dropped but the rest of the record survives. transform_keys + trim normalises trailing spaces
-    # in key names (e.g. "eurlpath " → "eurlpath"). Raw value is preserved so pass 2 can write
-    # _corrupt_record for lines that neither parser can recover anything from.
+    # try_parse_json either fully parses or returns NULL — no partial recovery. A from_json MAP
+    # fallback is intentionally omitted: partial records (e.g. only time/login extracted before a
+    # bad eurl value) would silently pass the feed-discriminating CASE guard with missing fields.
+    # Raw value is preserved so pass 2 can write _corrupt_record for any unrecoverable line.
     -
-      - >-
-        COALESCE(
-          try_parse_json(TRIM(value)),
-          to_variant_object(transform_keys(from_json(TRIM(value), 'map<string,string>'), (k, v) -> trim(k)))
-        ) AS _data_partial
+      - try_parse_json(TRIM(value)) AS _data_partial
       - value AS _raw_value
     # Pass 2: produce final columns. _metadata carried explicitly (not auto-injected).
     # COALESCE time fields: time (web/fw/DNS/sandbox/DLP), datetime (tunnel), epochtime (fallback).
     # Zscaler NSS timestamps look like "Mon Jan  1 00:00:00 2024". DateTimeFormatter (Spark 3.0+)
     # does not support E (day-of-week) in to_timestamp. Strip the weekday prefix with a second
     # regexp_replace before parsing — it's redundant for timestamp construction anyway.
-    # _corrupt_record: populated only when both parsers returned NULL (truly unrecoverable lines).
+    # _corrupt_record: raw text for any line try_parse_json cannot parse (NULL for clean records).
     # CASE guard: sets data=NULL when no feed-discriminating field is present — keeps bronze clean
     # and makes data IS NULL a reliable signal for non-ZIA or completely unparseable records.
     -
