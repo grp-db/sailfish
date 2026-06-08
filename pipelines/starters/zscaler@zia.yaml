@@ -29,25 +29,24 @@ bronze:
   name: zscaler_zia_bronze
   clusterBy: [time]
   preTransform:
-    # Pass 1: parse raw text → VARIANT data + preserve raw value for corrupt-record capture.
+    # Pass 1: parse raw text → VARIANT data + _corrupt_record in a single pass.
     # try_parse_json either fully parses or returns NULL — no partial recovery. A from_json MAP
     # fallback is intentionally omitted: partial records (e.g. only time/login extracted before a
     # bad eurl value) would silently pass downstream silver filters with missing fields.
-    # Raw value is preserved so pass 2 can write _corrupt_record for any unrecoverable line.
+    # _corrupt_record is computed here so no intermediate _raw_value column is needed in bronze.
     -
       - try_parse_json(TRIM(value)) AS data
-      - value AS _raw_value
+      - CASE WHEN try_parse_json(TRIM(value)) IS NULL THEN value ELSE NULL END AS _corrupt_record
     # Pass 2: produce final columns. _metadata carried explicitly (not auto-injected).
     # COALESCE time fields: time (web/fw/DNS/sandbox/DLP), datetime (tunnel), epochtime (fallback).
     # Zscaler NSS timestamps look like "Mon Jan  1 00:00:00 2024". DateTimeFormatter (Spark 3.0+)
     # does not support E (day-of-week) in to_timestamp. Strip the weekday prefix with a second
     # regexp_replace before parsing — it's redundant for timestamp construction anyway.
-    # _corrupt_record: raw text for any line try_parse_json cannot parse (NULL for clean records).
     # data passes all successfully parsed records through — silver filters handle feed routing.
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
-      - CASE WHEN data IS NULL THEN _raw_value ELSE NULL END AS _corrupt_record
+      - _corrupt_record
       - >-
         COALESCE(
           try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
