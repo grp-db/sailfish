@@ -1,10 +1,11 @@
 # Zscaler ZIA NSS Logs → OCSF HTTP Activity, Network Activity, DNS Activity, Detection Finding, Data Security Finding
 # Format: JSON text (one record per line) delivered to S3 via Zscaler NSS feeds
 # Covers: Web proxy, firewall, DNS, cloud sandbox, endpoint DLP, and VPN tunnel log feeds
-#         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON.
-#         preTransform parses via MAP<STRING,STRING> for resilient handling of malformed field
-#         values and normalises key names before converting to VARIANT.
-#         All feeds load into one bronze table. Silver tables discriminate by unique field presence:
+#         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
+#         (unescaped characters in URL fields like eurl, eurlpath, ereferer, erefererpath).
+#         preTransform uses try_parse_json — fully parses or returns NULL, no partial records.
+#         Malformed lines are archived in _corrupt_record; clean records pass through as data.
+#         All feeds share one bronze table. Silver tables route by unique field presence:
 #         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
 #         dlpdictnames→endpoint DLP, tunneltype→tunnel.
 # ZIA NSS feed output format overview: https://help.zscaler.com/zia/documentation-knowledgebase/analytics/nss/nss-feeds/formatting-nss-feeds
