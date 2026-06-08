@@ -46,7 +46,6 @@ bronze:
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
-      - _corrupt_record
       - >-
         COALESCE(
           try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
@@ -55,6 +54,7 @@ bronze:
           timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE))
         ) AS time
       - data
+      - _corrupt_record
       - "_metadata"
 
 # --------------------------------------------------------------------------- #
