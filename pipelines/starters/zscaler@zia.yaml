@@ -3,9 +3,11 @@
 # Covers: Web proxy, firewall, DNS, cloud sandbox, endpoint DLP, and VPN tunnel log feeds
 #         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
 #         (unescaped characters in URL fields like eurl, eurlpath, ereferer, erefererpath).
-#         preTransform uses try_parse_json — fully parses or returns NULL, no partial records.
-#         Malformed lines are stored in data as {"_corrupt_record": "<raw>"} so no extra column
-#         is needed. Query corrupt records with try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL.
+#         preTransform uses a three-tier parser: (1) try_parse_json for clean records,
+#         (2) from_json MAP for records with unescaped URL field values — recovers all fields
+#         up to the bad value so the record still routes to silver, (3) _corrupt_record wrapper
+#         for truly unrecoverable lines. Query corrupt records with:
+#         try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
 #         All feeds share one bronze table. Silver tables route by unique field presence:
 #         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
 #         dlpdictnames→endpoint DLP, tunneltype→tunnel.
@@ -31,14 +33,16 @@ bronze:
   name: zscaler_zia_bronze
   clusterBy: [time]
   preTransform:
-    # Pass 1: parse raw text → VARIANT data. try_parse_json either fully parses or returns NULL.
-    # An additional guard requires the parsed result to be a VARIANT object with at least one
-    # timestamp field (time, datetime, or epochtime) — this catches lines that parse as a JSON
-    # scalar string (e.g. "Tue Apr 21 12:12:12 2025") rather than a proper ZIA record object.
-    # When the guard fails, the raw text is embedded as {"_corrupt_record": "<raw>"}.
-    # This avoids a separate column: silver filters exclude corrupt records naturally since they
-    # have no feed-discriminating fields. Query corrupt records with:
-    #   try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
+    # Pass 1: parse raw text → VARIANT data. Three-tier COALESCE:
+    # 1. try_parse_json — full fidelity VARIANT. Guarded by timestamp field presence to reject
+    #    JSON scalar strings (e.g. "Tue Apr 21 12:12:12 2025") that parse successfully but are
+    #    not real ZIA records.
+    # 2. from_json MAP<STRING,STRING> fallback — recovers records where unescaped characters in
+    #    URL fields (eurl, eurlpath, ereferer, erefererpath) break strict JSON parsing. Fields up
+    #    to the bad value are recovered; the corrupt field and anything after it are dropped.
+    #    These records route to silver normally with NULL for the unrecoverable fields.
+    # 3. _corrupt_record wrapper — truly unrecoverable lines (no timestamp in either parser).
+    #    Query with: try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
     -
       - >-
         COALESCE(
@@ -47,6 +51,11 @@ bronze:
             try_variant_get(try_parse_json(TRIM(value)), '$.datetime',  'STRING') IS NOT NULL OR
             try_variant_get(try_parse_json(TRIM(value)), '$.epochtime', 'STRING') IS NOT NULL
           THEN try_parse_json(TRIM(value)) END,
+          CASE WHEN
+            element_at(from_json(TRIM(value), 'map<string,string>'), 'time')      IS NOT NULL OR
+            element_at(from_json(TRIM(value), 'map<string,string>'), 'datetime')  IS NOT NULL OR
+            element_at(from_json(TRIM(value), 'map<string,string>'), 'epochtime') IS NOT NULL
+          THEN to_variant_object(transform_keys(from_json(TRIM(value), 'map<string,string>'), (k, v) -> trim(k))) END,
           to_variant_object(named_struct('_corrupt_record', TRIM(value)))
         ) AS data
     # Pass 2: produce final columns. _metadata carried explicitly (not auto-injected).
