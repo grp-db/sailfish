@@ -141,6 +141,7 @@ silver:
       utils:
         unreferencedColumns:
           preserve: true
+          omitColumns: [_corrupt_record]
 
     # ==========================================================================
     # FIREWALL SILVER — Zscaler Cloud Firewall feed
@@ -202,6 +203,7 @@ silver:
       utils:
         unreferencedColumns:
           preserve: true
+          omitColumns: [_corrupt_record]
 
     # ==========================================================================
     # DNS SILVER — Zscaler DNS security feed
@@ -247,6 +249,7 @@ silver:
       utils:
         unreferencedColumns:
           preserve: true
+          omitColumns: [_corrupt_record]
 
     # ==========================================================================
     # SANDBOX SILVER — Zscaler Cloud Sandbox feed
@@ -272,6 +275,7 @@ silver:
       utils:
         unreferencedColumns:
           preserve: true
+          omitColumns: [_corrupt_record]
 
     # ==========================================================================
     # ENDPOINT DLP SILVER — Zscaler Endpoint DLP feed
@@ -321,6 +325,7 @@ silver:
       utils:
         unreferencedColumns:
           preserve: true
+          omitColumns: [_corrupt_record]
 
     # ==========================================================================
     # TUNNEL SILVER — Zscaler VPN tunnel events (GRE/IPSec site-to-site)
@@ -362,6 +367,7 @@ silver:
       utils:
         unreferencedColumns:
           preserve: true
+          omitColumns: [_corrupt_record]
 
 # --------------------------------------------------------------------------- #
 #  GOLD                                                                       #
