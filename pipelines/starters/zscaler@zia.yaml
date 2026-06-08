@@ -29,13 +29,13 @@ bronze:
   name: zscaler_zia_bronze
   clusterBy: [time]
   preTransform:
-    # Pass 1: parse raw text → VARIANT _data_partial + preserve raw value for corrupt-record capture.
+    # Pass 1: parse raw text → VARIANT data + preserve raw value for corrupt-record capture.
     # try_parse_json either fully parses or returns NULL — no partial recovery. A from_json MAP
     # fallback is intentionally omitted: partial records (e.g. only time/login extracted before a
-    # bad eurl value) would silently pass the feed-discriminating CASE guard with missing fields.
+    # bad eurl value) would silently pass downstream silver filters with missing fields.
     # Raw value is preserved so pass 2 can write _corrupt_record for any unrecoverable line.
     -
-      - try_parse_json(TRIM(value)) AS _data_partial
+      - try_parse_json(TRIM(value)) AS data
       - value AS _raw_value
     # Pass 2: produce final columns. _metadata carried explicitly (not auto-injected).
     # COALESCE time fields: time (web/fw/DNS/sandbox/DLP), datetime (tunnel), epochtime (fallback).
@@ -43,28 +43,19 @@ bronze:
     # does not support E (day-of-week) in to_timestamp. Strip the weekday prefix with a second
     # regexp_replace before parsing — it's redundant for timestamp construction anyway.
     # _corrupt_record: raw text for any line try_parse_json cannot parse (NULL for clean records).
-    # CASE guard: sets data=NULL when no feed-discriminating field is present — keeps bronze clean
-    # and makes data IS NULL a reliable signal for non-ZIA or completely unparseable records.
+    # data passes all successfully parsed records through — silver filters handle feed routing.
     -
       - CAST('zscaler' AS STRING) AS source
       - CAST('zia' AS STRING) AS sourcetype
-      - CASE WHEN _data_partial IS NULL THEN _raw_value ELSE NULL END AS _corrupt_record
+      - CASE WHEN data IS NULL THEN _raw_value ELSE NULL END AS _corrupt_record
       - >-
         COALESCE(
-          try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(_data_partial, '$.time', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
-          TRY_CAST(try_variant_get(_data_partial, '$.time', 'STRING') AS TIMESTAMP),
-          try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(_data_partial, '$.datetime', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
-          timestamp_seconds(TRY_CAST(try_variant_get(_data_partial, '$.epochtime', 'STRING') AS DOUBLE))
+          try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
+          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP),
+          try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.datetime', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
+          timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS DOUBLE))
         ) AS time
-      - >-
-        CASE WHEN
-          try_variant_get(_data_partial, '$.reqmethod',    'STRING') IS NOT NULL OR
-          try_variant_get(_data_partial, '$.csip',         'STRING') IS NOT NULL OR
-          try_variant_get(_data_partial, '$.req',          'STRING') IS NOT NULL OR
-          try_variant_get(_data_partial, '$.verdict',      'STRING') IS NOT NULL OR
-          try_variant_get(_data_partial, '$.dlpdictnames', 'STRING') IS NOT NULL OR
-          try_variant_get(_data_partial, '$.tunneltype',   'STRING') IS NOT NULL
-        THEN _data_partial ELSE NULL END AS data
+      - data
       - "_metadata"
 
 # --------------------------------------------------------------------------- #
