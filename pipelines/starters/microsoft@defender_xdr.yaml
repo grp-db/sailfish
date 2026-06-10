@@ -25,7 +25,6 @@ bronze:
   name: microsoft_defender_xdr_bronze
   clusterBy: [time]
   bodyField: Body
-  eventId: "CAST(try_variant_get(data, '$.properties.ReportId', 'long') AS STRING)"
   preTransform:
     # Pass 1: explode records array (Event Hub Avro batches multiple events per Body)
     -

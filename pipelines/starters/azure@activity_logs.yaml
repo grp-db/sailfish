@@ -21,7 +21,6 @@ bronze:
   clusterBy: [time]
   # loadAsSingleVariant: true   # NOT used — bodyField: Body handles the Avro payload instead
   bodyField: Body
-  eventId: "try_variant_get(data, '$.eventDataId', 'STRING')"
   preTransform:
     -
       - CAST('azure' AS STRING) AS source
