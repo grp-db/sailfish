@@ -1,0 +1,790 @@
+{
+  "datasets": [
+    {
+      "name": "ocsf-kpi",
+      "displayName": "OCSF KPIs",
+      "queryLines": [
+        "SELECT SUM(row_count) AS total_events, COUNT(CASE WHEN row_count > 0 THEN 1 END) AS tables_with_data, CAST(23 AS BIGINT) AS total_tables FROM (SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.authentication UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.account_change UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.authorize_session UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.group_management UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.entity_management UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.user_access UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.network_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.http_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.dns_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.dhcp_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.email_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.detection_finding UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.file_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.process_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.kernel_extension_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.api_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.datastore_activity UNION ALL SELECT COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.file_hosting_activity)"
+      ]
+    },
+    {
+      "name": "ocsf-table-counts",
+      "displayName": "Table Row Counts",
+      "queryLines": [
+        "SELECT ocsf_table, category, row_count FROM (SELECT 'authentication' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.authentication UNION ALL SELECT 'account_change' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.account_change UNION ALL SELECT 'authorize_session' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.authorize_session UNION ALL SELECT 'group_management' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.group_management UNION ALL SELECT 'entity_management' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.entity_management UNION ALL SELECT 'user_access' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.user_access UNION ALL SELECT 'network_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.network_activity UNION ALL SELECT 'http_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.http_activity UNION ALL SELECT 'dns_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.dns_activity UNION ALL SELECT 'dhcp_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.dhcp_activity UNION ALL SELECT 'ssh_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity UNION ALL SELECT 'email_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.email_activity UNION ALL SELECT 'detection_finding' AS ocsf_table, 'Findings' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.detection_finding UNION ALL SELECT 'vulnerability_finding' AS ocsf_table, 'Findings' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding UNION ALL SELECT 'data_security_finding' AS ocsf_table, 'Findings' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding UNION ALL SELECT 'file_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.file_activity UNION ALL SELECT 'process_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.process_activity UNION ALL SELECT 'script_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity UNION ALL SELECT 'scheduled_job_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity UNION ALL SELECT 'kernel_extension_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.kernel_extension_activity UNION ALL SELECT 'api_activity' AS ocsf_table, 'Application Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.api_activity UNION ALL SELECT 'datastore_activity' AS ocsf_table, 'Application Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.datastore_activity UNION ALL SELECT 'file_hosting_activity' AS ocsf_table, 'Application Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.file_hosting_activity) ORDER BY row_count DESC"
+      ]
+    },
+    {
+      "name": "ocsf-category",
+      "displayName": "Events by Category",
+      "queryLines": [
+        "SELECT category, SUM(row_count) AS total_events FROM (SELECT 'authentication' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.authentication UNION ALL SELECT 'account_change' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.account_change UNION ALL SELECT 'authorize_session' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.authorize_session UNION ALL SELECT 'group_management' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.group_management UNION ALL SELECT 'entity_management' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.entity_management UNION ALL SELECT 'user_access' AS ocsf_table, 'Identity & Access Management' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.user_access UNION ALL SELECT 'network_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.network_activity UNION ALL SELECT 'http_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.http_activity UNION ALL SELECT 'dns_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.dns_activity UNION ALL SELECT 'dhcp_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.dhcp_activity UNION ALL SELECT 'ssh_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity UNION ALL SELECT 'email_activity' AS ocsf_table, 'Network Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.email_activity UNION ALL SELECT 'detection_finding' AS ocsf_table, 'Findings' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.detection_finding UNION ALL SELECT 'vulnerability_finding' AS ocsf_table, 'Findings' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding UNION ALL SELECT 'data_security_finding' AS ocsf_table, 'Findings' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding UNION ALL SELECT 'file_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.file_activity UNION ALL SELECT 'process_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.process_activity UNION ALL SELECT 'script_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity UNION ALL SELECT 'scheduled_job_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity UNION ALL SELECT 'kernel_extension_activity' AS ocsf_table, 'System Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.kernel_extension_activity UNION ALL SELECT 'api_activity' AS ocsf_table, 'Application Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.api_activity UNION ALL SELECT 'datastore_activity' AS ocsf_table, 'Application Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.datastore_activity UNION ALL SELECT 'file_hosting_activity' AS ocsf_table, 'Application Activity' AS category, COUNT(*) AS row_count FROM `{{catalog}}`.`{{gold_schema}}`.file_hosting_activity) GROUP BY category ORDER BY total_events DESC"
+      ]
+    },
+    {
+      "name": "ocsf-log-sources",
+      "displayName": "Log Source Inventory",
+      "queryLines": [
+        "SELECT ocsf_table, log_provider, log_name, reporter_name, reporter_org_name, reporter_org_ou_name, events, earliest, latest FROM (SELECT 'authentication' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.authentication WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'account_change' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.account_change WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'group_management' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.group_management WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'network_activity' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.network_activity WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'dns_activity' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.dns_activity WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'http_activity' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.http_activity WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'detection_finding' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.detection_finding WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'vulnerability_finding' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'api_activity' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.api_activity WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name UNION ALL SELECT 'file_hosting_activity' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS reporter_name, metadata.reporter.org.name AS reporter_org_name, metadata.reporter.org.ou_name AS reporter_org_ou_name, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest FROM `{{catalog}}`.`{{gold_schema}}`.file_hosting_activity WHERE time >= date_sub(current_date(), 30) GROUP BY metadata.log_provider, metadata.log_name, metadata.reporter.name, metadata.reporter.org.name, metadata.reporter.org.ou_name) ORDER BY events DESC LIMIT 200"
+      ]
+    },
+    {
+      "name": "ocsf-freshness",
+      "displayName": "Data Freshness",
+      "queryLines": [
+        "SELECT ocsf_table, log_provider, log_name, latest_event, ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(latest_event)) / 60, 1) AS mins_since_last FROM (SELECT 'authentication' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.authentication GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'account_change' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.account_change GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'group_management' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.group_management GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'network_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.network_activity GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'http_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.http_activity GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'dns_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.dns_activity GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'detection_finding' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.detection_finding GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'vulnerability_finding' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'api_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.api_activity GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'file_hosting_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.file_hosting_activity GROUP BY metadata.log_provider, metadata.log_name) ORDER BY mins_since_last DESC"
+      ]
+    },
+    {
+      "name": "ocsf-fresh-kpi",
+      "displayName": "Freshness KPIs",
+      "queryLines": [
+        "SELECT COUNT(CASE WHEN mins_since_last <= 60 THEN 1 END) AS fresh_sources, ROUND(MAX(mins_since_last), 0) AS max_lag_mins, ROUND(AVG(mins_since_last), 0) AS avg_lag_mins FROM (SELECT ocsf_table, log_provider, log_name, latest_event, ROUND((unix_timestamp(current_timestamp()) - unix_timestamp(latest_event)) / 60, 1) AS mins_since_last FROM (SELECT 'authentication' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.authentication GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'account_change' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.account_change GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'group_management' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.group_management GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'network_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.network_activity GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'http_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.http_activity GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'dns_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.dns_activity GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'detection_finding' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.detection_finding GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'vulnerability_finding' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'api_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.api_activity GROUP BY metadata.log_provider, metadata.log_name UNION ALL SELECT 'file_hosting_activity' AS ocsf_table, metadata.log_provider AS log_provider, metadata.log_name AS log_name, MAX(time) AS latest_event FROM `{{catalog}}`.`{{gold_schema}}`.file_hosting_activity GROUP BY metadata.log_provider, metadata.log_name) )"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "page-overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "p1-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## OCSF Table Overview"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-subtitle",
+            "multilineTextboxSpec": {
+              "lines": [
+                "Row counts, log source inventory, and event distribution across all 23 OCSF gold tables."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-kpi-events",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-kpi",
+                  "fields": [
+                    {
+                      "name": "total_events",
+                      "expression": "`total_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_events",
+                  "displayName": "Total Events"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Total Events"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-kpi-active",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-kpi",
+                  "fields": [
+                    {
+                      "name": "tables_with_data",
+                      "expression": "`tables_with_data`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "tables_with_data",
+                  "displayName": "Tables With Data"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Tables With Data"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-kpi",
+                  "fields": [
+                    {
+                      "name": "total_tables",
+                      "expression": "`total_tables`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_tables",
+                  "displayName": "Total Tables"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Total OCSF Tables"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-hdr-tables",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Events by OCSF Table"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-bar-tables",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-table-counts",
+                  "fields": [
+                    {
+                      "name": "ocsf_table",
+                      "expression": "`ocsf_table`"
+                    },
+                    {
+                      "name": "row_count",
+                      "expression": "`row_count`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "ocsf_table",
+                  "displayName": "OCSF Table",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "row_count",
+                  "displayName": "Row Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Row Count by Table"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-pie-category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-category",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "total_events",
+                      "expression": "`total_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "total_events",
+                  "displayName": "Events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "category",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Events by Category"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-hdr-sources",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Log Source Inventory"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-tbl-sources",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-log-sources",
+                  "fields": [
+                    {
+                      "name": "ocsf_table",
+                      "expression": "`ocsf_table`"
+                    },
+                    {
+                      "name": "log_provider",
+                      "expression": "`log_provider`"
+                    },
+                    {
+                      "name": "log_name",
+                      "expression": "`log_name`"
+                    },
+                    {
+                      "name": "reporter_name",
+                      "expression": "`reporter_name`"
+                    },
+                    {
+                      "name": "reporter_org_name",
+                      "expression": "`reporter_org_name`"
+                    },
+                    {
+                      "name": "reporter_org_ou_name",
+                      "expression": "`reporter_org_ou_name`"
+                    },
+                    {
+                      "name": "events",
+                      "expression": "`events`"
+                    },
+                    {
+                      "name": "earliest",
+                      "expression": "`earliest`"
+                    },
+                    {
+                      "name": "latest",
+                      "expression": "`latest`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "ocsf_table",
+                    "displayName": "OCSF Table"
+                  },
+                  {
+                    "fieldName": "log_provider",
+                    "displayName": "Log Provider"
+                  },
+                  {
+                    "fieldName": "log_name",
+                    "displayName": "Log Name"
+                  },
+                  {
+                    "fieldName": "reporter_name",
+                    "displayName": "Reporter"
+                  },
+                  {
+                    "fieldName": "reporter_org_name",
+                    "displayName": "Reporter Org"
+                  },
+                  {
+                    "fieldName": "reporter_org_ou_name",
+                    "displayName": "Reporter OU"
+                  },
+                  {
+                    "fieldName": "events",
+                    "displayName": "Events"
+                  },
+                  {
+                    "fieldName": "earliest",
+                    "displayName": "Earliest"
+                  },
+                  {
+                    "fieldName": "latest",
+                    "displayName": "Latest"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Log Sources (Last 30 Days)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": 2
+    },
+    {
+      "name": "page-freshness",
+      "displayName": "Data Freshness",
+      "layout": [
+        {
+          "widget": {
+            "name": "p2-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Data Freshness"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p2-subtitle",
+            "multilineTextboxSpec": {
+              "lines": [
+                "Minutes since the last event per table and log source. High values indicate pipeline issues."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p2-kpi-fresh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-fresh-kpi",
+                  "fields": [
+                    {
+                      "name": "fresh_sources",
+                      "expression": "`fresh_sources`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "fresh_sources",
+                  "displayName": "Fresh Sources (< 60 min)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Fresh Sources"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "p2-kpi-max",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-fresh-kpi",
+                  "fields": [
+                    {
+                      "name": "max_lag_mins",
+                      "expression": "`max_lag_mins`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max_lag_mins",
+                  "displayName": "Max Lag (mins)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Max Lag (mins)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "p2-kpi-avg",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-fresh-kpi",
+                  "fields": [
+                    {
+                      "name": "avg_lag_mins",
+                      "expression": "`avg_lag_mins`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_lag_mins",
+                  "displayName": "Avg Lag (mins)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Avg Lag (mins)"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "p2-hdr-lag",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Ingestion Lag by Table and Source"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p2-bar-lag",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-freshness",
+                  "fields": [
+                    {
+                      "name": "ocsf_table",
+                      "expression": "`ocsf_table`"
+                    },
+                    {
+                      "name": "log_name",
+                      "expression": "`log_name`"
+                    },
+                    {
+                      "name": "mins_since_last",
+                      "expression": "`mins_since_last`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "ocsf_table",
+                  "displayName": "OCSF Table",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "mins_since_last",
+                  "displayName": "Minutes Since Last Event",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Ingestion Lag (minutes since last event)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "p2-hdr-detail",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Source Detail"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p2-tbl-fresh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-freshness",
+                  "fields": [
+                    {
+                      "name": "ocsf_table",
+                      "expression": "`ocsf_table`"
+                    },
+                    {
+                      "name": "log_provider",
+                      "expression": "`log_provider`"
+                    },
+                    {
+                      "name": "log_name",
+                      "expression": "`log_name`"
+                    },
+                    {
+                      "name": "latest_event",
+                      "expression": "`latest_event`"
+                    },
+                    {
+                      "name": "mins_since_last",
+                      "expression": "`mins_since_last`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "ocsf_table",
+                    "displayName": "OCSF Table"
+                  },
+                  {
+                    "fieldName": "log_provider",
+                    "displayName": "Log Provider"
+                  },
+                  {
+                    "fieldName": "log_name",
+                    "displayName": "Log Name"
+                  },
+                  {
+                    "fieldName": "latest_event",
+                    "displayName": "Latest Event"
+                  },
+                  {
+                    "fieldName": "mins_since_last",
+                    "displayName": "Mins Since Last Event"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Freshness by Source"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": 2
+    }
+  ],
+  "uiSettings": {}
+}
