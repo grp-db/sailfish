@@ -2,9 +2,14 @@
 """
 DSL Lite - OCSF Table Creation
 
-⚠️  WARNING: This notebook will CREATE OR REPLACE all OCSF tables, which will
-   DROP existing tables and all data! Only run this if you intend to recreate
-   the OCSF schema from scratch.
+⚠️  DESTRUCTIVE: This notebook runs CREATE OR REPLACE on all 23 OCSF gold tables.
+   Every existing table is DROPPED and recreated from scratch — all data is lost.
+
+   Use this ONLY for initial environment setup or a full schema rebuild.
+   For all other operations use the dedicated safe notebooks:
+     - notebooks/ddl/extend_ocsf_tables.py    — add columns / update schema
+     - notebooks/ddl/comment_ocsf_tables.py   — update column descriptions
+     - notebooks/ddl/cluster_ocsf_tables.py   — configure liquid clustering
 
 OCSF (Open Cybersecurity Schema Framework) Gold Table Definitions
 Reference: https://schema.ocsf.io/
@@ -44,49 +49,6 @@ Common OCSF Field Patterns:
 
 dbutils.widgets.dropdown("confirm_recreate_tables", "NO", ["YES", "NO"], "⚠️ Confirm: Recreate all OCSF tables (will DROP existing data)")
 dbutils.widgets.text("confirm_catalog_name", "", "⚠️ Type the catalog name to confirm (e.g. dsl_lite)")
-dbutils.widgets.text("customer_extensions_path", "", "Customer Extensions YAML — UC Volume path or notebooks/ddl/customers/<name>.yaml (blank = skip)")
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC ## Customer Extensions (Optional)
-# MAGIC
-# MAGIC Use `customer_extensions_path` to add customer-specific columns to OCSF tables without modifying this notebook.
-# MAGIC Extensions run **after** all base tables are created via `ALTER TABLE ADD COLUMNS` — idempotent, safe to re-run.
-# MAGIC
-# MAGIC **Where to store the YAML:**
-# MAGIC - **UC Volume**: `/Volumes/<catalog>/<schema>/<volume>/ocsf_extensions.yaml`
-# MAGIC - **Repo-side** (private fork or local clone): `notebooks/ddl/customers/<customer>.yaml` — this folder is gitignored so the file stays out of the public repo
-# MAGIC
-# MAGIC **YAML format** (see `ocsf_templates/extensions/ocsf_extensions_example.yaml` for the full annotated version):
-# MAGIC ```yaml
-# MAGIC # Fan out a field to every gold table at once — dot notation works at any depth
-# MAGIC extend_all_tables:
-# MAGIC   add_fields:
-# MAGIC     - {name: tenant_uid, type: STRING, comment: "Customer tenant identifier"}
-# MAGIC     - {name: metadata.reporter.cost_center, type: STRING, comment: "Nested field on every table"}
-# MAGIC
-# MAGIC # Per-table additions
-# MAGIC extend_tables:
-# MAGIC   authentication:
-# MAGIC     add_fields:
-# MAGIC       - {name: employee_id,                             type: STRING, comment: "PII: Employee ID"}
-# MAGIC       - {name: metadata.tenant_id,                     type: STRING, comment: "Depth 2: inside metadata"}
-# MAGIC       - {name: metadata.data_classifications.category, type: STRING, comment: "Depth 3"}
-# MAGIC       - {name: metadata.reporter.org.cost_center,      type: STRING, comment: "Depth 4"}
-# MAGIC     update_comments:
-# MAGIC       severity_id: "Customer severity scale: 1=Low 2=Medium 3=High"
-# MAGIC
-# MAGIC # Stand up entirely new customer tables
-# MAGIC new_tables:
-# MAGIC   endpoint_inventory:
-# MAGIC     fields:
-# MAGIC       - {name: dsl_id, type: STRING, comment: "DSL Lite lineage ID"}
-# MAGIC       - {name: hostname, type: STRING}
-# MAGIC     using: delta
-# MAGIC ```
-# MAGIC
-# MAGIC **Set the widget** to the full file path before running, then leave blank if no extensions are needed.
 
 # COMMAND ----------
 
@@ -1428,97 +1390,4 @@ TBLPROPERTIES (
   'delta.minReaderVersion' = '3',
   'delta.minWriterVersion' = '7')
 """)
-# COMMAND ----------
-
-# Customer DDL extensions — applied after all base tables are created.
-# Uses ALTER TABLE ADD COLUMNS (idempotent) and Delta's native dot-notation
-# for nested STRUCT fields (e.g. metadata.tenant_id).
-
-_ext_path = dbutils.widgets.get("customer_extensions_path").strip()
-if not _ext_path:
-    print("ℹ️  customer_extensions_path not set — skipping customer DDL extensions.")
-else:
-    from yaml import safe_load as _yaml_load
-    try:
-        with open(_ext_path) as _f:
-            _ext = _yaml_load(_f) or {}
-        print(f"✅ Loaded customer extensions from {_ext_path}")
-    except Exception as _e:
-        raise Exception(f"❌ Failed to load customer extensions from {_ext_path}: {_e}")
-
-    def _q(s):
-        return str(s).replace("'", "''")
-
-    def _add_field(fq, field, table=None):
-        col = f"{field['name']} {field['type']}"
-        if field.get("comment"):
-            col += f" COMMENT '{_q(field['comment'])}'"
-        try:
-            spark.sql(f"ALTER TABLE {fq} ADD COLUMNS ({col})")
-            print(f"  + {table or fq}.{field['name']}")
-        except Exception as _e:
-            if "FIELD_ALREADY_EXISTS" in str(_e) or "already exists" in str(_e).lower():
-                print(f"  SKIP {table or fq}.{field['name']} (already exists)")
-            else:
-                raise
-
-    def _update_comment(fq, fname, comment, table=None):
-        try:
-            spark.sql(f"ALTER TABLE {fq} ALTER COLUMN {fname} COMMENT '{_q(comment)}'")
-            print(f"  comment {table or fq}.{fname}")
-        except Exception as _e:
-            print(f"  SKIP {table or fq}.{fname} comment update: {_e}")
-
-    _OCSF_BASE_TABLES = {
-        'account_change', 'api_activity', 'authentication', 'authorize_session',
-        'data_security_finding', 'datastore_activity', 'detection_finding',
-        'dhcp_activity', 'dns_activity', 'email_activity', 'entity_management',
-        'file_activity', 'file_hosting_activity', 'group_management', 'http_activity', 'kernel_extension_activity',
-        'network_activity', 'process_activity', 'scheduled_job_activity', 'script_activity',
-        'ssh_activity', 'user_access', 'vulnerability_finding',
-    }
-
-    def _list_gold_tables():
-        all_ocsf = _OCSF_BASE_TABLES | set((_ext.get("new_tables") or {}).keys())
-        in_list = ", ".join(f"'{t}'" for t in sorted(all_ocsf))
-        return [r.table_name for r in spark.sql(
-            f"SELECT table_name FROM `{catalog_name}`.information_schema.tables "
-            f"WHERE table_schema = '{_q(gold_database)}' AND table_type = 'MANAGED' "
-            f"AND table_name IN ({in_list})"
-        ).collect()]
-
-    # 1. new_tables first so extend_all_tables can fan out to them too
-    for _tbl, _defn in (_ext.get("new_tables") or {}).items():
-        _db = _defn.get("database", gold_database)
-        _cols = ", ".join(
-            f"{_f['name']} {_f['type']}" + (f" COMMENT '{_q(_f['comment'])}'" if _f.get("comment") else "")
-            for _f in (_defn.get("fields") or [])
-        )
-        _using = _defn.get("using", "delta")
-        _props = ""
-        if _defn.get("tblproperties"):
-            _props = " TBLPROPERTIES (" + ", ".join(f"'{k}' = '{v}'" for k, v in _defn["tblproperties"].items()) + ")"
-        spark.sql(f"CREATE OR REPLACE TABLE `{catalog_name}`.`{_db}`.`{_tbl}` ({_cols}) USING {_using}{_props}")
-        print(f"  CREATE {_tbl}")
-
-    # 2. extend_all_tables — fan out to every managed table in the gold database
-    _universal = _ext.get("extend_all_tables") or {}
-    if _universal:
-        _gold_tbls = _list_gold_tables()
-        print(f"  extend_all_tables → {len(_gold_tbls)} table(s)")
-        for _tbl in _gold_tbls:
-            _fq = f"`{catalog_name}`.`{gold_database}`.`{_tbl}`"
-            for _field in (_universal.get("add_fields") or []):
-                _add_field(_fq, _field, table=_tbl)
-            for _fname, _cmt in (_universal.get("update_comments") or {}).items():
-                _update_comment(_fq, _fname, _cmt, table=_tbl)
-
-    # 3. extend_tables — per-table additions layered on top of universal
-    for _tbl, _changes in (_ext.get("extend_tables") or {}).items():
-        _fq = f"`{catalog_name}`.`{gold_database}`.`{_tbl}`"
-        for _field in (_changes.get("add_fields") or []):
-            _add_field(_fq, _field, table=_tbl)
-        for _fname, _cmt in (_changes.get("update_comments") or {}).items():
-            _update_comment(_fq, _fname, _cmt, table=_tbl)
-
-    print("✅ Customer DDL extensions applied.")
+print("✅ All OCSF tables created.")
