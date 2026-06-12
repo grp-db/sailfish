@@ -1,0 +1,6423 @@
+{
+  "datasets": [
+    {
+      "name": "proc_summary",
+      "displayName": "Process Summary",
+      "queryLines": [
+        "WITH _curr AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN injection_type_id IS NOT NULL AND injection_type_id != 0 THEN 1 ELSE 0 END), 0) as injection_count,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT process.name) as unique_processes,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN injection_type_id IS NOT NULL AND injection_type_id != 0 THEN 1 ELSE 0 END), 0) as injection_count,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT process.name) as unique_processes,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_events`, _curr.`injection_count`, _curr.`active_hosts`, _curr.`unique_processes`, _curr.`failed_executions`, _prev.`total_events` as `prev_total_events`, _prev.`injection_count` as `prev_injection_count`, _prev.`active_hosts` as `prev_active_hosts`, _prev.`unique_processes` as `prev_unique_processes`, _prev.`failed_executions` as `prev_failed_executions`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "proc_trend",
+      "displayName": "Process Trend",
+      "queryLines": [
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE WHEN status_id = 1 THEN 'Success' ELSE 'Failed' END as status_label,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), CASE WHEN status_id = 1 THEN 'Success' ELSE 'Failed' END ORDER BY event_hour LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "proc_top_processes",
+      "displayName": "Top Processes",
+      "queryLines": [
+        "SELECT   COALESCE(process.name, 'Unknown') as process_name,   COUNT(*) as spawn_count,   COUNT(DISTINCT device.hostname) as host_count,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY process.name ORDER BY spawn_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "proc_top_hosts",
+      "displayName": "Top Hosts by Process",
+      "queryLines": [
+        "SELECT   COALESCE(device.hostname, 'Unknown') as hostname,   COUNT(*) as event_count,   COUNT(DISTINCT process.name) as unique_processes FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY device.hostname ORDER BY event_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "proc_activity_types",
+      "displayName": "Process Activity Types",
+      "queryLines": [
+        "SELECT\n",
+        "  parent_process,\n",
+        "  child_process,\n",
+        "  COUNT(*) as event_count,\n",
+        "  COUNT(DISTINCT device_hostname) as host_count\n",
+        "FROM (\n",
+        "  SELECT\n",
+        "    COALESCE(actor.process.name, 'Unknown') as parent_process,\n",
+        "    COALESCE(process.name,       'Unknown') as child_process,\n",
+        "    device.hostname                          as device_hostname\n",
+        "  FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end\n",
+        ")\n",
+        "GROUP BY parent_process, child_process\n",
+        "ORDER BY event_count ASC\n",
+        "LIMIT 20"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "proc_injections",
+      "displayName": "Process Injections",
+      "queryLines": [
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(process.name, '') as target_process,   COALESCE(injection_type, '') as injection_type,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as actor_process,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM `{{catalog}}`.`{{gold_schema}}`.process_activity WHERE time BETWEEN :tr_start AND :tr_end AND injection_type_id IS NOT NULL AND injection_type_id != 0 ORDER BY time DESC LIMIT 100"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "proc_detail",
+      "displayName": "Process Detail",
+      "queryLines": [
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(process.name, '') as process_name,   COALESCE(process.cmd_line, '') as cmd_line,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as parent_process,   COALESCE(activity_name, '') as activity_name,   COALESCE(CAST(exit_code AS STRING), '') as exit_code,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "file_summary",
+      "displayName": "File Summary",
+      "queryLines": [
+        "WITH _curr AS (SELECT\n",
+        "  COUNT(*) as total_events,\n",
+        "  COUNT(DISTINCT device.hostname) as active_hosts,\n",
+        "  COUNT(DISTINCT file.path) as unique_paths,\n",
+        "  COALESCE(SUM(CASE WHEN activity_id = 3 THEN 1 ELSE 0 END), 0) as delete_count,\n",
+        "  COUNT(DISTINCT actor.user.name) as unique_actors,\n",
+        "  ROUND(\n",
+        "    COALESCE(SUM(CASE WHEN activity_id = 3 THEN 1 ELSE 0 END), 0) /\n",
+        "    GREATEST(1, TIMESTAMPDIFF(HOUR, :tr_start, :tr_end)), 1\n",
+        "  ) as avg_hourly_deletes\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT\n",
+        "  COUNT(*) as total_events,\n",
+        "  COUNT(DISTINCT device.hostname) as active_hosts,\n",
+        "  COUNT(DISTINCT file.path) as unique_paths,\n",
+        "  COALESCE(SUM(CASE WHEN activity_id = 3 THEN 1 ELSE 0 END), 0) as delete_count,\n",
+        "  COUNT(DISTINCT actor.user.name) as unique_actors,\n",
+        "  ROUND(\n",
+        "    COALESCE(SUM(CASE WHEN activity_id = 3 THEN 1 ELSE 0 END), 0) /\n",
+        "    GREATEST(1, TIMESTAMPDIFF(HOUR, DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)), :tr_start)), 1\n",
+        "  ) as avg_hourly_deletes\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_events`, _curr.`active_hosts`, _curr.`unique_paths`,\n",
+        "  _curr.`delete_count`, _curr.`unique_actors`, _curr.`avg_hourly_deletes`,\n",
+        "  _prev.`total_events` as `prev_total_events`, _prev.`active_hosts` as `prev_active_hosts`,\n",
+        "  _prev.`unique_paths` as `prev_unique_paths`, _prev.`delete_count` as `prev_delete_count`,\n",
+        "  _prev.`unique_actors` as `prev_unique_actors`, _prev.`avg_hourly_deletes` as `prev_avg_hourly_deletes`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "file_trend",
+      "displayName": "File Activity Trend",
+      "queryLines": [
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), activity_name ORDER BY event_hour LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "file_top_paths",
+      "displayName": "Top File Paths",
+      "queryLines": [
+        "SELECT   COALESCE(file.path, 'Unknown') as file_path,   COUNT(*) as access_count,   COUNT(DISTINCT actor.user.name) as unique_users FROM `{{catalog}}`.`{{gold_schema}}`.file_activity WHERE time BETWEEN :tr_start AND :tr_end AND file.path IS NOT NULL GROUP BY file.path ORDER BY access_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "file_activity_types",
+      "displayName": "File Activity Types",
+      "queryLines": [
+        "SELECT   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY activity_name ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "file_top_actors",
+      "displayName": "Top File Actors",
+      "queryLines": [
+        "SELECT   COALESCE(actor.user.name, 'Unknown') as actor_user,   COUNT(*) as event_count,   COUNT(DISTINCT file.path) as unique_paths FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY actor.user.name ORDER BY event_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "file_detail",
+      "displayName": "File Detail",
+      "queryLines": [
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(file.name, '') as file_name,   COALESCE(file.path, '') as file_path,   COALESCE(activity_name, '') as activity_name,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as actor_process,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "script_summary",
+      "displayName": "Script Summary",
+      "queryLines": [
+        "WITH _curr AS (SELECT   COUNT(*) as total_executions,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT script.type) as script_types,   COUNT(DISTINCT actor.user.name) as unique_actors,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT   COUNT(*) as total_executions,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT script.type) as script_types,   COUNT(DISTINCT actor.user.name) as unique_actors,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_executions`, _curr.`active_hosts`, _curr.`script_types`, _curr.`unique_actors`, _curr.`failed_executions`, _prev.`total_executions` as `prev_total_executions`, _prev.`active_hosts` as `prev_active_hosts`, _prev.`script_types` as `prev_script_types`, _prev.`unique_actors` as `prev_unique_actors`, _prev.`failed_executions` as `prev_failed_executions`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "script_trend",
+      "displayName": "Script Execution Trend",
+      "queryLines": [
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(script.type, 'Unknown') as script_type,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), script.type ORDER BY event_hour LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "script_type_dist",
+      "displayName": "Script Type Distribution",
+      "queryLines": [
+        "SELECT   COALESCE(script.type, 'Unknown') as script_type,   COUNT(*) as execution_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY script.type ORDER BY execution_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "script_top_actors",
+      "displayName": "Top Script Actors",
+      "queryLines": [
+        "SELECT   COALESCE(actor.user.name, 'Unknown') as actor_user,   COUNT(*) as execution_count,   COUNT(DISTINCT device.hostname) as host_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY actor.user.name ORDER BY execution_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "script_detail",
+      "displayName": "Script Detail",
+      "queryLines": [
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(script.name, '') as script_name,   COALESCE(script.type, '') as script_type,   COALESCE(script.file.path, '') as script_path,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(activity_name, '') as activity_name,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 200"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "job_summary",
+      "displayName": "Job Summary",
+      "queryLines": [
+        "WITH _curr AS (\n",
+        "  SELECT\n",
+        "    COUNT(*)                                                                          AS total_events,\n",
+        "    COUNT(DISTINCT activity_name)                                                     AS unique_activities,\n",
+        "    COUNT(DISTINCT type_name)                                                         AS active_job_types,\n",
+        "    COALESCE(SUM(CASE WHEN risk_level_id IN (3, 4) THEN 1 ELSE 0 END), 0)            AS high_risk_count,\n",
+        "    COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0)                 AS success_count\n",
+        "  FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "),\n",
+        "_prev AS (\n",
+        "  SELECT\n",
+        "    COUNT(*)                                                                          AS total_events,\n",
+        "    COUNT(DISTINCT activity_name)                                                     AS unique_activities,\n",
+        "    COUNT(DISTINCT type_name)                                                         AS active_job_types,\n",
+        "    COALESCE(SUM(CASE WHEN risk_level_id IN (3, 4) THEN 1 ELSE 0 END), 0)            AS high_risk_count,\n",
+        "    COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0)                 AS success_count\n",
+        "  FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "  WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start\n",
+        ")\n",
+        "SELECT\n",
+        "  _curr.total_events,     _curr.unique_activities,  _curr.active_job_types,\n",
+        "  _curr.high_risk_count,  _curr.success_count,\n",
+        "  _prev.total_events      AS prev_total_events,\n",
+        "  _prev.unique_activities AS prev_unique_activities,\n",
+        "  _prev.active_job_types  AS prev_active_job_types,\n",
+        "  _prev.high_risk_count   AS prev_high_risk_count,\n",
+        "  _prev.success_count     AS prev_success_count\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "job_trend",
+      "displayName": "Job Activity Trend",
+      "queryLines": [
+        "SELECT\n",
+        "  DATE_TRUNC('HOUR', time) as event_hour,\n",
+        "  COALESCE(status, 'Unknown') as status,\n",
+        "  COUNT(*) as event_count\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY DATE_TRUNC('HOUR', time), status\n",
+        "ORDER BY event_hour LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "job_activity_types",
+      "displayName": "Job Activity Types",
+      "queryLines": [
+        "SELECT   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY activity_name ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "job_risk_dist",
+      "displayName": "Job Risk Distribution",
+      "queryLines": [
+        "SELECT   COALESCE(risk_level, 'Unknown') as risk_level,   COUNT(*) as job_count FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY risk_level ORDER BY job_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "job_detail",
+      "displayName": "Job Detail",
+      "queryLines": [
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(job.name, '') as job_name,   COALESCE(job.cmd_line, '') as cmd_line,   COALESCE(activity_name, '') as activity_name,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(job.run_state, '') as run_state,   COALESCE(risk_level, '') as risk_level,   COALESCE(CAST(risk_score AS STRING), '') as risk_score,   COALESCE(severity, '') as severity FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 200"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "adb7e1ca",
+      "displayName": "script-status-dist",
+      "queryLines": [
+        "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as execution_count\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY status ORDER BY execution_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6daeccae",
+      "displayName": "script-sev-dist",
+      "queryLines": [
+        "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as execution_count\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY severity ORDER BY execution_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "067d5760",
+      "displayName": "job-status-dist",
+      "queryLines": [
+        "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as job_count\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY status ORDER BY job_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4afcf6c0",
+      "displayName": "job-sev-dist",
+      "queryLines": [
+        "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as job_count\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY severity ORDER BY job_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "job_new_tasks",
+      "displayName": "New/First-Seen Scheduled Jobs",
+      "queryLines": [
+        "WITH current_jobs AS (\n",
+        "  SELECT DISTINCT job.name AS job_name, device.hostname AS hostname\n",
+        "  FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end AND job.name IS NOT NULL\n",
+        "),\n",
+        "historical_jobs AS (\n",
+        "  SELECT DISTINCT job.name AS job_name, device.hostname AS hostname\n",
+        "  FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "  WHERE time < :tr_start\n",
+        "),\n",
+        "new_jobs AS (\n",
+        "  SELECT c.job_name, c.hostname FROM current_jobs c\n",
+        "  LEFT ANTI JOIN historical_jobs h ON c.job_name = h.job_name AND c.hostname = h.hostname\n",
+        ")\n",
+        "SELECT n.job_name, n.hostname,\n",
+        "  COUNT(*)                                          AS executions,\n",
+        "  SUM(CASE WHEN s.status_id != 1 THEN 1 ELSE 0 END) AS failures,\n",
+        "  MAX(s.risk_level)                                 AS max_risk_level,\n",
+        "  MIN(s.time)                                       AS first_seen\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity s\n",
+        "JOIN new_jobs n ON s.job.name = n.job_name AND s.device.hostname = n.hostname\n",
+        "WHERE s.time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY n.job_name, n.hostname\n",
+        "ORDER BY executions DESC\n",
+        "LIMIT 50\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "process-activity",
+      "displayName": "Process Activity",
+      "layout": [
+        {
+          "widget": {
+            "name": "proc-filter-status",
+            "queries": [
+              {
+                "name": "qry-proc-status",
+                "query": {
+                  "datasetName": "proc_detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-proc-filter-status-proc_injections",
+                "query": {
+                  "datasetName": "proc_injections",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-proc-status"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-proc-filter-status-proc_injections"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-filter-severity",
+            "queries": [
+              {
+                "name": "qry-proc-severity",
+                "query": {
+                  "datasetName": "proc_detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-proc-filter-severity-proc_injections",
+                "query": {
+                  "datasetName": "proc_injections",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-proc-severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-proc-filter-severity-proc_injections"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_summary",
+                  "fields": [
+                    {
+                      "name": "total_events",
+                      "expression": "`total_events`"
+                    },
+                    {
+                      "name": "prev_total_events",
+                      "expression": "`prev_total_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_events",
+                  "displayName": "Total Events"
+                },
+                "target": {
+                  "fieldName": "prev_total_events",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-kpi-injections",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_summary",
+                  "fields": [
+                    {
+                      "name": "injection_count",
+                      "expression": "`injection_count`"
+                    },
+                    {
+                      "name": "prev_injection_count",
+                      "expression": "`prev_injection_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "injection_count",
+                  "displayName": "Injection Events"
+                },
+                "target": {
+                  "fieldName": "prev_injection_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Injection Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-kpi-failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_summary",
+                  "fields": [
+                    {
+                      "name": "failed_executions",
+                      "expression": "`failed_executions`"
+                    },
+                    {
+                      "name": "prev_failed_executions",
+                      "expression": "`prev_failed_executions`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_executions",
+                  "displayName": "Failed Executions"
+                },
+                "target": {
+                  "fieldName": "prev_failed_executions",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Failed Executions",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-top-processes-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_top_processes",
+                  "fields": [
+                    {
+                      "name": "process_name",
+                      "expression": "`process_name`"
+                    },
+                    {
+                      "name": "spawn_count",
+                      "expression": "`spawn_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "process_name",
+                  "displayName": "Process",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "spawn_count",
+                  "displayName": "Executions",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "process_name",
+                  "displayName": "Process",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Executed Processes",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-top-hosts-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_top_hosts",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "hostname",
+                  "displayName": "Hostname",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "hostname",
+                  "displayName": "Hostname",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Hosts by Process Count",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-injections-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_injections",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "target_process",
+                      "expression": "`target_process`"
+                    },
+                    {
+                      "name": "injection_type",
+                      "expression": "`injection_type`"
+                    },
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "actor_process",
+                      "expression": "`actor_process`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname"
+                  },
+                  {
+                    "fieldName": "target_process",
+                    "displayName": "Target Process"
+                  },
+                  {
+                    "fieldName": "injection_type",
+                    "displayName": "Injection Type"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User"
+                  },
+                  {
+                    "fieldName": "actor_process",
+                    "displayName": "Actor Process"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Process Injection Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-filter-hostname",
+            "queries": [
+              {
+                "name": "qry-proc-hostname",
+                "query": {
+                  "datasetName": "proc_detail",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-proc-filter-hostname-proc_top_hosts",
+                "query": {
+                  "datasetName": "proc_top_hosts",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-proc-filter-hostname-proc_injections",
+                "query": {
+                  "datasetName": "proc_injections",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname",
+                    "queryName": "qry-proc-hostname"
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname",
+                    "queryName": "qry-proc-filter-hostname-proc_top_hosts"
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname",
+                    "queryName": "qry-proc-filter-hostname-proc_injections"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Hostname"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-filter-process-name",
+            "queries": [
+              {
+                "name": "qry-proc-proc-name",
+                "query": {
+                  "datasetName": "proc_detail",
+                  "fields": [
+                    {
+                      "name": "process_name",
+                      "expression": "`process_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-proc-filter-process-name-proc_top_processes",
+                "query": {
+                  "datasetName": "proc_top_processes",
+                  "fields": [
+                    {
+                      "name": "process_name",
+                      "expression": "`process_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "process_name",
+                    "displayName": "Process Name",
+                    "queryName": "qry-proc-proc-name"
+                  },
+                  {
+                    "fieldName": "process_name",
+                    "displayName": "Process Name",
+                    "queryName": "qry-proc-filter-process-name-proc_top_processes"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Process Name"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-filter-actor",
+            "queries": [
+              {
+                "name": "qry-proc-actor",
+                "query": {
+                  "datasetName": "proc_detail",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-proc-filter-actor-proc_injections",
+                "query": {
+                  "datasetName": "proc_injections",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User",
+                    "queryName": "qry-proc-actor"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User",
+                    "queryName": "qry-proc-filter-actor-proc_injections"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor User"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "process_name",
+                      "expression": "`process_name`"
+                    },
+                    {
+                      "name": "cmd_line",
+                      "expression": "`cmd_line`"
+                    },
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "parent_process",
+                      "expression": "`parent_process`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname"
+                  },
+                  {
+                    "fieldName": "process_name",
+                    "displayName": "Process"
+                  },
+                  {
+                    "fieldName": "cmd_line",
+                    "displayName": "Command Line"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User"
+                  },
+                  {
+                    "fieldName": "parent_process",
+                    "displayName": "Parent Process"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Process Activity Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-process-activity",
+            "queries": [
+              {
+                "name": "tr_start_proc_trend",
+                "query": {
+                  "datasetName": "proc_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_proc_injections",
+                "query": {
+                  "datasetName": "proc_injections",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_proc_detail",
+                "query": {
+                  "datasetName": "proc_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_proc_summary",
+                "query": {
+                  "datasetName": "proc_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_proc_top_hosts",
+                "query": {
+                  "datasetName": "proc_top_hosts",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_proc_activity_types",
+                "query": {
+                  "datasetName": "proc_activity_types",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_proc_top_processes",
+                "query": {
+                  "datasetName": "proc_top_processes",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_proc_trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_proc_injections"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_proc_detail"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_proc_summary"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_proc_top_hosts"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_proc_activity_types"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_proc_top_processes"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-process-activity",
+            "queries": [
+              {
+                "name": "tr_end_proc_trend",
+                "query": {
+                  "datasetName": "proc_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_proc_injections",
+                "query": {
+                  "datasetName": "proc_injections",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_proc_detail",
+                "query": {
+                  "datasetName": "proc_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_proc_summary",
+                "query": {
+                  "datasetName": "proc_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_proc_top_hosts",
+                "query": {
+                  "datasetName": "proc_top_hosts",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_proc_activity_types",
+                "query": {
+                  "datasetName": "proc_activity_types",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_proc_top_processes",
+                "query": {
+                  "datasetName": "proc_top_processes",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_proc_trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_proc_injections"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_proc_detail"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_proc_summary"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_proc_top_hosts"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_proc_activity_types"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_proc_top_processes"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-process-activity-active-hosts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_summary",
+                  "fields": [
+                    {
+                      "name": "active_hosts",
+                      "expression": "`active_hosts`"
+                    },
+                    {
+                      "name": "prev_active_hosts",
+                      "expression": "`prev_active_hosts`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Active Hosts",
+                  "fieldName": "active_hosts"
+                },
+                "target": {
+                  "fieldName": "prev_active_hosts",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active Hosts"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-process-activity-unique-proce",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_summary",
+                  "fields": [
+                    {
+                      "name": "unique_processes",
+                      "expression": "`unique_processes`"
+                    },
+                    {
+                      "name": "prev_unique_processes",
+                      "expression": "`prev_unique_processes`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Unique Processes",
+                  "fieldName": "unique_processes"
+                },
+                "target": {
+                  "fieldName": "prev_unique_processes",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Unique Processes"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-parent-child-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_activity_types",
+                  "fields": [
+                    {
+                      "name": "parent_process",
+                      "expression": "`parent_process`"
+                    },
+                    {
+                      "name": "child_process",
+                      "expression": "`child_process`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    },
+                    {
+                      "name": "host_count",
+                      "expression": "`host_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "parent_process",
+                    "displayName": "Parent Process"
+                  },
+                  {
+                    "fieldName": "child_process",
+                    "displayName": "Child Process"
+                  },
+                  {
+                    "fieldName": "event_count",
+                    "displayName": "Count"
+                  },
+                  {
+                    "fieldName": "host_count",
+                    "displayName": "Hosts"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Parent → Child Process Pairs"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "proc-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "proc_trend",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    },
+                    {
+                      "name": "status_label",
+                      "expression": "`status_label`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status_label",
+                  "displayName": "Result",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Process Executions Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "file-activity",
+      "displayName": "File Activity",
+      "layout": [
+        {
+          "widget": {
+            "name": "file-filter-status",
+            "queries": [
+              {
+                "name": "qry-file-status",
+                "query": {
+                  "datasetName": "file_detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-file-status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "file-filter-severity",
+            "queries": [
+              {
+                "name": "qry-file-severity",
+                "query": {
+                  "datasetName": "file_detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-file-severity"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "file-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_summary",
+                  "fields": [
+                    {
+                      "name": "total_events",
+                      "expression": "`total_events`"
+                    },
+                    {
+                      "name": "prev_total_events",
+                      "expression": "`prev_total_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_events",
+                  "displayName": "Total Events"
+                },
+                "target": {
+                  "fieldName": "prev_total_events",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "file-kpi-hosts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_summary",
+                  "fields": [
+                    {
+                      "name": "active_hosts",
+                      "expression": "`active_hosts`"
+                    },
+                    {
+                      "name": "prev_active_hosts",
+                      "expression": "`prev_active_hosts`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "active_hosts",
+                  "displayName": "Active Hosts"
+                },
+                "target": {
+                  "fieldName": "prev_active_hosts",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Active Hosts",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "file-kpi-actors",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_summary",
+                  "fields": [
+                    {
+                      "name": "unique_actors",
+                      "expression": "`unique_actors`"
+                    },
+                    {
+                      "name": "prev_unique_actors",
+                      "expression": "`prev_unique_actors`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_actors",
+                  "displayName": "Unique Actors"
+                },
+                "target": {
+                  "fieldName": "prev_unique_actors",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Unique Actors",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "file-top-paths-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_top_paths",
+                  "fields": [
+                    {
+                      "name": "file_path",
+                      "expression": "`file_path`"
+                    },
+                    {
+                      "name": "access_count",
+                      "expression": "`access_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "file_path",
+                  "displayName": "File Path",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "access_count",
+                  "displayName": "Access Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "file_path",
+                  "displayName": "File Path",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Accessed File Paths",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "file-top-actors-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_top_actors",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "actor_user",
+                  "displayName": "Actor User",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "File Ops",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "actor_user",
+                  "displayName": "Actor User",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top File Actors",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "file-activity-types-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_activity_types",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "File Activity Types",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "file-filter-hostname",
+            "queries": [
+              {
+                "name": "qry-file-hostname",
+                "query": {
+                  "datasetName": "file_detail",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname",
+                    "queryName": "qry-file-hostname"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Hostname"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "file-filter-actor",
+            "queries": [
+              {
+                "name": "qry-file-actor",
+                "query": {
+                  "datasetName": "file_detail",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-file-filter-actor-file_top_actors",
+                "query": {
+                  "datasetName": "file_top_actors",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User",
+                    "queryName": "qry-file-actor"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User",
+                    "queryName": "qry-file-filter-actor-file_top_actors"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor User"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "file-filter-activity",
+            "queries": [
+              {
+                "name": "qry-file-activity",
+                "query": {
+                  "datasetName": "file_detail",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-file-filter-activity-file_activity_types",
+                "query": {
+                  "datasetName": "file_activity_types",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-file-filter-activity-file_trend",
+                "query": {
+                  "datasetName": "file_trend",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-file-activity"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-file-filter-activity-file_activity_types"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-file-filter-activity-file_trend"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Activity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "file-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "file_name",
+                      "expression": "`file_name`"
+                    },
+                    {
+                      "name": "file_path",
+                      "expression": "`file_path`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "actor_process",
+                      "expression": "`actor_process`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname"
+                  },
+                  {
+                    "fieldName": "file_name",
+                    "displayName": "File Name"
+                  },
+                  {
+                    "fieldName": "file_path",
+                    "displayName": "File Path"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User"
+                  },
+                  {
+                    "fieldName": "actor_process",
+                    "displayName": "Actor Process"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "File Activity Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-file-activity",
+            "queries": [
+              {
+                "name": "tr_start_file_detail",
+                "query": {
+                  "datasetName": "file_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_file_activity_types",
+                "query": {
+                  "datasetName": "file_activity_types",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_file_top_actors",
+                "query": {
+                  "datasetName": "file_top_actors",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_file_trend",
+                "query": {
+                  "datasetName": "file_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_file_top_paths",
+                "query": {
+                  "datasetName": "file_top_paths",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_file_summary",
+                "query": {
+                  "datasetName": "file_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_file_detail"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_file_activity_types"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_file_top_actors"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_file_trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_file_top_paths"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_file_summary"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-file-activity",
+            "queries": [
+              {
+                "name": "tr_end_file_detail",
+                "query": {
+                  "datasetName": "file_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_file_activity_types",
+                "query": {
+                  "datasetName": "file_activity_types",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_file_top_actors",
+                "query": {
+                  "datasetName": "file_top_actors",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_file_trend",
+                "query": {
+                  "datasetName": "file_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_file_top_paths",
+                "query": {
+                  "datasetName": "file_top_paths",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_file_summary",
+                "query": {
+                  "datasetName": "file_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_file_detail"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_file_activity_types"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_file_top_actors"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_file_trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_file_top_paths"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_file_summary"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-file-activity-unique-paths",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_summary",
+                  "fields": [
+                    {
+                      "name": "avg_hourly_deletes",
+                      "expression": "`avg_hourly_deletes`"
+                    },
+                    {
+                      "name": "prev_avg_hourly_deletes",
+                      "expression": "`prev_avg_hourly_deletes`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Avg Hourly Deletes",
+                  "fieldName": "avg_hourly_deletes"
+                },
+                "target": {
+                  "fieldName": "prev_avg_hourly_deletes",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Avg Hourly Deletes"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-file-activity-delete-count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_summary",
+                  "fields": [
+                    {
+                      "name": "delete_count",
+                      "expression": "`delete_count`"
+                    },
+                    {
+                      "name": "prev_delete_count",
+                      "expression": "`prev_delete_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Deletions",
+                  "fieldName": "delete_count"
+                },
+                "target": {
+                  "fieldName": "prev_delete_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Deletions"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "file-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "file_trend",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "File Activity Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "script-execution",
+      "displayName": "Script Execution",
+      "layout": [
+        {
+          "widget": {
+            "name": "script-filter-status",
+            "queries": [
+              {
+                "name": "qry-script-status",
+                "query": {
+                  "datasetName": "script_detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-script-filter-status-adb7e1ca",
+                "query": {
+                  "datasetName": "adb7e1ca",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-script-status"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-script-filter-status-adb7e1ca"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "script-filter-severity",
+            "queries": [
+              {
+                "name": "qry-script-severity",
+                "query": {
+                  "datasetName": "script_detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-script-filter-severity-6daeccae",
+                "query": {
+                  "datasetName": "6daeccae",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-script-severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-script-filter-severity-6daeccae"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "script-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_summary",
+                  "fields": [
+                    {
+                      "name": "total_executions",
+                      "expression": "`total_executions`"
+                    },
+                    {
+                      "name": "prev_total_executions",
+                      "expression": "`prev_total_executions`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_executions",
+                  "displayName": "Total Executions"
+                },
+                "target": {
+                  "fieldName": "prev_total_executions",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Executions",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "script-kpi-hosts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_summary",
+                  "fields": [
+                    {
+                      "name": "active_hosts",
+                      "expression": "`active_hosts`"
+                    },
+                    {
+                      "name": "prev_active_hosts",
+                      "expression": "`prev_active_hosts`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "active_hosts",
+                  "displayName": "Active Hosts"
+                },
+                "target": {
+                  "fieldName": "prev_active_hosts",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Active Hosts",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "script-kpi-failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_summary",
+                  "fields": [
+                    {
+                      "name": "failed_executions",
+                      "expression": "`failed_executions`"
+                    },
+                    {
+                      "name": "prev_failed_executions",
+                      "expression": "`prev_failed_executions`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_executions",
+                  "displayName": "Failed Executions"
+                },
+                "target": {
+                  "fieldName": "prev_failed_executions",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Failed Executions",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "script-type-pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_type_dist",
+                  "fields": [
+                    {
+                      "name": "script_type",
+                      "expression": "`script_type`"
+                    },
+                    {
+                      "name": "execution_count",
+                      "expression": "`execution_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "script_type",
+                  "displayName": "Script Type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "execution_count",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "script_type",
+                  "displayName": "Script Type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Script Type Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "script-top-actors-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_top_actors",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "execution_count",
+                      "expression": "`execution_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "actor_user",
+                  "displayName": "Actor User",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "execution_count",
+                  "displayName": "Executions",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "actor_user",
+                  "displayName": "Actor User",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Script Actors",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "script-filter-hostname",
+            "queries": [
+              {
+                "name": "qry-script-hostname",
+                "query": {
+                  "datasetName": "script_detail",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname",
+                    "queryName": "qry-script-hostname"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Hostname"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "script-filter-script-type",
+            "queries": [
+              {
+                "name": "qry-script-type",
+                "query": {
+                  "datasetName": "script_detail",
+                  "fields": [
+                    {
+                      "name": "script_type",
+                      "expression": "`script_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-script-filter-script-type-script_type_dist",
+                "query": {
+                  "datasetName": "script_type_dist",
+                  "fields": [
+                    {
+                      "name": "script_type",
+                      "expression": "`script_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-script-filter-script-type-script_trend",
+                "query": {
+                  "datasetName": "script_trend",
+                  "fields": [
+                    {
+                      "name": "script_type",
+                      "expression": "`script_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "script_type",
+                    "displayName": "Script Type",
+                    "queryName": "qry-script-type"
+                  },
+                  {
+                    "fieldName": "script_type",
+                    "displayName": "Script Type",
+                    "queryName": "qry-script-filter-script-type-script_type_dist"
+                  },
+                  {
+                    "fieldName": "script_type",
+                    "displayName": "Script Type",
+                    "queryName": "qry-script-filter-script-type-script_trend"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Script Type"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "script-filter-actor",
+            "queries": [
+              {
+                "name": "qry-script-actor",
+                "query": {
+                  "datasetName": "script_detail",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-script-filter-actor-script_top_actors",
+                "query": {
+                  "datasetName": "script_top_actors",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User",
+                    "queryName": "qry-script-actor"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User",
+                    "queryName": "qry-script-filter-actor-script_top_actors"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor User"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "script-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "script_name",
+                      "expression": "`script_name`"
+                    },
+                    {
+                      "name": "script_type",
+                      "expression": "`script_type`"
+                    },
+                    {
+                      "name": "script_path",
+                      "expression": "`script_path`"
+                    },
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname"
+                  },
+                  {
+                    "fieldName": "script_name",
+                    "displayName": "Script Name"
+                  },
+                  {
+                    "fieldName": "script_type",
+                    "displayName": "Script Type"
+                  },
+                  {
+                    "fieldName": "script_path",
+                    "displayName": "Script Path"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Script Execution Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-script-execution",
+            "queries": [
+              {
+                "name": "tr_start_script_detail",
+                "query": {
+                  "datasetName": "script_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_script_trend",
+                "query": {
+                  "datasetName": "script_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_script_summary",
+                "query": {
+                  "datasetName": "script_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_script_top_actors",
+                "query": {
+                  "datasetName": "script_top_actors",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_script_type_dist",
+                "query": {
+                  "datasetName": "script_type_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_adb7e1ca",
+                "query": {
+                  "datasetName": "adb7e1ca",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_6daeccae",
+                "query": {
+                  "datasetName": "6daeccae",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_script_detail"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_script_trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_script_summary"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_script_top_actors"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_script_type_dist"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_adb7e1ca"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_6daeccae"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-script-execution",
+            "queries": [
+              {
+                "name": "tr_end_script_detail",
+                "query": {
+                  "datasetName": "script_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_script_trend",
+                "query": {
+                  "datasetName": "script_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_script_summary",
+                "query": {
+                  "datasetName": "script_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_script_top_actors",
+                "query": {
+                  "datasetName": "script_top_actors",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_script_type_dist",
+                "query": {
+                  "datasetName": "script_type_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_adb7e1ca",
+                "query": {
+                  "datasetName": "adb7e1ca",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_6daeccae",
+                "query": {
+                  "datasetName": "6daeccae",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_script_detail"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_script_trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_script_summary"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_script_top_actors"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_script_type_dist"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_adb7e1ca"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_6daeccae"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-script-execution-script-types",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_summary",
+                  "fields": [
+                    {
+                      "name": "script_types",
+                      "expression": "`script_types`"
+                    },
+                    {
+                      "name": "prev_script_types",
+                      "expression": "`prev_script_types`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Script Types",
+                  "fieldName": "script_types"
+                },
+                "target": {
+                  "fieldName": "prev_script_types",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Script Types"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-script-execution-unique-actor",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_summary",
+                  "fields": [
+                    {
+                      "name": "unique_actors",
+                      "expression": "`unique_actors`"
+                    },
+                    {
+                      "name": "prev_unique_actors",
+                      "expression": "`prev_unique_actors`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Unique Actors",
+                  "fieldName": "unique_actors"
+                },
+                "target": {
+                  "fieldName": "prev_unique_actors",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Unique Actors"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-script-execution-status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "adb7e1ca",
+                  "fields": [
+                    {
+                      "name": "execution_count",
+                      "expression": "`execution_count`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "displayName": "Status",
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "displayName": "Count",
+                  "fieldName": "execution_count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "displayName": "Status",
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status Distribution"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-script-execution-severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "6daeccae",
+                  "fields": [
+                    {
+                      "name": "execution_count",
+                      "expression": "`execution_count`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "displayName": "Severity",
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "displayName": "Count",
+                  "fieldName": "execution_count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "displayName": "Severity",
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity Distribution"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "script-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "script_trend",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    },
+                    {
+                      "name": "script_type",
+                      "expression": "`script_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "script_type",
+                  "displayName": "Script Type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Script Executions Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "scheduled-jobs",
+      "displayName": "Scheduled Jobs",
+      "layout": [
+        {
+          "widget": {
+            "name": "job-filter-risk-level",
+            "queries": [
+              {
+                "name": "qry-job-risk-level",
+                "query": {
+                  "datasetName": "job_detail",
+                  "fields": [
+                    {
+                      "name": "risk_level",
+                      "expression": "`risk_level`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-job-filter-risk-level-job_risk_dist",
+                "query": {
+                  "datasetName": "job_risk_dist",
+                  "fields": [
+                    {
+                      "name": "risk_level",
+                      "expression": "`risk_level`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "risk_level",
+                    "displayName": "Risk Level",
+                    "queryName": "qry-job-risk-level"
+                  },
+                  {
+                    "fieldName": "risk_level",
+                    "displayName": "Risk Level",
+                    "queryName": "qry-job-filter-risk-level-job_risk_dist"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Risk Level"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "job-filter-severity",
+            "queries": [
+              {
+                "name": "qry-job-severity",
+                "query": {
+                  "datasetName": "job_detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-job-filter-severity-4afcf6c0",
+                "query": {
+                  "datasetName": "4afcf6c0",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-job-severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-job-filter-severity-4afcf6c0"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "job-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_summary",
+                  "fields": [
+                    {
+                      "name": "total_events",
+                      "expression": "`total_events`"
+                    },
+                    {
+                      "name": "prev_total_events",
+                      "expression": "`prev_total_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_events",
+                  "displayName": "Total Events"
+                },
+                "target": {
+                  "fieldName": "prev_total_events",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "job-kpi-unique-jobs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_summary",
+                  "fields": [
+                    {
+                      "name": "unique_activities",
+                      "expression": "`unique_activities`"
+                    },
+                    {
+                      "name": "prev_unique_activities",
+                      "expression": "`prev_unique_activities`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_activities",
+                  "displayName": "Unique Activities"
+                },
+                "target": {
+                  "fieldName": "prev_unique_activities",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Unique Activities",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "job-kpi-high-risk",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_summary",
+                  "fields": [
+                    {
+                      "name": "high_risk_count",
+                      "expression": "`high_risk_count`"
+                    },
+                    {
+                      "name": "prev_high_risk_count",
+                      "expression": "`prev_high_risk_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "high_risk_count",
+                  "displayName": "High Risk Events"
+                },
+                "target": {
+                  "fieldName": "prev_high_risk_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "High Risk Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "job-activity-types-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_activity_types",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Job Activity Types",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "job-risk-pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_risk_dist",
+                  "fields": [
+                    {
+                      "name": "risk_level",
+                      "expression": "`risk_level`"
+                    },
+                    {
+                      "name": "job_count",
+                      "expression": "`job_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "risk_level",
+                  "displayName": "Risk Level",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "job_count",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "risk_level",
+                  "displayName": "Risk Level",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Risk Level Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "job-filter-hostname",
+            "queries": [
+              {
+                "name": "qry-job-hostname",
+                "query": {
+                  "datasetName": "job_detail",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname",
+                    "queryName": "qry-job-hostname"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Hostname"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "job-filter-job-name",
+            "queries": [
+              {
+                "name": "qry-job-name",
+                "query": {
+                  "datasetName": "job_detail",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "job_name",
+                    "displayName": "Job Name",
+                    "queryName": "qry-job-name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Job Name"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "job-filter-actor",
+            "queries": [
+              {
+                "name": "qry-job-actor",
+                "query": {
+                  "datasetName": "job_detail",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User",
+                    "queryName": "qry-job-actor"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor User"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "job-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    },
+                    {
+                      "name": "cmd_line",
+                      "expression": "`cmd_line`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "run_state",
+                      "expression": "`run_state`"
+                    },
+                    {
+                      "name": "risk_level",
+                      "expression": "`risk_level`"
+                    },
+                    {
+                      "name": "risk_score",
+                      "expression": "`risk_score`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname"
+                  },
+                  {
+                    "fieldName": "job_name",
+                    "displayName": "Job Name"
+                  },
+                  {
+                    "fieldName": "cmd_line",
+                    "displayName": "Command Line"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor User"
+                  },
+                  {
+                    "fieldName": "run_state",
+                    "displayName": "Run State"
+                  },
+                  {
+                    "fieldName": "risk_level",
+                    "displayName": "Risk Level"
+                  },
+                  {
+                    "fieldName": "risk_score",
+                    "displayName": "Risk Score"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Scheduled Job Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-scheduled-jobs",
+            "queries": [
+              {
+                "name": "tr_start_job_trend",
+                "query": {
+                  "datasetName": "job_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_job_activity_types",
+                "query": {
+                  "datasetName": "job_activity_types",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_job_risk_dist",
+                "query": {
+                  "datasetName": "job_risk_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_job_detail",
+                "query": {
+                  "datasetName": "job_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_job_summary",
+                "query": {
+                  "datasetName": "job_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_067d5760",
+                "query": {
+                  "datasetName": "067d5760",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_4afcf6c0",
+                "query": {
+                  "datasetName": "4afcf6c0",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_job_new_tasks",
+                "query": {
+                  "datasetName": "job_new_tasks",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_job_trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_job_activity_types"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_job_risk_dist"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_job_detail"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_job_summary"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_067d5760"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_4afcf6c0"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-scheduled-jobs",
+            "queries": [
+              {
+                "name": "tr_end_job_trend",
+                "query": {
+                  "datasetName": "job_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_job_activity_types",
+                "query": {
+                  "datasetName": "job_activity_types",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_job_risk_dist",
+                "query": {
+                  "datasetName": "job_risk_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_job_detail",
+                "query": {
+                  "datasetName": "job_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_job_summary",
+                "query": {
+                  "datasetName": "job_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_067d5760",
+                "query": {
+                  "datasetName": "067d5760",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_4afcf6c0",
+                "query": {
+                  "datasetName": "4afcf6c0",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_job_new_tasks",
+                "query": {
+                  "datasetName": "job_new_tasks",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_job_trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_job_activity_types"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_job_risk_dist"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_job_detail"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_job_summary"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_067d5760"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_4afcf6c0"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-scheduled-jobs-active-hosts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_summary",
+                  "fields": [
+                    {
+                      "name": "active_job_types",
+                      "expression": "`active_job_types`"
+                    },
+                    {
+                      "name": "prev_active_job_types",
+                      "expression": "`prev_active_job_types`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Active Job Types",
+                  "fieldName": "active_job_types"
+                },
+                "target": {
+                  "fieldName": "prev_active_job_types",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active Job Types"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-scheduled-jobs-avg-risk-sco",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_summary",
+                  "fields": [
+                    {
+                      "name": "success_count",
+                      "expression": "`success_count`"
+                    },
+                    {
+                      "name": "prev_success_count",
+                      "expression": "`prev_success_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Successful Jobs",
+                  "fieldName": "success_count"
+                },
+                "target": {
+                  "fieldName": "prev_success_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Successful Jobs"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-scheduled-jobs-status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "067d5760",
+                  "fields": [
+                    {
+                      "name": "job_count",
+                      "expression": "`job_count`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "displayName": "Status",
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "displayName": "Job Count",
+                  "fieldName": "job_count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "displayName": "Status",
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status Distribution"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-scheduled-jobs-severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "4afcf6c0",
+                  "fields": [
+                    {
+                      "name": "job_count",
+                      "expression": "`job_count`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "displayName": "Severity",
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "displayName": "Job Count",
+                  "fieldName": "job_count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "displayName": "Severity",
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity Distribution"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "job-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_trend",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "Result",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Scheduled Job Activity Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "job-new-tasks-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "job_new_tasks",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    },
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "executions",
+                      "expression": "`executions`"
+                    },
+                    {
+                      "name": "failures",
+                      "expression": "`failures`"
+                    },
+                    {
+                      "name": "max_risk_level",
+                      "expression": "`max_risk_level`"
+                    },
+                    {
+                      "name": "first_seen",
+                      "expression": "`first_seen`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "job_name",
+                    "displayName": "Job Name",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Host",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "executions",
+                    "displayName": "Executions",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "failures",
+                    "displayName": "Failures",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "max_risk_level",
+                    "displayName": "Max Risk",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "first_seen",
+                    "displayName": "First Seen",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "New / First-Seen Scheduled Jobs",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}

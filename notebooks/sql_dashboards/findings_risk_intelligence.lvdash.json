@@ -1,0 +1,2839 @@
+{
+  "datasets": [
+    {
+      "name": "vuln-kpi",
+      "displayName": "Vulnerability KPIs",
+      "queryLines": [
+        "WITH _curr AS (SELECT COUNT(*) as total_findings,\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) as critical_high,\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT COUNT(*) as total_findings,\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) as critical_high,\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_findings`, _curr.`critical_high`, _curr.`open_critical_high`,\n",
+        "  _prev.`total_findings` as `prev_total_findings`, _prev.`critical_high` as `prev_critical_high`,\n",
+        "  _prev.`open_critical_high` as `prev_open_critical_high`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "vuln-trend",
+      "displayName": "Vulnerability Trend",
+      "queryLines": [
+        "SELECT\n",
+        "  DATE_TRUNC('HOUR', time) as event_hour,\n",
+        "  COALESCE(severity, 'Unknown') as severity,\n",
+        "  COUNT(*) as cnt\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1, 2\n",
+        "ORDER BY 1\n",
+        "LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "vuln-sev",
+      "displayName": "Vulnerability by Severity",
+      "queryLines": [
+        "\n",
+        "SELECT severity, COUNT(*) as cnt\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1 ORDER BY cnt DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "vuln-status",
+      "displayName": "Vulnerability by Status",
+      "queryLines": [
+        "\n",
+        "SELECT status, COUNT(*) as cnt\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1 ORDER BY cnt DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "vuln-detail",
+      "displayName": "Vulnerability Detail",
+      "queryLines": [
+        "\n",
+        "SELECT time, severity, status, message, device.hostname as hostname\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "ORDER BY time DESC LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dsf-kpi",
+      "displayName": "Data Security KPIs",
+      "queryLines": [
+        "WITH _curr AS (SELECT COUNT(*) as total_findings,\n",
+        "  COALESCE(SUM(CASE WHEN confidence = 'High' THEN 1 ELSE 0 END), 0) as high_confidence,\n",
+        "  COUNT(DISTINCT actor.user.name) as unique_actors\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT COUNT(*) as total_findings,\n",
+        "  COALESCE(SUM(CASE WHEN confidence = 'High' THEN 1 ELSE 0 END), 0) as high_confidence,\n",
+        "  COUNT(DISTINCT actor.user.name) as unique_actors\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_findings`, _curr.`high_confidence`, _curr.`unique_actors`, _prev.`total_findings` as `prev_total_findings`, _prev.`high_confidence` as `prev_high_confidence`, _prev.`unique_actors` as `prev_unique_actors`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dsf-trend",
+      "displayName": "Data Security Trend",
+      "queryLines": [
+        "SELECT\n",
+        "  DATE_TRUNC('HOUR', time) as event_hour,\n",
+        "  COALESCE(severity, 'Unknown') as severity,\n",
+        "  COUNT(*) as cnt\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1, 2\n",
+        "ORDER BY 1\n",
+        "LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dsf-type",
+      "displayName": "Data Security by Type",
+      "queryLines": [
+        "SELECT\n",
+        "  COALESCE(\n",
+        "    NULLIF(type_name, ''),\n",
+        "    NULLIF(SPLIT(message, ' detected on ')[0], ''),\n",
+        "    'Unknown'\n",
+        "  ) as finding_type,\n",
+        "  COUNT(*) as cnt\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1 ORDER BY cnt DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dsf-db",
+      "displayName": "Data Security by Database",
+      "queryLines": [
+        "\n",
+        "SELECT `database`.name as db_name, COUNT(*) as cnt\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1 ORDER BY cnt DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dsf-detail",
+      "displayName": "Data Security Detail",
+      "queryLines": [
+        "\n",
+        "SELECT time, severity, confidence, status, actor.user.name as user_name,\n",
+        "  message, `database`.name as db_name\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "ORDER BY time DESC LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3ee2c012",
+      "displayName": "vf-sev-dist",
+      "queryLines": [
+        "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as cnt\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY severity ORDER BY cnt DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "644e72d3",
+      "displayName": "vf-type-dist",
+      "queryLines": [
+        "SELECT COALESCE(type_name, 'Unknown') as type_name, COUNT(*) as cnt\n",
+        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY type_name ORDER BY cnt DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "vuln-risky-hosts",
+      "displayName": "Riskiest Hosts",
+      "queryLines": [
+        "SELECT hostname,\n",
+        "  COUNT(*) as total_vulns,\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
+        "FROM (\n",
+        "  SELECT COALESCE(device.hostname, 'Unknown') as hostname, severity, status\n",
+        "  FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end\n",
+        ")\n",
+        "GROUP BY hostname\n",
+        "ORDER BY open_critical_high DESC, total_vulns DESC LIMIT 15"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "vulnerability-findings",
+      "displayName": "Vulnerability Findings",
+      "layout": [
+        {
+          "widget": {
+            "name": "vf-filter-sev",
+            "queries": [
+              {
+                "name": "qry-vf-filter-sev",
+                "query": {
+                  "datasetName": "vuln-detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-vf-filter-sev-vuln-trend",
+                "query": {
+                  "datasetName": "vuln-trend",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-vf-filter-sev-3ee2c012",
+                "query": {
+                  "datasetName": "3ee2c012",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-vf-filter-sev-vuln-sev",
+                "query": {
+                  "datasetName": "vuln-sev",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-vf-filter-sev"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-vf-filter-sev-vuln-trend"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-vf-filter-sev-3ee2c012"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-vf-filter-sev-vuln-sev"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "vf-filter-status",
+            "queries": [
+              {
+                "name": "qry-vf-filter-status",
+                "query": {
+                  "datasetName": "vuln-detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-vf-filter-status-vuln-status",
+                "query": {
+                  "datasetName": "vuln-status",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-vf-filter-status"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-vf-filter-status-vuln-status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "vf-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuln-kpi",
+                  "fields": [
+                    {
+                      "name": "total_findings",
+                      "expression": "`total_findings`"
+                    },
+                    {
+                      "name": "prev_total_findings",
+                      "expression": "`prev_total_findings`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_findings",
+                  "displayName": "Total Findings"
+                },
+                "target": {
+                  "fieldName": "prev_total_findings",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Findings",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "vf-kpi-crithigh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuln-kpi",
+                  "fields": [
+                    {
+                      "name": "critical_high",
+                      "expression": "`critical_high`"
+                    },
+                    {
+                      "name": "prev_critical_high",
+                      "expression": "`prev_critical_high`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "critical_high",
+                  "displayName": "Critical / High"
+                },
+                "target": {
+                  "fieldName": "prev_critical_high",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Critical / High",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "vf-kpi-resolved",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuln-kpi",
+                  "fields": [
+                    {
+                      "name": "open_critical_high",
+                      "expression": "`open_critical_high`"
+                    },
+                    {
+                      "name": "prev_open_critical_high",
+                      "expression": "`prev_open_critical_high`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "open_critical_high",
+                  "displayName": "Open Critical/High"
+                },
+                "target": {
+                  "fieldName": "prev_open_critical_high",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Open Crit/High",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "vf-sev-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuln-risky-hosts",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "open_critical_high",
+                      "expression": "`open_critical_high`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "hostname",
+                  "displayName": "Host",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "open_critical_high",
+                  "displayName": "Open Crit/High",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "hostname",
+                  "displayName": "Host",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Riskiest Hosts (Open Critical/High Vulns)",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "vf-status-pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuln-status",
+                  "fields": [
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "status",
+                  "displayName": "status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Status Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "vul-srch-hostname",
+            "queries": [
+              {
+                "name": "qry-vul-srch-hostname",
+                "query": {
+                  "datasetName": "vuln-detail",
+                  "fields": [
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname",
+                    "queryName": "qry-vul-srch-hostname"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Hostname"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "vul-srch-severity",
+            "queries": [
+              {
+                "name": "qry-vul-srch-severity",
+                "query": {
+                  "datasetName": "vuln-detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-vul-srch-severity-vuln-trend",
+                "query": {
+                  "datasetName": "vuln-trend",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-vul-srch-severity-3ee2c012",
+                "query": {
+                  "datasetName": "3ee2c012",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-vul-srch-severity-vuln-sev",
+                "query": {
+                  "datasetName": "vuln-sev",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-vul-srch-severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-vul-srch-severity-vuln-trend"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-vul-srch-severity-3ee2c012"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-vul-srch-severity-vuln-sev"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "vul-srch-status",
+            "queries": [
+              {
+                "name": "qry-vul-srch-status",
+                "query": {
+                  "datasetName": "vuln-detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-vul-srch-status-vuln-status",
+                "query": {
+                  "datasetName": "vuln-status",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-vul-srch-status"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-vul-srch-status-vuln-status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "vf-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuln-detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "hostname",
+                      "expression": "`hostname`"
+                    },
+                    {
+                      "name": "message",
+                      "expression": "`message`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "hostname",
+                    "displayName": "Hostname"
+                  },
+                  {
+                    "fieldName": "message",
+                    "displayName": "Finding"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Vulnerability Event Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-vulnerability-findin",
+            "queries": [
+              {
+                "name": "tr_start_vuln-trend",
+                "query": {
+                  "datasetName": "vuln-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_vuln-kpi",
+                "query": {
+                  "datasetName": "vuln-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_vuln-status",
+                "query": {
+                  "datasetName": "vuln-status",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_vuln-detail",
+                "query": {
+                  "datasetName": "vuln-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_vuln-sev",
+                "query": {
+                  "datasetName": "vuln-sev",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_3ee2c012",
+                "query": {
+                  "datasetName": "3ee2c012",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_644e72d3",
+                "query": {
+                  "datasetName": "644e72d3",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_vuln-risky-hosts",
+                "query": {
+                  "datasetName": "vuln-risky-hosts",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_vuln-trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_vuln-kpi"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_vuln-status"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_vuln-detail"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_vuln-sev"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_3ee2c012"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_644e72d3"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_vuln-risky-hosts"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-vulnerability-findin",
+            "queries": [
+              {
+                "name": "tr_end_vuln-trend",
+                "query": {
+                  "datasetName": "vuln-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_vuln-kpi",
+                "query": {
+                  "datasetName": "vuln-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_vuln-status",
+                "query": {
+                  "datasetName": "vuln-status",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_vuln-detail",
+                "query": {
+                  "datasetName": "vuln-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_vuln-sev",
+                "query": {
+                  "datasetName": "vuln-sev",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_3ee2c012",
+                "query": {
+                  "datasetName": "3ee2c012",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_644e72d3",
+                "query": {
+                  "datasetName": "644e72d3",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_vuln-risky-hosts",
+                "query": {
+                  "datasetName": "vuln-risky-hosts",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_vuln-trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_vuln-kpi"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_vuln-status"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_vuln-detail"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_vuln-sev"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_3ee2c012"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_644e72d3"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_vuln-risky-hosts"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-vulnerability-findin-severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3ee2c012",
+                  "fields": [
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "displayName": "Severity",
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "displayName": "Count",
+                  "fieldName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "displayName": "Severity",
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity Distribution"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-vulnerability-findin-type_name",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "644e72d3",
+                  "fields": [
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    },
+                    {
+                      "name": "type_name",
+                      "expression": "`type_name`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "displayName": "Type",
+                  "fieldName": "type_name",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "displayName": "Count",
+                  "fieldName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "displayName": "Type",
+                  "fieldName": "type_name",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Finding Type Distribution"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "vf-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vuln-trend",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(cnt)",
+                      "expression": "SUM(`cnt`)"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(cnt)",
+                  "displayName": "Finding Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Findings Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "data-security-findings",
+      "displayName": "Data Security Findings",
+      "layout": [
+        {
+          "widget": {
+            "name": "df-filter-sev",
+            "queries": [
+              {
+                "name": "qry-df-filter-sev",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-df-filter-sev-dsf-trend",
+                "query": {
+                  "datasetName": "dsf-trend",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-df-filter-sev"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-df-filter-sev-dsf-trend"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-filter-conf",
+            "queries": [
+              {
+                "name": "qry-df-filter-conf",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "fields": [
+                    {
+                      "name": "confidence",
+                      "expression": "`confidence`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "confidence",
+                    "displayName": "Confidence",
+                    "queryName": "qry-df-filter-conf"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Confidence"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-filter-stat",
+            "queries": [
+              {
+                "name": "qry-df-filter-stat",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-df-filter-stat"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dsf-kpi",
+                  "fields": [
+                    {
+                      "name": "total_findings",
+                      "expression": "`total_findings`"
+                    },
+                    {
+                      "name": "prev_total_findings",
+                      "expression": "`prev_total_findings`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_findings",
+                  "displayName": "Total Findings"
+                },
+                "target": {
+                  "fieldName": "prev_total_findings",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Findings",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-kpi-highconf",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dsf-kpi",
+                  "fields": [
+                    {
+                      "name": "high_confidence",
+                      "expression": "`high_confidence`"
+                    },
+                    {
+                      "name": "prev_high_confidence",
+                      "expression": "`prev_high_confidence`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "high_confidence",
+                  "displayName": "High Confidence"
+                },
+                "target": {
+                  "fieldName": "prev_high_confidence",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "High Confidence",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-kpi-actors",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dsf-kpi",
+                  "fields": [
+                    {
+                      "name": "unique_actors",
+                      "expression": "`unique_actors`"
+                    },
+                    {
+                      "name": "prev_unique_actors",
+                      "expression": "`prev_unique_actors`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_actors",
+                  "displayName": "Unique Actors"
+                },
+                "target": {
+                  "fieldName": "prev_unique_actors",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Unique Actors",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "df-type-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dsf-type",
+                  "fields": [
+                    {
+                      "name": "finding_type",
+                      "expression": "`finding_type`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "finding_type",
+                  "displayName": "finding_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "finding_type",
+                  "displayName": "finding_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Findings by Type",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "df-db-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dsf-db",
+                  "fields": [
+                    {
+                      "name": "db_name",
+                      "expression": "`db_name`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "db_name",
+                  "displayName": "db_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "db_name",
+                  "displayName": "db_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Findings by Database",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "dat-srch-user_name",
+            "queries": [
+              {
+                "name": "qry-dat-srch-user_name",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "fields": [
+                    {
+                      "name": "user_name",
+                      "expression": "`user_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "user_name",
+                    "displayName": "Actor",
+                    "queryName": "qry-dat-srch-user_name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dat-srch-db_name",
+            "queries": [
+              {
+                "name": "qry-dat-srch-db_name",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "fields": [
+                    {
+                      "name": "db_name",
+                      "expression": "`db_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-dat-srch-db_name-dsf-db",
+                "query": {
+                  "datasetName": "dsf-db",
+                  "fields": [
+                    {
+                      "name": "db_name",
+                      "expression": "`db_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "db_name",
+                    "displayName": "Database",
+                    "queryName": "qry-dat-srch-db_name"
+                  },
+                  {
+                    "fieldName": "db_name",
+                    "displayName": "Database",
+                    "queryName": "qry-dat-srch-db_name-dsf-db"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Database"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 12,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dat-srch-severity",
+            "queries": [
+              {
+                "name": "qry-dat-srch-severity",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-dat-srch-severity-dsf-trend",
+                "query": {
+                  "datasetName": "dsf-trend",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-dat-srch-severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-dat-srch-severity-dsf-trend"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "confidence",
+                      "expression": "`confidence`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "user_name",
+                      "expression": "`user_name`"
+                    },
+                    {
+                      "name": "db_name",
+                      "expression": "`db_name`"
+                    },
+                    {
+                      "name": "message",
+                      "expression": "`message`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "confidence",
+                    "displayName": "Confidence"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "user_name",
+                    "displayName": "Actor"
+                  },
+                  {
+                    "fieldName": "db_name",
+                    "displayName": "Database"
+                  },
+                  {
+                    "fieldName": "message",
+                    "displayName": "Finding"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Data Security Event Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-data-security-findin",
+            "queries": [
+              {
+                "name": "tr_start_dsf-type",
+                "query": {
+                  "datasetName": "dsf-type",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_dsf-kpi",
+                "query": {
+                  "datasetName": "dsf-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_dsf-trend",
+                "query": {
+                  "datasetName": "dsf-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_dsf-db",
+                "query": {
+                  "datasetName": "dsf-db",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_dsf-detail",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_dsf-type"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_dsf-kpi"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_dsf-trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_dsf-db"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_dsf-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-data-security-findin",
+            "queries": [
+              {
+                "name": "tr_end_dsf-type",
+                "query": {
+                  "datasetName": "dsf-type",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_dsf-kpi",
+                "query": {
+                  "datasetName": "dsf-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_dsf-trend",
+                "query": {
+                  "datasetName": "dsf-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_dsf-db",
+                "query": {
+                  "datasetName": "dsf-db",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_dsf-detail",
+                "query": {
+                  "datasetName": "dsf-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_dsf-type"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_dsf-kpi"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_dsf-trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_dsf-db"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_dsf-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dsf-trend",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(cnt)",
+                      "expression": "SUM(`cnt`)"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(cnt)",
+                  "displayName": "Finding Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Data Security Findings Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
