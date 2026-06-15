@@ -1,6 +1,41 @@
 {
   "datasets": [
     {
+      "name": "df-kpi",
+      "displayName": "Detection Finding KPIs",
+      "queryLines": [
+        "\nWITH _curr AS (\n  SELECT\n    COUNT(*)                                                                          AS total_findings,\n    COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0)    AS critical_high,\n    COALESCE(SUM(CASE WHEN status != 'Suppressed' AND severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) AS open_critical_high,\n    COUNT(DISTINCT metadata.log_provider)                                             AS detection_sources\n  FROM `dsl_lite`.`ocsf`.detection_finding\n  WHERE time BETWEEN :tr_start AND :tr_end\n)\nSELECT total_findings, critical_high, open_critical_high, detection_sources FROM _curr"
+      ]
+    },
+    {
+      "name": "df-trend",
+      "displayName": "Detection Finding Trend",
+      "queryLines": [
+        "\nSELECT\n  DATE_TRUNC('HOUR', time)          AS event_hour,\n  COALESCE(severity, 'Unknown')     AS severity,\n  COUNT(*)                          AS cnt\nFROM `dsl_lite`.`ocsf`.detection_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1, 2\nORDER BY 1\nLIMIT 50000"
+      ]
+    },
+    {
+      "name": "df-sev",
+      "displayName": "Detections by Severity",
+      "queryLines": [
+        "\nSELECT severity, COUNT(*) AS cnt\nFROM `dsl_lite`.`ocsf`.detection_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1 ORDER BY cnt DESC"
+      ]
+    },
+    {
+      "name": "df-source",
+      "displayName": "Detections by Source",
+      "queryLines": [
+        "\nSELECT\n  COALESCE(metadata.log_provider, 'Unknown') AS log_provider,\n  COALESCE(metadata.log_name, 'Unknown')     AS log_name,\n  COUNT(*)                                   AS cnt\nFROM `dsl_lite`.`ocsf`.detection_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1, 2\nORDER BY cnt DESC\nLIMIT 20"
+      ]
+    },
+    {
+      "name": "df-detail",
+      "displayName": "Detection Finding Detail",
+      "queryLines": [
+        "\nSELECT\n  time,\n  severity,\n  COALESCE(finding_info.title, '')           AS title,\n  COALESCE(finding_info.uid, '')             AS finding_id,\n  COALESCE(device.hostname, '')              AS host,\n  COALESCE(device.ip, '')                    AS host_ip,\n  COALESCE(actor.user.name, '')              AS actor,\n  COALESCE(disposition, '')                  AS disposition,\n  COALESCE(status, '')                       AS status,\n  COALESCE(metadata.log_provider, '')        AS source,\n  COALESCE(metadata.log_name, '')            AS log_name,\n  severity_id\nFROM `dsl_lite`.`ocsf`.detection_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nORDER BY severity_id DESC, time DESC\nLIMIT 500"
+      ]
+    },
+    {
       "name": "vuln-kpi",
       "displayName": "Vulnerability KPIs",
       "queryLines": [
@@ -594,6 +629,582 @@
     }
   ],
   "pages": [
+    {
+      "name": "page-detection-findings",
+      "displayName": "Detection Findings",
+      "layout": [
+        {
+          "widget": {
+            "name": "df-filter-sev",
+            "queries": [
+              {
+                "name": "qry-df-filter-sev",
+                "query": {
+                  "datasetName": "df-detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-df-filter-sev"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-filter-source",
+            "queries": [
+              {
+                "name": "qry-df-filter-source",
+                "query": {
+                  "datasetName": "df-detail",
+                  "fields": [
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "source",
+                    "displayName": "Source",
+                    "queryName": "qry-df-filter-source"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Source"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-filter-status",
+            "queries": [
+              {
+                "name": "qry-df-filter-status",
+                "query": {
+                  "datasetName": "df-detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-df-filter-status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "df-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "df-kpi",
+                  "fields": [
+                    {
+                      "name": "total_findings",
+                      "expression": "`total_findings`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_findings",
+                  "displayName": "Total Findings"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Total Findings"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "df-kpi-crithigh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "df-kpi",
+                  "fields": [
+                    {
+                      "name": "critical_high",
+                      "expression": "`critical_high`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "critical_high",
+                  "displayName": "Critical & High"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Critical & High"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "df-kpi-open-crithigh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "df-kpi",
+                  "fields": [
+                    {
+                      "name": "open_critical_high",
+                      "expression": "`open_critical_high`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "open_critical_high",
+                  "displayName": "Open Critical & High"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Open Critical & High"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "df-kpi-sources",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "df-kpi",
+                  "fields": [
+                    {
+                      "name": "detection_sources",
+                      "expression": "`detection_sources`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "detection_sources",
+                  "displayName": "Detection Sources"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Detection Sources"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "df-trend-line",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "df-trend",
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "displayName": "Time",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Detections Over Time"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "df-sev-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "df-sev",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Detections by Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "df-source-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "df-source",
+                  "fields": [
+                    {
+                      "name": "log_provider",
+                      "expression": "`log_provider`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "log_provider",
+                  "displayName": "Source",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top Detection Sources"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 5,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "df-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "df-detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "host",
+                      "expression": "`host`"
+                    },
+                    {
+                      "name": "actor",
+                      "expression": "`actor`"
+                    },
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    },
+                    {
+                      "name": "log_name",
+                      "expression": "`log_name`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Detection"
+                  },
+                  {
+                    "fieldName": "host",
+                    "displayName": "Host"
+                  },
+                  {
+                    "fieldName": "actor",
+                    "displayName": "Actor"
+                  },
+                  {
+                    "fieldName": "disposition",
+                    "displayName": "Disposition"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "source",
+                    "displayName": "Source"
+                  },
+                  {
+                    "fieldName": "log_name",
+                    "displayName": "Log Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Detection Finding Detail"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": 2
+    },
     {
       "name": "vulnerability-findings",
       "displayName": "Vulnerability Findings",
