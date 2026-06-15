@@ -22,6 +22,20 @@ dbutils.widgets.text("gold_database",  "ocsf",     "Gold Database")
 dbutils.widgets.text("lookback_hours", "24",       "Lookback Window (hours)")
 dbutils.widgets.text("failure_threshold", "10",    "Brute Force: Failure Count Threshold")
 
+# SQL Warehouse compatibility — bridge widget values into Spark conf
+# so ${widget_name} substitution works in %sql cells on both clusters
+# and SQL warehouses.
+try:
+    spark.conf.set("catalog_name", dbutils.widgets.get("catalog_name"))
+    spark.conf.set("gold_database", dbutils.widgets.get("gold_database"))
+    spark.conf.set("lookback_hours", dbutils.widgets.get("lookback_hours"))
+    spark.conf.set("failure_threshold", dbutils.widgets.get("failure_threshold"))
+except Exception:
+    spark.conf.set("catalog_name", "dsl_lite")
+    spark.conf.set("gold_database", "ocsf")
+    spark.conf.set("lookback_hours", "24")
+    spark.conf.set("failure_threshold", "10")
+
 # COMMAND ----------
 
 # MAGIC %md
