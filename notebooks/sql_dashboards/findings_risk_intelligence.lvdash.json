@@ -670,9 +670,9 @@
             }
           },
           "position": {
-            "x": 0,
+            "x": 4,
             "y": 0,
-            "width": 4,
+            "width": 2,
             "height": 2
           }
         },
@@ -713,9 +713,9 @@
             }
           },
           "position": {
-            "x": 4,
+            "x": 6,
             "y": 0,
-            "width": 4,
+            "width": 2,
             "height": 2
           }
         },
@@ -758,7 +758,7 @@
           "position": {
             "x": 8,
             "y": 0,
-            "width": 4,
+            "width": 2,
             "height": 2
           }
         },
@@ -1199,6 +1199,226 @@
             "y": 11,
             "width": 12,
             "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "from-detection-finding",
+            "queries": [
+              {
+                "name": "tr_start_df-kpi",
+                "query": {
+                  "datasetName": "df-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_df-trend",
+                "query": {
+                  "datasetName": "df-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_df-sev",
+                "query": {
+                  "datasetName": "df-sev",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_df-source",
+                "query": {
+                  "datasetName": "df-source",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_df-detail",
+                "query": {
+                  "datasetName": "df-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_df-kpi"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_df-trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_df-sev"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_df-source"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_df-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-detection-finding",
+            "queries": [
+              {
+                "name": "tr_end_df-kpi",
+                "query": {
+                  "datasetName": "df-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_df-trend",
+                "query": {
+                  "datasetName": "df-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_df-sev",
+                "query": {
+                  "datasetName": "df-sev",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_df-source",
+                "query": {
+                  "datasetName": "df-source",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_df-detail",
+                "query": {
+                  "datasetName": "df-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_df-kpi"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_df-trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_df-sev"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_df-source"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_df-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
           }
         }
       ],
