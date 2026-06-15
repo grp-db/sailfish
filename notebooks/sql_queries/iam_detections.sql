@@ -24,7 +24,6 @@
 USE CATALOG dsl_lite;
 USE SCHEMA ocsf;
 
-SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -48,7 +47,7 @@ SELECT
   metadata.log_name               AS log_source,
   metadata.log_provider           AS log_provider
 FROM account_change
-WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND activity_id  = 1  -- Create
   AND (
     LOWER(user.type) LIKE '%admin%'
@@ -77,7 +76,7 @@ WITH reactivated AS (
     src_endpoint.ip                 AS src_ip,
     metadata.log_name              AS log_source
   FROM account_change
-  WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND activity_id  = 2  -- Enable
 ),
 subsequent_auth AS (
@@ -86,7 +85,7 @@ subsequent_auth AS (
     MIN(time)      AS first_login_after,
     COUNT(*)       AS login_count
   FROM authentication
-  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND status_id  = 1
   GROUP BY user.name
 )
@@ -127,7 +126,7 @@ SELECT
   COLLECT_SET(user.name)                  AS target_accounts,
   metadata.log_name                       AS log_source
 FROM account_change
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND actor.user.name IS NOT NULL
 GROUP BY window(time, '30 minutes'), actor.user.name, src_endpoint.ip,
          activity_id, activity_name, metadata.log_name
@@ -156,7 +155,7 @@ SELECT
   metadata.log_name                AS log_source,
   metadata.log_provider            AS log_provider
 FROM group_management
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND activity_id = 2  -- Add Member
   AND (
     LOWER(group.name) LIKE '%admin%'
@@ -191,7 +190,7 @@ SELECT
   src_endpoint.ip                   AS src_ip,
   metadata.log_name                AS log_source
 FROM account_change
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND (HOUR(time) < 7 OR HOUR(time) >= 19 OR DAYOFWEEK(time) IN (1, 7))
 
 UNION ALL
@@ -207,7 +206,7 @@ SELECT
   src_endpoint.ip,
   metadata.log_name
 FROM group_management
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND (HOUR(time) < 7 OR HOUR(time) >= 19 OR DAYOFWEEK(time) IN (1, 7))
 
 ORDER BY time DESC
@@ -239,7 +238,7 @@ SELECT
   metadata.log_name                AS log_source,
   metadata.log_provider            AS log_provider
 FROM api_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND (
     LOWER(api.operation) LIKE '%delete%'
     OR LOWER(api.operation) LIKE '%disable%'

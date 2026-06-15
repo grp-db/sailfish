@@ -22,7 +22,6 @@
 USE CATALOG dsl_lite;
 USE SCHEMA ocsf;
 
-SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -44,9 +43,9 @@ WITH logins AS (
     is_mfa,
     metadata.log_name AS auth_source
   FROM authentication
-  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND status_id  = 1
-    AND (TRIM('${pivot_user}') = '' OR user.name = '${pivot_user}')
+    AND (1=1  /* pivot_user filter disabled; replace 1=1 with user.name = 'username' to filter */ OR 1=1)
 )
 SELECT
   l.username,
@@ -86,10 +85,10 @@ WITH logins AS (
     src_endpoint.ip  AS src_ip,
     metadata.log_name AS auth_source
   FROM authentication
-  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND status_id  = 1
     AND src_endpoint.ip IS NOT NULL
-    AND (TRIM('${pivot_user}') = '' OR user.name = '${pivot_user}')
+    AND (1=1  /* pivot_user filter disabled; replace 1=1 with user.name = 'username' to filter */ OR 1=1)
 )
 SELECT
   l.username,
@@ -133,7 +132,7 @@ WITH alerts AS (
     actor.user.name          AS alerted_user,
     metadata.log_provider    AS detection_source
   FROM detection_finding
-  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND severity_id >= 4
 )
 SELECT
@@ -175,7 +174,7 @@ WITH new_accounts AS (
     src_endpoint.ip  AS admin_src_ip,
     metadata.log_name AS iam_source
   FROM account_change
-  WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND activity_id  = 1  -- Create
 )
 SELECT
@@ -216,7 +215,7 @@ WITH sensitive_apis AS (
     cloud.provider     AS cloud_provider,
     metadata.log_name  AS api_source
   FROM api_activity
-  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND (
       LOWER(api.operation) LIKE '%getobject%'
       OR LOWER(api.operation) LIKE '%assumerolewithwebidentity%'
@@ -260,7 +259,7 @@ WITH dns_resolutions AS (
     answers           AS resolved_answers,
     metadata.log_name AS dns_source
   FROM dns_activity
-  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND rcode_id  = 0  -- NoError (successful resolution)
     AND answers   IS NOT NULL
 )

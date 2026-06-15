@@ -24,7 +24,6 @@
 USE CATALOG dsl_lite;
 USE SCHEMA ocsf;
 
-SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -52,7 +51,7 @@ SELECT
   MAX(time)                                                    AS last_seen,
   metadata.log_name                                            AS log_source
 FROM dns_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND query.hostname IS NOT NULL
 GROUP BY src_endpoint.ip, REVERSE(SPLIT(REVERSE(query.hostname), '\\.', 3)[2]), metadata.log_name
 HAVING COUNT(DISTINCT query.hostname) >= 20
@@ -81,7 +80,7 @@ SELECT
   MAX(time)                               AS last_seen,
   metadata.log_name                       AS log_source
 FROM dns_activity
-WHERE time    >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time    >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND rcode_id = 3
 GROUP BY src_endpoint.ip, metadata.log_name
 HAVING COUNT(*) >= 50
@@ -112,7 +111,7 @@ SELECT
   MAX(time)                                                  AS last_seen,
   metadata.log_name                                          AS log_source
 FROM http_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND http_response.code >= 400
 GROUP BY src_endpoint.ip, dst_endpoint.ip, dst_endpoint.hostname,
          http_response.code, metadata.log_name
@@ -140,7 +139,7 @@ SELECT
   MAX(time)                                  AS last_seen,
   metadata.log_name                          AS log_source
 FROM http_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND (
     LOWER(http_request.user_agent) LIKE '%sqlmap%'
     OR LOWER(http_request.user_agent) LIKE '%nikto%'
@@ -179,7 +178,7 @@ SELECT
   MAX(time)                                                    AS last_seen,
   metadata.log_name                                            AS log_source
 FROM network_activity
-WHERE time                        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time                        >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND connection_info.direction_id  = 2  -- Outbound
   AND traffic.bytes_out IS NOT NULL
 GROUP BY src_endpoint.ip, dst_endpoint.ip, dst_endpoint.hostname, metadata.log_name
@@ -207,7 +206,7 @@ SELECT
   MAX(time)                                AS last_seen,
   metadata.log_name                        AS log_source
 FROM network_activity
-WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND action_id  = 2
 GROUP BY src_endpoint.ip, dst_endpoint.ip, dst_endpoint.port,
          connection_info.protocol_name, metadata.log_name
@@ -235,7 +234,7 @@ SELECT
   MAX(time)                                AS last_seen,
   metadata.log_name                        AS log_source
 FROM network_activity
-WHERE time                        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time                        >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND connection_info.direction_id  = 3  -- Lateral
 GROUP BY src_endpoint.ip, metadata.log_name
 HAVING COUNT(DISTINCT dst_endpoint.ip) >= 5

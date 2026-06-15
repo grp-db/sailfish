@@ -21,8 +21,6 @@
 USE CATALOG dsl_lite;
 USE SCHEMA ocsf;
 
-SET lookback_hours           = 24;  -- update as needed
-SET failure_threshold        = 10;  -- update as needed
 
 -- COMMAND ----------
 
@@ -45,11 +43,11 @@ SELECT
   MAX(time)                                 AS last_seen,
   COLLECT_SET(metadata.log_name)            AS log_sources
 FROM authentication
-WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND status_id = 2  -- Failure
   AND src_endpoint.ip IS NOT NULL
 GROUP BY window(time, '10 minutes'), src_endpoint.ip, user.name
-HAVING COUNT(*) >= ${failure_threshold}
+HAVING COUNT(*) >= 10  /* brute-force failure threshold */
 ORDER BY failure_count DESC
 
 -- COMMAND ----------
@@ -73,7 +71,7 @@ SELECT
   MAX(time)                            AS last_seen,
   COLLECT_SET(metadata.log_name)       AS log_sources
 FROM authentication
-WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND status_id = 2
   AND src_endpoint.ip IS NOT NULL
 GROUP BY window(time, '15 minutes'), src_endpoint.ip
@@ -99,7 +97,7 @@ WITH failures AS (
     COUNT(*)        AS failure_count,
     MAX(time)       AS last_failure
   FROM authentication
-  WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND status_id = 2
   GROUP BY user.name, src_endpoint.ip
   HAVING COUNT(*) >= 3
@@ -113,7 +111,7 @@ successes AS (
     logon_type_id,
     metadata.log_name AS log_name
   FROM authentication
-  WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND status_id = 1
   GROUP BY user.name, src_endpoint.ip, is_mfa, logon_type_id, metadata.log_name
 )
@@ -153,7 +151,7 @@ SELECT
   MAX(time)                         AS most_recent,
   metadata.log_name                 AS log_source
 FROM authentication
-WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND status_id  = 1
   AND (is_mfa = false OR is_mfa IS NULL)
 GROUP BY user.name, src_endpoint.ip, src_endpoint.location.country,
@@ -183,7 +181,7 @@ WITH geo_logins AS (
     LAG(time)                          OVER (PARTITION BY user.name ORDER BY time) AS prev_time,
     LAG(src_endpoint.ip)               OVER (PARTITION BY user.name ORDER BY time) AS prev_ip
   FROM authentication
-  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND status_id  = 1
     AND src_endpoint.location.country IS NOT NULL
 )
@@ -229,7 +227,7 @@ recent_logins AS (
     MAX(time)                     AS last_seen,
     COUNT(*)                      AS login_count
   FROM authentication
-  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND status_id  = 1
     AND src_endpoint.location.country IS NOT NULL
   GROUP BY user.name, src_endpoint.location.country
@@ -242,7 +240,7 @@ SELECT
   a.first_seen                       AS first_ever_login_from_country
 FROM recent_logins r
 JOIN all_logins a ON r.username = a.username AND r.country = a.country
-WHERE a.first_seen >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE a.first_seen >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 ORDER BY r.last_seen DESC
 
 -- COMMAND ----------
@@ -266,6 +264,6 @@ SELECT
   MIN(time)                                 AS earliest,
   MAX(time)                                 AS latest
 FROM authentication
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.log_name, metadata.log_provider, status_id
 ORDER BY event_count DESC

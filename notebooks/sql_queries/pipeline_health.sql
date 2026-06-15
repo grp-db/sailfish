@@ -25,8 +25,6 @@
 USE CATALOG dsl_lite;
 USE SCHEMA ocsf;
 
-SET lookback_hours           = 24;  -- update as needed
-SET lag_threshold_minutes    = 30;  -- update as needed
 
 -- COMMAND ----------
 
@@ -55,7 +53,7 @@ lag_auth AS (
     ROUND(PERCENTILE_APPROX((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60, 0.95), 1) AS p95_lag_mins,
     MAX(time) AS latest_event, COUNT(*) AS event_count
   FROM authentication
-  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND metadata.processed_time IS NOT NULL
   GROUP BY metadata.log_name, metadata.log_provider
 ),
@@ -65,7 +63,7 @@ lag_net AS (
     ROUND(PERCENTILE_APPROX((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60, 0.95), 1),
     MAX(time), COUNT(*)
   FROM network_activity
-  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND metadata.processed_time IS NOT NULL
   GROUP BY metadata.log_name, metadata.log_provider
 ),
@@ -75,7 +73,7 @@ lag_dns AS (
     ROUND(PERCENTILE_APPROX((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60, 0.95), 1),
     MAX(time), COUNT(*)
   FROM dns_activity
-  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND metadata.processed_time IS NOT NULL
   GROUP BY metadata.log_name, metadata.log_provider
 ),
@@ -85,7 +83,7 @@ lag_detect AS (
     ROUND(PERCENTILE_APPROX((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60, 0.95), 1),
     MAX(time), COUNT(*)
   FROM detection_finding
-  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+  WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
     AND metadata.processed_time IS NOT NULL
   GROUP BY metadata.log_name, metadata.log_provider
 )
@@ -108,37 +106,37 @@ ORDER BY avg_lag_mins DESC
 
 SELECT DATE_TRUNC('hour', time) AS hour, 'authentication'     AS ocsf_table, metadata.log_name, COUNT(*) AS events
 FROM authentication
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'network_activity',          metadata.log_name, COUNT(*)
 FROM network_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'dns_activity',              metadata.log_name, COUNT(*)
 FROM dns_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'http_activity',             metadata.log_name, COUNT(*)
 FROM http_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'detection_finding',         metadata.log_name, COUNT(*)
 FROM detection_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'api_activity',              metadata.log_name, COUNT(*)
 FROM api_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'account_change',            metadata.log_name, COUNT(*)
 FROM account_change
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY 1, 3
 ORDER BY hour ASC, ocsf_table, log_name
 
@@ -163,7 +161,7 @@ SELECT
   ROUND(100.0 * COUNT(is_mfa)           / COUNT(*), 1)                 AS pct_is_mfa,
   ROUND(100.0 * COUNT(metadata.log_provider) / COUNT(*), 1)            AS pct_log_provider
 FROM authentication
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.log_name
 
 UNION ALL
@@ -178,7 +176,7 @@ SELECT
   ROUND(100.0 * COUNT(disposition_id)       / COUNT(*), 1),
   ROUND(100.0 * COUNT(metadata.log_provider) / COUNT(*), 1)
 FROM detection_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.log_name
 
 UNION ALL
@@ -193,7 +191,7 @@ SELECT
   ROUND(100.0 * COUNT(dst_endpoint.ip)      / COUNT(*), 1),
   ROUND(100.0 * COUNT(metadata.log_provider) / COUNT(*), 1)
 FROM dns_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.log_name
 
 ORDER BY ocsf_table, log_source
@@ -260,21 +258,21 @@ SELECT
   COUNT(*)                               AS event_count,
   MAX(time)                              AS latest_event
 FROM authentication
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.reporter.name, metadata.log_name
 UNION ALL
 SELECT 'detection_finding', metadata.reporter.name, metadata.log_name, COUNT(*), MAX(time)
 FROM detection_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.reporter.name, metadata.log_name
 UNION ALL
 SELECT 'api_activity', metadata.reporter.name, metadata.log_name, COUNT(*), MAX(time)
 FROM api_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.reporter.name, metadata.log_name
 UNION ALL
 SELECT 'network_activity', metadata.reporter.name, metadata.log_name, COUNT(*), MAX(time)
 FROM network_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.reporter.name, metadata.log_name
 ORDER BY latest_event DESC

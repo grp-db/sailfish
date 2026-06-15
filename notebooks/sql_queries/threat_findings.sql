@@ -26,7 +26,6 @@
 USE CATALOG dsl_lite;
 USE SCHEMA ocsf;
 
-SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -52,7 +51,7 @@ SELECT
   metadata.log_name                         AS log_source,
   metadata.log_provider                     AS log_provider
 FROM detection_finding
-WHERE time       >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time       >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND severity_id >= 4  -- High and above
   AND status_id NOT IN (3, 4)  -- Exclude Suppressed and Resolved
 QUALIFY ROW_NUMBER() OVER (PARTITION BY finding_info.uid ORDER BY time DESC) = 1
@@ -79,7 +78,7 @@ SELECT
   COUNT(CASE WHEN status_id = 2 THEN 1 END)         AS in_progress_count,
   COUNT(CASE WHEN status_id IN (3,4) THEN 1 END)    AS closed_count
 FROM detection_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY metadata.log_provider, metadata.log_name, severity_id, severity
 ORDER BY severity_id DESC, finding_count DESC
 
@@ -106,7 +105,7 @@ SELECT
   COUNT(DISTINCT status)                    AS status_transitions,
   metadata.log_name                         AS log_source
 FROM detection_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND status_id NOT IN (3, 4)
 GROUP BY device.hostname, finding_info.title, severity, severity_id, metadata.log_name
 HAVING COUNT(*) >= 3
@@ -135,7 +134,7 @@ SELECT
   MAX(time)                                  AS last_seen
 FROM detection_finding
 LATERAL VIEW EXPLODE(finding_info.attacks) atk AS attack
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND finding_info.attacks IS NOT NULL
 GROUP BY attack.technique.uid, attack.technique.name, attack.tactic.name
 ORDER BY alert_count DESC
@@ -165,7 +164,7 @@ SELECT
   metadata.log_provider                         AS scanner
 FROM vulnerability_finding
 LATERAL VIEW EXPLODE(vulnerabilities) v AS vuln
-WHERE time       >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time       >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND severity_id >= 4
   AND status_id NOT IN (4)  -- Exclude Resolved
 ORDER BY severity_id DESC, vuln.is_exploit_available DESC
@@ -193,7 +192,7 @@ SELECT
   metadata.log_provider                         AS dlp_tool,
   metadata.log_name                             AS log_source
 FROM data_security_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 ORDER BY severity_id DESC, time DESC
 
 -- COMMAND ----------
@@ -213,7 +212,7 @@ SELECT
   severity,
   COUNT(*)                                      AS finding_count
 FROM detection_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY DATE_TRUNC('hour', time), severity_id, severity
 
 UNION ALL
@@ -225,7 +224,7 @@ SELECT
   severity,
   COUNT(*)
 FROM vulnerability_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY DATE_TRUNC('hour', time), severity_id, severity
 
 UNION ALL
@@ -237,7 +236,7 @@ SELECT
   severity,
   COUNT(*)
 FROM data_security_finding
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 GROUP BY DATE_TRUNC('hour', time), severity_id, severity
 
 ORDER BY hour ASC, severity_id DESC

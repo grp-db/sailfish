@@ -22,7 +22,6 @@
 USE CATALOG dsl_lite;
 USE SCHEMA ocsf;
 
-SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -48,7 +47,7 @@ SELECT
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
 FROM process_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND (
     LOWER(process.name) IN ('powershell.exe','pwsh.exe','cmd.exe','wscript.exe',
                             'cscript.exe','mshta.exe','regsvr32.exe','rundll32.exe',
@@ -91,7 +90,7 @@ SELECT
   COUNT(*) OVER (PARTITION BY actor.process.name, process.name) AS pair_frequency,
   metadata.log_provider             AS edr_tool
 FROM process_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND actor.process.name IS NOT NULL
   AND (
     LOWER(actor.process.name) IN ('winword.exe','excel.exe','powerpnt.exe',
@@ -124,7 +123,7 @@ SELECT
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
 FROM script_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND (
     LOWER(script.content) LIKE '%frombase64string%'
     OR LOWER(script.content) LIKE '%[convert]::frombase64%'
@@ -158,7 +157,7 @@ SELECT
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
 FROM file_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND (
     LOWER(file.path) LIKE '%ntds.dit%'
     OR LOWER(file.path) LIKE '%sam%'
@@ -198,7 +197,7 @@ SELECT
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
 FROM scheduled_job_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND activity_id IN (1, 2)  -- Create or Update
   AND (
     LOWER(job.cmd_line) LIKE '%powershell%'
@@ -235,7 +234,7 @@ SELECT
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
 FROM kernel_extension_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
 ORDER BY severity_id DESC, time DESC
 
 -- COMMAND ----------
@@ -262,7 +261,7 @@ SELECT
   MAX(time)                                  AS last_seen,
   metadata.log_provider                      AS edr_tool
 FROM file_activity
-WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
+WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND activity_id IN (2, 5)  -- Write or Rename
 GROUP BY window(time, '5 minutes'), device.hostname, device.ip,
          actor.user.name, activity_id, activity_name, metadata.log_provider

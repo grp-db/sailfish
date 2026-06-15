@@ -22,8 +22,6 @@
 USE CATALOG dsl_lite;
 USE SCHEMA ocsf;
 
-SET interval_minutes         = 10;  -- update as needed
-SET min_severity_id          = 4;  -- update as needed
 
 -- COMMAND ----------
 
@@ -50,8 +48,8 @@ SELECT
   COUNT(*) OVER ()                  AS count
 FROM detection_finding
 WHERE activity_name = 'Create'
-  AND time          >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
-  AND severity_id   >= ${min_severity_id}
+  AND time          >= CURRENT_TIMESTAMP() - INTERVAL 10 MINUTES   /* alert interval */
+  AND severity_id   >= 4   /* min severity: 4=High, 5=Critical */
 ORDER BY severity_id DESC, time DESC
 
 -- COMMAND ----------
@@ -80,8 +78,8 @@ SELECT
 FROM vulnerability_finding
 LATERAL VIEW EXPLODE(vulnerabilities) v AS vuln
 WHERE activity_name = 'Create'
-  AND time          >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
-  AND severity_id   >= ${min_severity_id}
+  AND time          >= CURRENT_TIMESTAMP() - INTERVAL 10 MINUTES   /* alert interval */
+  AND severity_id   >= 4   /* min severity: 4=High, 5=Critical */
   AND vuln.is_exploit_available = true
 ORDER BY severity_id DESC, time DESC
 
@@ -109,7 +107,7 @@ SELECT
   COUNT(*) OVER ()                  AS count
 FROM data_security_finding
 WHERE activity_name = 'Create'
-  AND time          >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
+  AND time          >= CURRENT_TIMESTAMP() - INTERVAL 10 MINUTES   /* alert interval */
 ORDER BY severity_id DESC, time DESC
 
 -- COMMAND ----------
@@ -132,13 +130,13 @@ SELECT
 FROM (
   SELECT time, severity_id FROM detection_finding
   WHERE activity_name = 'Create'
-    AND time >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
+    AND time >= CURRENT_TIMESTAMP() - INTERVAL 10 MINUTES   /* alert interval */
   UNION ALL
   SELECT time, severity_id FROM vulnerability_finding
   WHERE activity_name = 'Create'
-    AND time >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
+    AND time >= CURRENT_TIMESTAMP() - INTERVAL 10 MINUTES   /* alert interval */
   UNION ALL
   SELECT time, severity_id FROM data_security_finding
   WHERE activity_name = 'Create'
-    AND time >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
+    AND time >= CURRENT_TIMESTAMP() - INTERVAL 10 MINUTES   /* alert interval */
 )
