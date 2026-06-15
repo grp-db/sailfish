@@ -4,9 +4,9 @@
       "name": "proc_summary",
       "displayName": "Process Summary",
       "queryLines": [
-        "WITH _curr AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN injection_type_id IS NOT NULL AND injection_type_id != 0 THEN 1 ELSE 0 END), 0) as injection_count,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT process.name) as unique_processes,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        "WITH _curr AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN injection_type_id IS NOT NULL AND injection_type_id != 0 THEN 1 ELSE 0 END), 0) as injection_count,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT process.name) as unique_processes,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM :catalog.:gold_schema.process_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
-        "_prev AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN injection_type_id IS NOT NULL AND injection_type_id != 0 THEN 1 ELSE 0 END), 0) as injection_count,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT process.name) as unique_processes,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        "_prev AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN injection_type_id IS NOT NULL AND injection_type_id != 0 THEN 1 ELSE 0 END), 0) as injection_count,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT process.name) as unique_processes,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM :catalog.:gold_schema.process_activity\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_events`, _curr.`injection_count`, _curr.`active_hosts`, _curr.`unique_processes`, _curr.`failed_executions`, _prev.`total_events` as `prev_total_events`, _prev.`injection_count` as `prev_injection_count`, _prev.`active_hosts` as `prev_active_hosts`, _prev.`unique_processes` as `prev_unique_processes`, _prev.`failed_executions` as `prev_failed_executions`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -48,7 +48,7 @@
       "name": "proc_trend",
       "displayName": "Process Trend",
       "queryLines": [
-        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE WHEN status_id = 1 THEN 'Success' ELSE 'Failed' END as status_label,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE WHEN status_id = 1 THEN 'Success' ELSE 'Failed' END as status_label,   COUNT(*) as event_count FROM :catalog.:gold_schema.process_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), CASE WHEN status_id = 1 THEN 'Success' ELSE 'Failed' END ORDER BY event_hour LIMIT 50000"
       ],
       "parameters": [
@@ -88,7 +88,7 @@
       "name": "proc_top_processes",
       "displayName": "Top Processes",
       "queryLines": [
-        "SELECT   COALESCE(process.name, 'Unknown') as process_name,   COUNT(*) as spawn_count,   COUNT(DISTINCT device.hostname) as host_count,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        "SELECT   COALESCE(process.name, 'Unknown') as process_name,   COUNT(*) as spawn_count,   COUNT(DISTINCT device.hostname) as host_count,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count FROM :catalog.:gold_schema.process_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY process.name ORDER BY spawn_count DESC LIMIT 10"
       ],
       "parameters": [
@@ -128,7 +128,7 @@
       "name": "proc_top_hosts",
       "displayName": "Top Hosts by Process",
       "queryLines": [
-        "SELECT   COALESCE(device.hostname, 'Unknown') as hostname,   COUNT(*) as event_count,   COUNT(DISTINCT process.name) as unique_processes FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        "SELECT   COALESCE(device.hostname, 'Unknown') as hostname,   COUNT(*) as event_count,   COUNT(DISTINCT process.name) as unique_processes FROM :catalog.:gold_schema.process_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY device.hostname ORDER BY event_count DESC LIMIT 10"
       ],
       "parameters": [
@@ -178,7 +178,7 @@
         "    COALESCE(actor.process.name, 'Unknown') as parent_process,\n",
         "    COALESCE(process.name,       'Unknown') as child_process,\n",
         "    device.hostname                          as device_hostname\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        "  FROM :catalog.:gold_schema.process_activity\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end\n",
         ")\n",
         "GROUP BY parent_process, child_process\n",
@@ -222,7 +222,7 @@
       "name": "proc_injections",
       "displayName": "Process Injections",
       "queryLines": [
-        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(process.name, '') as target_process,   COALESCE(injection_type, '') as injection_type,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as actor_process,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM `{{catalog}}`.`{{gold_schema}}`.process_activity WHERE time BETWEEN :tr_start AND :tr_end AND injection_type_id IS NOT NULL AND injection_type_id != 0 ORDER BY time DESC LIMIT 100"
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(process.name, '') as target_process,   COALESCE(injection_type, '') as injection_type,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as actor_process,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM :catalog.:gold_schema.process_activity WHERE time BETWEEN :tr_start AND :tr_end AND injection_type_id IS NOT NULL AND injection_type_id != 0 ORDER BY time DESC LIMIT 100"
       ],
       "parameters": [
         {
@@ -261,7 +261,7 @@
       "name": "proc_detail",
       "displayName": "Process Detail",
       "queryLines": [
-        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(process.name, '') as process_name,   COALESCE(process.cmd_line, '') as cmd_line,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as parent_process,   COALESCE(activity_name, '') as activity_name,   COALESCE(CAST(exit_code AS STRING), '') as exit_code,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM `{{catalog}}`.`{{gold_schema}}`.process_activity\n",
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(process.name, '') as process_name,   COALESCE(process.cmd_line, '') as cmd_line,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as parent_process,   COALESCE(activity_name, '') as activity_name,   COALESCE(CAST(exit_code AS STRING), '') as exit_code,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM :catalog.:gold_schema.process_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
       ],
       "parameters": [
@@ -311,7 +311,7 @@
         "    COALESCE(SUM(CASE WHEN activity_id = 3 THEN 1 ELSE 0 END), 0) /\n",
         "    GREATEST(1, TIMESTAMPDIFF(HOUR, :tr_start, :tr_end)), 1\n",
         "  ) as avg_hourly_deletes\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        "FROM :catalog.:gold_schema.file_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT\n",
         "  COUNT(*) as total_events,\n",
@@ -323,7 +323,7 @@
         "    COALESCE(SUM(CASE WHEN activity_id = 3 THEN 1 ELSE 0 END), 0) /\n",
         "    GREATEST(1, TIMESTAMPDIFF(HOUR, DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)), :tr_start)), 1\n",
         "  ) as avg_hourly_deletes\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        "FROM :catalog.:gold_schema.file_activity\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_events`, _curr.`active_hosts`, _curr.`unique_paths`,\n",
         "  _curr.`delete_count`, _curr.`unique_actors`, _curr.`avg_hourly_deletes`,\n",
@@ -369,7 +369,7 @@
       "name": "file_trend",
       "displayName": "File Activity Trend",
       "queryLines": [
-        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM :catalog.:gold_schema.file_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), activity_name ORDER BY event_hour LIMIT 50000"
       ],
       "parameters": [
@@ -409,7 +409,7 @@
       "name": "file_top_paths",
       "displayName": "Top File Paths",
       "queryLines": [
-        "SELECT   COALESCE(file.path, 'Unknown') as file_path,   COUNT(*) as access_count,   COUNT(DISTINCT actor.user.name) as unique_users FROM `{{catalog}}`.`{{gold_schema}}`.file_activity WHERE time BETWEEN :tr_start AND :tr_end AND file.path IS NOT NULL GROUP BY file.path ORDER BY access_count DESC LIMIT 10"
+        "SELECT   COALESCE(file.path, 'Unknown') as file_path,   COUNT(*) as access_count,   COUNT(DISTINCT actor.user.name) as unique_users FROM :catalog.:gold_schema.file_activity WHERE time BETWEEN :tr_start AND :tr_end AND file.path IS NOT NULL GROUP BY file.path ORDER BY access_count DESC LIMIT 10"
       ],
       "parameters": [
         {
@@ -448,7 +448,7 @@
       "name": "file_activity_types",
       "displayName": "File Activity Types",
       "queryLines": [
-        "SELECT   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        "SELECT   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM :catalog.:gold_schema.file_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY activity_name ORDER BY event_count DESC LIMIT 8"
       ],
       "parameters": [
@@ -488,7 +488,7 @@
       "name": "file_top_actors",
       "displayName": "Top File Actors",
       "queryLines": [
-        "SELECT   COALESCE(actor.user.name, 'Unknown') as actor_user,   COUNT(*) as event_count,   COUNT(DISTINCT file.path) as unique_paths FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        "SELECT   COALESCE(actor.user.name, 'Unknown') as actor_user,   COUNT(*) as event_count,   COUNT(DISTINCT file.path) as unique_paths FROM :catalog.:gold_schema.file_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY actor.user.name ORDER BY event_count DESC LIMIT 10"
       ],
       "parameters": [
@@ -528,7 +528,7 @@
       "name": "file_detail",
       "displayName": "File Detail",
       "queryLines": [
-        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(file.name, '') as file_name,   COALESCE(file.path, '') as file_path,   COALESCE(activity_name, '') as activity_name,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as actor_process,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM `{{catalog}}`.`{{gold_schema}}`.file_activity\n",
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(file.name, '') as file_name,   COALESCE(file.path, '') as file_path,   COALESCE(activity_name, '') as activity_name,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(actor.process.name, '') as actor_process,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM :catalog.:gold_schema.file_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
       ],
       "parameters": [
@@ -568,9 +568,9 @@
       "name": "script_summary",
       "displayName": "Script Summary",
       "queryLines": [
-        "WITH _curr AS (SELECT   COUNT(*) as total_executions,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT script.type) as script_types,   COUNT(DISTINCT actor.user.name) as unique_actors,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "WITH _curr AS (SELECT   COUNT(*) as total_executions,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT script.type) as script_types,   COUNT(DISTINCT actor.user.name) as unique_actors,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM :catalog.:gold_schema.script_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
-        "_prev AS (SELECT   COUNT(*) as total_executions,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT script.type) as script_types,   COUNT(DISTINCT actor.user.name) as unique_actors,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "_prev AS (SELECT   COUNT(*) as total_executions,   COUNT(DISTINCT device.hostname) as active_hosts,   COUNT(DISTINCT script.type) as script_types,   COUNT(DISTINCT actor.user.name) as unique_actors,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_executions FROM :catalog.:gold_schema.script_activity\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_executions`, _curr.`active_hosts`, _curr.`script_types`, _curr.`unique_actors`, _curr.`failed_executions`, _prev.`total_executions` as `prev_total_executions`, _prev.`active_hosts` as `prev_active_hosts`, _prev.`script_types` as `prev_script_types`, _prev.`unique_actors` as `prev_unique_actors`, _prev.`failed_executions` as `prev_failed_executions`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -612,7 +612,7 @@
       "name": "script_trend",
       "displayName": "Script Execution Trend",
       "queryLines": [
-        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(script.type, 'Unknown') as script_type,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(script.type, 'Unknown') as script_type,   COUNT(*) as event_count FROM :catalog.:gold_schema.script_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), script.type ORDER BY event_hour LIMIT 50000"
       ],
       "parameters": [
@@ -652,7 +652,7 @@
       "name": "script_type_dist",
       "displayName": "Script Type Distribution",
       "queryLines": [
-        "SELECT   COALESCE(script.type, 'Unknown') as script_type,   COUNT(*) as execution_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "SELECT   COALESCE(script.type, 'Unknown') as script_type,   COUNT(*) as execution_count FROM :catalog.:gold_schema.script_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY script.type ORDER BY execution_count DESC LIMIT 8"
       ],
       "parameters": [
@@ -692,7 +692,7 @@
       "name": "script_top_actors",
       "displayName": "Top Script Actors",
       "queryLines": [
-        "SELECT   COALESCE(actor.user.name, 'Unknown') as actor_user,   COUNT(*) as execution_count,   COUNT(DISTINCT device.hostname) as host_count FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "SELECT   COALESCE(actor.user.name, 'Unknown') as actor_user,   COUNT(*) as execution_count,   COUNT(DISTINCT device.hostname) as host_count FROM :catalog.:gold_schema.script_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY actor.user.name ORDER BY execution_count DESC LIMIT 10"
       ],
       "parameters": [
@@ -732,7 +732,7 @@
       "name": "script_detail",
       "displayName": "Script Detail",
       "queryLines": [
-        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(script.name, '') as script_name,   COALESCE(script.type, '') as script_type,   COALESCE(script.file.path, '') as script_path,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(activity_name, '') as activity_name,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(script.name, '') as script_name,   COALESCE(script.type, '') as script_type,   COALESCE(script.file.path, '') as script_path,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(activity_name, '') as activity_name,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM :catalog.:gold_schema.script_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 200"
       ],
       "parameters": [
@@ -779,7 +779,7 @@
         "    COUNT(DISTINCT type_name)                                                         AS active_job_types,\n",
         "    COALESCE(SUM(CASE WHEN risk_level_id IN (3, 4) THEN 1 ELSE 0 END), 0)            AS high_risk_count,\n",
         "    COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0)                 AS success_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "  FROM :catalog.:gold_schema.scheduled_job_activity\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end\n",
         "),\n",
         "_prev AS (\n",
@@ -789,7 +789,7 @@
         "    COUNT(DISTINCT type_name)                                                         AS active_job_types,\n",
         "    COALESCE(SUM(CASE WHEN risk_level_id IN (3, 4) THEN 1 ELSE 0 END), 0)            AS high_risk_count,\n",
         "    COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0)                 AS success_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "  FROM :catalog.:gold_schema.scheduled_job_activity\n",
         "  WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start\n",
         ")\n",
         "SELECT\n",
@@ -843,7 +843,7 @@
         "  DATE_TRUNC('HOUR', time) as event_hour,\n",
         "  COALESCE(status, 'Unknown') as status,\n",
         "  COUNT(*) as event_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "FROM :catalog.:gold_schema.scheduled_job_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY DATE_TRUNC('HOUR', time), status\n",
         "ORDER BY event_hour LIMIT 50000"
@@ -885,7 +885,7 @@
       "name": "job_activity_types",
       "displayName": "Job Activity Types",
       "queryLines": [
-        "SELECT   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "SELECT   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM :catalog.:gold_schema.scheduled_job_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY activity_name ORDER BY event_count DESC LIMIT 8"
       ],
       "parameters": [
@@ -925,7 +925,7 @@
       "name": "job_risk_dist",
       "displayName": "Job Risk Distribution",
       "queryLines": [
-        "SELECT   COALESCE(risk_level, 'Unknown') as risk_level,   COUNT(*) as job_count FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "SELECT   COALESCE(risk_level, 'Unknown') as risk_level,   COUNT(*) as job_count FROM :catalog.:gold_schema.scheduled_job_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY risk_level ORDER BY job_count DESC LIMIT 8"
       ],
       "parameters": [
@@ -965,7 +965,7 @@
       "name": "job_detail",
       "displayName": "Job Detail",
       "queryLines": [
-        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(job.name, '') as job_name,   COALESCE(job.cmd_line, '') as cmd_line,   COALESCE(activity_name, '') as activity_name,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(job.run_state, '') as run_state,   COALESCE(risk_level, '') as risk_level,   COALESCE(CAST(risk_score AS STRING), '') as risk_score,   COALESCE(severity, '') as severity FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "SELECT   time,   COALESCE(device.hostname, '') as hostname,   COALESCE(job.name, '') as job_name,   COALESCE(job.cmd_line, '') as cmd_line,   COALESCE(activity_name, '') as activity_name,   COALESCE(actor.user.name, '') as actor_user,   COALESCE(job.run_state, '') as run_state,   COALESCE(risk_level, '') as risk_level,   COALESCE(CAST(risk_score AS STRING), '') as risk_score,   COALESCE(severity, '') as severity FROM :catalog.:gold_schema.scheduled_job_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 200"
       ],
       "parameters": [
@@ -1006,7 +1006,7 @@
       "displayName": "script-status-dist",
       "queryLines": [
         "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as execution_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "FROM :catalog.:gold_schema.script_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY status ORDER BY execution_count DESC LIMIT 8"
       ],
@@ -1048,7 +1048,7 @@
       "displayName": "script-sev-dist",
       "queryLines": [
         "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as execution_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.script_activity\n",
+        "FROM :catalog.:gold_schema.script_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY severity ORDER BY execution_count DESC LIMIT 8"
       ],
@@ -1090,7 +1090,7 @@
       "displayName": "job-status-dist",
       "queryLines": [
         "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as job_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "FROM :catalog.:gold_schema.scheduled_job_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY status ORDER BY job_count DESC LIMIT 8"
       ],
@@ -1132,7 +1132,7 @@
       "displayName": "job-sev-dist",
       "queryLines": [
         "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as job_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "FROM :catalog.:gold_schema.scheduled_job_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY severity ORDER BY job_count DESC LIMIT 8"
       ],
@@ -1175,12 +1175,12 @@
       "queryLines": [
         "WITH current_jobs AS (\n",
         "  SELECT DISTINCT job.name AS job_name, device.hostname AS hostname\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "  FROM :catalog.:gold_schema.scheduled_job_activity\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end AND job.name IS NOT NULL\n",
         "),\n",
         "historical_jobs AS (\n",
         "  SELECT DISTINCT job.name AS job_name, device.hostname AS hostname\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity\n",
+        "  FROM :catalog.:gold_schema.scheduled_job_activity\n",
         "  WHERE time < :tr_start\n",
         "),\n",
         "new_jobs AS (\n",
@@ -1192,7 +1192,7 @@
         "  SUM(CASE WHEN s.status_id != 1 THEN 1 ELSE 0 END) AS failures,\n",
         "  MAX(s.risk_level)                                 AS max_risk_level,\n",
         "  MIN(s.time)                                       AS first_seen\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.scheduled_job_activity s\n",
+        "FROM :catalog.:gold_schema.scheduled_job_activity s\n",
         "JOIN new_jobs n ON s.job.name = n.job_name AND s.device.hostname = n.hostname\n",
         "WHERE s.time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY n.job_name, n.hostname\n",

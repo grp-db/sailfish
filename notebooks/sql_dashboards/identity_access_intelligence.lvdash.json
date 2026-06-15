@@ -12,7 +12,7 @@
         "    COALESCE(SUM(CASE WHEN is_mfa = true THEN 1 ELSE 0 END), 0) as mfa_count,\n",
         "    COALESCE(ROUND(SUM(CASE WHEN is_mfa = true THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as mfa_rate,\n",
         "    COALESCE(SUM(CASE WHEN severity_id >= 4 THEN 1 ELSE 0 END), 0) as high_critical_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "  FROM :catalog.:gold_schema.authentication\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT\n",
         "    COUNT(*) as total_events,\n",
@@ -22,7 +22,7 @@
         "    COALESCE(SUM(CASE WHEN is_mfa = true THEN 1 ELSE 0 END), 0) as mfa_count,\n",
         "    COALESCE(ROUND(SUM(CASE WHEN is_mfa = true THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as mfa_rate,\n",
         "    COALESCE(SUM(CASE WHEN severity_id >= 4 THEN 1 ELSE 0 END), 0) as high_critical_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "  FROM :catalog.:gold_schema.authentication\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_events`, _curr.`success_count`, _curr.`failure_count`, _curr.`failure_rate`, _curr.`mfa_count`, _curr.`mfa_rate`, _curr.`high_critical_count`, _prev.`total_events` as `prev_total_events`, _prev.`success_count` as `prev_success_count`, _prev.`failure_count` as `prev_failure_count`, _prev.`failure_rate` as `prev_failure_rate`, _prev.`mfa_count` as `prev_mfa_count`, _prev.`mfa_rate` as `prev_mfa_rate`, _prev.`high_critical_count` as `prev_high_critical_count`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -72,7 +72,7 @@
         "    ELSE 'Other'\n",
         "  END as status_label,\n",
         "  COUNT(*) as event_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "FROM :catalog.:gold_schema.authentication\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2\n",
         "ORDER BY 1\n",
@@ -118,7 +118,7 @@
         "SELECT\n",
         "    COALESCE(user.name, 'Unknown') as user_name,\n",
         "    COUNT(*) as failure_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "  FROM :catalog.:gold_schema.authentication\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end AND status_id != 1\n",
         "  GROUP BY user.name\n",
         "  ORDER BY failure_count DESC\n",
@@ -164,7 +164,7 @@
         "SELECT\n",
         "    COALESCE(src_endpoint.ip, 'Unknown') as src_ip,\n",
         "    COUNT(*) as failure_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "  FROM :catalog.:gold_schema.authentication\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end AND status_id != 1\n",
         "  GROUP BY src_endpoint.ip\n",
         "  ORDER BY failure_count DESC\n",
@@ -210,7 +210,7 @@
         "SELECT\n",
         "    COALESCE(auth_protocol, 'Unknown') as auth_protocol,\n",
         "    COUNT(*) as event_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "  FROM :catalog.:gold_schema.authentication\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY auth_protocol\n",
         "  ORDER BY event_count DESC\n",
         "  LIMIT 8"
@@ -255,7 +255,7 @@
         "SELECT\n",
         "    COALESCE(logon_type, 'Unknown') as logon_type,\n",
         "    COUNT(*) as event_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "  FROM :catalog.:gold_schema.authentication\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY logon_type\n",
         "  ORDER BY event_count DESC\n",
         "  LIMIT 8"
@@ -301,7 +301,7 @@
         "    HOUR(time) as hour_of_day,\n",
         "    COUNT(*) as total_events,\n",
         "    COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "  FROM :catalog.:gold_schema.authentication\n",
         " WHERE time >= add_months(current_date(), -24) GROUP BY HOUR(time)\n",
         "  ORDER BY hour_of_day"
       ]
@@ -323,7 +323,7 @@
         "    COALESCE(severity, '') as severity,\n",
         "    COALESCE(status_detail, '') as status_detail,\n",
         "    COALESCE(metadata.log_provider, '') as log_source\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "  FROM :catalog.:gold_schema.authentication\n",
         " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC\n",
         "  LIMIT 500"
       ],
@@ -371,11 +371,11 @@
         "    COUNT(*) as total_iam_changes,\n",
         "    COALESCE(SUM(CASE WHEN HOUR(time) < 8 OR HOUR(time) >= 18 OR DAYOFWEEK(time) IN (1, 7) THEN 1 ELSE 0 END), 0) as off_hours_changes\n",
         "  FROM (\n",
-        "    SELECT 'account_change' as src, time FROM `{{catalog}}`.`{{gold_schema}}`.account_change\n",
+        "    SELECT 'account_change' as src, time FROM :catalog.:gold_schema.account_change\n",
         "    UNION ALL\n",
-        "    SELECT 'group_mgmt' as src, time FROM `{{catalog}}`.`{{gold_schema}}`.group_management\n",
+        "    SELECT 'group_mgmt' as src, time FROM :catalog.:gold_schema.group_management\n",
         "    UNION ALL\n",
-        "    SELECT 'user_access' as src, time FROM `{{catalog}}`.`{{gold_schema}}`.user_access\n",
+        "    SELECT 'user_access' as src, time FROM :catalog.:gold_schema.user_access\n",
         "  )\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT\n",
@@ -385,11 +385,11 @@
         "    COUNT(*) as total_iam_changes,\n",
         "    COALESCE(SUM(CASE WHEN HOUR(time) < 8 OR HOUR(time) >= 18 OR DAYOFWEEK(time) IN (1, 7) THEN 1 ELSE 0 END), 0) as off_hours_changes\n",
         "  FROM (\n",
-        "    SELECT 'account_change' as src, time FROM `{{catalog}}`.`{{gold_schema}}`.account_change\n",
+        "    SELECT 'account_change' as src, time FROM :catalog.:gold_schema.account_change\n",
         "    UNION ALL\n",
-        "    SELECT 'group_mgmt' as src, time FROM `{{catalog}}`.`{{gold_schema}}`.group_management\n",
+        "    SELECT 'group_mgmt' as src, time FROM :catalog.:gold_schema.group_management\n",
         "    UNION ALL\n",
-        "    SELECT 'user_access' as src, time FROM `{{catalog}}`.`{{gold_schema}}`.user_access\n",
+        "    SELECT 'user_access' as src, time FROM :catalog.:gold_schema.user_access\n",
         "  )\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`account_changes`, _curr.`group_changes`, _curr.`access_changes`,\n",
@@ -441,11 +441,11 @@
         "    COALESCE(activity_name, 'Unknown') as activity_name,\n",
         "    COUNT(*) as event_count\n",
         "  FROM (\n",
-        "    SELECT time, activity_name FROM `{{catalog}}`.`{{gold_schema}}`.account_change\n",
+        "    SELECT time, activity_name FROM :catalog.:gold_schema.account_change\n",
         "    UNION ALL\n",
-        "    SELECT time, activity_name FROM `{{catalog}}`.`{{gold_schema}}`.group_management\n",
+        "    SELECT time, activity_name FROM :catalog.:gold_schema.group_management\n",
         "    UNION ALL\n",
-        "    SELECT time, activity_name FROM `{{catalog}}`.`{{gold_schema}}`.user_access\n",
+        "    SELECT time, activity_name FROM :catalog.:gold_schema.user_access\n",
         "  )\n",
         " WHERE time BETWEEN :tr_start AND :tr_end\n",
         " GROUP BY DATE_TRUNC('HOUR', time), activity_name\n",
@@ -492,13 +492,13 @@
         "SELECT COALESCE(actor_name, 'Unknown') as actor_name, COUNT(*) as change_count\n",
         "FROM (\n",
         "  SELECT COALESCE(actor.user.name, 'Unknown') as actor_name\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.account_change WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "  FROM :catalog.:gold_schema.account_change WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  UNION ALL\n",
         "  SELECT COALESCE(actor.user.name, 'Unknown') as actor_name\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.group_management WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "  FROM :catalog.:gold_schema.group_management WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  UNION ALL\n",
         "  SELECT COALESCE(actor.user.name, 'Unknown') as actor_name\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.user_access WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "  FROM :catalog.:gold_schema.user_access WHERE time BETWEEN :tr_start AND :tr_end\n",
         ")\n",
         "GROUP BY actor_name ORDER BY change_count DESC LIMIT 10"
       ],
@@ -545,7 +545,7 @@
         "   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count,\n",
         "   COALESCE(ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as ssh_failure_rate,\n",
         "   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips\n",
-        " FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        " FROM :catalog.:gold_schema.ssh_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT\n",
         "   COUNT(*) as total_ssh_events,\n",
@@ -553,7 +553,7 @@
         "   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count,\n",
         "   COALESCE(ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as ssh_failure_rate,\n",
         "   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips\n",
-        " FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        " FROM :catalog.:gold_schema.ssh_activity\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_ssh_events`, _curr.`success_count`, _curr.`failure_count`, _curr.`ssh_failure_rate`, _curr.`unique_src_ips`, _prev.`total_ssh_events` as `prev_total_ssh_events`, _prev.`success_count` as `prev_success_count`, _prev.`failure_count` as `prev_failure_count`, _prev.`ssh_failure_rate` as `prev_ssh_failure_rate`, _prev.`unique_src_ips` as `prev_unique_src_ips`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -599,7 +599,7 @@
         "  DATE_TRUNC('HOUR', time) as event_hour,\n",
         "  CASE WHEN status_id = 1 THEN 'Success' WHEN status_id = 2 THEN 'Failure' ELSE 'Other' END as status_label,\n",
         "  COUNT(*) as event_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        "FROM :catalog.:gold_schema.ssh_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY DATE_TRUNC('HOUR', time),\n",
         "         CASE WHEN status_id = 1 THEN 'Success' WHEN status_id = 2 THEN 'Failure' ELSE 'Other' END\n",
@@ -647,7 +647,7 @@
         "  COALESCE(auth_type, 'Unknown') as auth_type,\n",
         "  COUNT(*) as event_count,\n",
         "  COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        "FROM :catalog.:gold_schema.ssh_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY auth_type ORDER BY failure_count DESC LIMIT 8"
       ],
@@ -700,7 +700,7 @@
         "   COALESCE(status, '') as status,\n",
         "   COALESCE(severity, '') as severity,\n",
         "   COALESCE(status_detail, '') as status_detail\n",
-        " FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        " FROM :catalog.:gold_schema.ssh_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end\n",
         " ORDER BY time DESC\n",
         " LIMIT 200"
@@ -754,7 +754,7 @@
         "    COALESCE(status, '')                         AS status,\n",
         "    COALESCE(severity, '')                       AS severity,\n",
         "    COALESCE(message, '')                        AS message\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.account_change\n",
+        "  FROM :catalog.:gold_schema.account_change\n",
         " WHERE time BETWEEN :tr_start AND :tr_end\n",
         "UNION ALL\n",
         "SELECT\n",
@@ -768,7 +768,7 @@
         "    COALESCE(status, '')                         AS status,\n",
         "    COALESCE(severity, '')                       AS severity,\n",
         "    ''                                           AS message\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.group_management\n",
+        "  FROM :catalog.:gold_schema.group_management\n",
         " WHERE time BETWEEN :tr_start AND :tr_end\n",
         "ORDER BY time DESC\n",
         "LIMIT 500\n"
@@ -810,14 +810,14 @@
       "name": "e07b7e6b",
       "displayName": "severity-values",
       "queryLines": [
-        "SELECT DISTINCT severity FROM `{{catalog}}`.`{{gold_schema}}`.authentication WHERE severity IS NOT NULL ORDER BY severity"
+        "SELECT DISTINCT severity FROM :catalog.:gold_schema.authentication WHERE severity IS NOT NULL ORDER BY severity"
       ]
     },
     {
       "name": "5dd9411b",
       "displayName": "status-values",
       "queryLines": [
-        "SELECT DISTINCT status FROM `{{catalog}}`.`{{gold_schema}}`.authentication WHERE status IS NOT NULL ORDER BY status"
+        "SELECT DISTINCT status FROM :catalog.:gold_schema.authentication WHERE status IS NOT NULL ORDER BY status"
       ]
     },
     {
@@ -825,7 +825,7 @@
       "displayName": "auth-status-dist",
       "queryLines": [
         "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as event_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "FROM :catalog.:gold_schema.authentication\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY status ORDER BY event_count DESC LIMIT 8"
       ],
@@ -867,7 +867,7 @@
       "displayName": "ssh-status-dist",
       "queryLines": [
         "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as event_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        "FROM :catalog.:gold_schema.ssh_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY status ORDER BY event_count DESC LIMIT 8"
       ],
@@ -909,7 +909,7 @@
       "displayName": "ssh-sev-dist",
       "queryLines": [
         "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as event_count\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        "FROM :catalog.:gold_schema.ssh_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY severity ORDER BY event_count DESC LIMIT 8"
       ],
@@ -954,12 +954,12 @@
         "WITH _curr AS (SELECT COUNT(*) as total_changes,\n",
         "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,\n",
         "  COUNT(DISTINCT actor.user.name) as unique_actors\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.entity_management\n",
+        "FROM :catalog.:gold_schema.entity_management\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT COUNT(*) as total_changes,\n",
         "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,\n",
         "  COUNT(DISTINCT actor.user.name) as unique_actors\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.entity_management\n",
+        "FROM :catalog.:gold_schema.entity_management\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_changes`, _curr.`denied_count`, _curr.`unique_actors`,\n",
         "  _prev.`total_changes` as `prev_total_changes`,\n",
@@ -1006,7 +1006,7 @@
       "queryLines": [
         "\n",
         "SELECT DATE_TRUNC('day', time) as day, activity_name, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.entity_management\n",
+        "FROM :catalog.:gold_schema.entity_management\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2 ORDER BY 1 LIMIT 1000"
       ],
@@ -1049,7 +1049,7 @@
       "queryLines": [
         "\n",
         "SELECT COALESCE(activity_name, 'Unknown') as activity_name, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.entity_management\n",
+        "FROM :catalog.:gold_schema.entity_management\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
       ],
@@ -1092,7 +1092,7 @@
       "queryLines": [
         "\n",
         "SELECT COALESCE(entity.type, 'Unknown') as entity_type, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.entity_management\n",
+        "FROM :catalog.:gold_schema.entity_management\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY entity.type ORDER BY cnt DESC LIMIT 8"
       ],
@@ -1135,7 +1135,7 @@
       "queryLines": [
         "\n",
         "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.entity_management\n",
+        "FROM :catalog.:gold_schema.entity_management\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY severity ORDER BY cnt DESC LIMIT 8"
       ],
@@ -1186,7 +1186,7 @@
         "  COALESCE(severity, '') as severity,\n",
         "  COALESCE(comment, '') as comment,\n",
         "  COALESCE(status, '') as status\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.entity_management\n",
+        "FROM :catalog.:gold_schema.entity_management\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "ORDER BY time DESC LIMIT 500"
       ],
@@ -1243,7 +1243,7 @@
         "      COALESCE(src_endpoint.ip, 'Unknown')  AS src_ip,\n",
         "      status_id,\n",
         "      COALESCE(user.name, 'Unknown')        AS user_name\n",
-        "    FROM `{{catalog}}`.`{{gold_schema}}`.authentication\n",
+        "    FROM :catalog.:gold_schema.authentication\n",
         "    WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  )\n",
         "  GROUP BY src_ip\n",
@@ -1294,7 +1294,7 @@
         "SELECT src_ip, COUNT(*) as failure_count\n",
         "FROM (\n",
         "  SELECT COALESCE(src_endpoint.ip, 'Unknown') as src_ip\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        "  FROM :catalog.:gold_schema.ssh_activity\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end AND status_id != 1\n",
         ")\n",
         "GROUP BY src_ip\n",
@@ -1340,7 +1340,7 @@
         "SELECT dst_host, COUNT(*) as attempt_count\n",
         "FROM (\n",
         "  SELECT COALESCE(dst_endpoint.hostname, dst_endpoint.ip, 'Unknown') as dst_host\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        "  FROM :catalog.:gold_schema.ssh_activity\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end\n",
         ")\n",
         "GROUP BY dst_host\n",
@@ -1385,13 +1385,13 @@
       "queryLines": [
         "WITH current_ips AS (\n",
         "  SELECT DISTINCT src_endpoint.ip AS src_ip\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        "  FROM :catalog.:gold_schema.ssh_activity\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end\n",
         "    AND src_endpoint.ip IS NOT NULL\n",
         "),\n",
         "historical_ips AS (\n",
         "  SELECT DISTINCT src_endpoint.ip AS src_ip\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity\n",
+        "  FROM :catalog.:gold_schema.ssh_activity\n",
         "  WHERE time < :tr_start\n",
         "    AND src_endpoint.ip IS NOT NULL\n",
         "),\n",
@@ -1406,7 +1406,7 @@
         "  ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*),0), 3)  AS failure_rate,\n",
         "  COUNT(DISTINCT dst_endpoint.hostname)            AS targeted_hosts,\n",
         "  MIN(s.time)                                       AS first_seen\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.ssh_activity s\n",
+        "FROM :catalog.:gold_schema.ssh_activity s\n",
         "JOIN new_ips n ON s.src_endpoint.ip = n.src_ip\n",
         "WHERE s.time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY s.src_endpoint.ip\n",

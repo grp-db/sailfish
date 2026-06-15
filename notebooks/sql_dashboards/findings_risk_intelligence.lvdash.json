@@ -7,12 +7,12 @@
         "WITH _curr AS (SELECT COUNT(*) as total_findings,\n",
         "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) as critical_high,\n",
         "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "FROM :catalog.:gold_schema.vulnerability_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT COUNT(*) as total_findings,\n",
         "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) as critical_high,\n",
         "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "FROM :catalog.:gold_schema.vulnerability_finding\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_findings`, _curr.`critical_high`, _curr.`open_critical_high`,\n",
         "  _prev.`total_findings` as `prev_total_findings`, _prev.`critical_high` as `prev_critical_high`,\n",
@@ -60,7 +60,7 @@
         "  DATE_TRUNC('HOUR', time) as event_hour,\n",
         "  COALESCE(severity, 'Unknown') as severity,\n",
         "  COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "FROM :catalog.:gold_schema.vulnerability_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2\n",
         "ORDER BY 1\n",
@@ -105,7 +105,7 @@
       "queryLines": [
         "\n",
         "SELECT severity, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "FROM :catalog.:gold_schema.vulnerability_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC"
       ],
@@ -148,7 +148,7 @@
       "queryLines": [
         "\n",
         "SELECT status, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "FROM :catalog.:gold_schema.vulnerability_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC"
       ],
@@ -191,7 +191,7 @@
       "queryLines": [
         "\n",
         "SELECT time, severity, status, message, device.hostname as hostname\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "FROM :catalog.:gold_schema.vulnerability_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "ORDER BY time DESC LIMIT 500"
       ],
@@ -235,12 +235,12 @@
         "WITH _curr AS (SELECT COUNT(*) as total_findings,\n",
         "  COALESCE(SUM(CASE WHEN confidence = 'High' THEN 1 ELSE 0 END), 0) as high_confidence,\n",
         "  COUNT(DISTINCT actor.user.name) as unique_actors\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "FROM :catalog.:gold_schema.data_security_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT COUNT(*) as total_findings,\n",
         "  COALESCE(SUM(CASE WHEN confidence = 'High' THEN 1 ELSE 0 END), 0) as high_confidence,\n",
         "  COUNT(DISTINCT actor.user.name) as unique_actors\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "FROM :catalog.:gold_schema.data_security_finding\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_findings`, _curr.`high_confidence`, _curr.`unique_actors`, _prev.`total_findings` as `prev_total_findings`, _prev.`high_confidence` as `prev_high_confidence`, _prev.`unique_actors` as `prev_unique_actors`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -286,7 +286,7 @@
         "  DATE_TRUNC('HOUR', time) as event_hour,\n",
         "  COALESCE(severity, 'Unknown') as severity,\n",
         "  COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "FROM :catalog.:gold_schema.data_security_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2\n",
         "ORDER BY 1\n",
@@ -336,7 +336,7 @@
         "    'Unknown'\n",
         "  ) as finding_type,\n",
         "  COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "FROM :catalog.:gold_schema.data_security_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC"
       ],
@@ -379,7 +379,7 @@
       "queryLines": [
         "\n",
         "SELECT `database`.name as db_name, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "FROM :catalog.:gold_schema.data_security_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC"
       ],
@@ -423,7 +423,7 @@
         "\n",
         "SELECT time, severity, confidence, status, actor.user.name as user_name,\n",
         "  message, `database`.name as db_name\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.data_security_finding\n",
+        "FROM :catalog.:gold_schema.data_security_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "ORDER BY time DESC LIMIT 500"
       ],
@@ -465,7 +465,7 @@
       "displayName": "vf-sev-dist",
       "queryLines": [
         "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "FROM :catalog.:gold_schema.vulnerability_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY severity ORDER BY cnt DESC LIMIT 8"
       ],
@@ -507,7 +507,7 @@
       "displayName": "vf-type-dist",
       "queryLines": [
         "SELECT COALESCE(type_name, 'Unknown') as type_name, COUNT(*) as cnt\n",
-        "FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "FROM :catalog.:gold_schema.vulnerability_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY type_name ORDER BY cnt DESC LIMIT 8"
       ],
@@ -553,7 +553,7 @@
         "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
         "FROM (\n",
         "  SELECT COALESCE(device.hostname, 'Unknown') as hostname, severity, status\n",
-        "  FROM `{{catalog}}`.`{{gold_schema}}`.vulnerability_finding\n",
+        "  FROM :catalog.:gold_schema.vulnerability_finding\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end\n",
         ")\n",
         "GROUP BY hostname\n",
