@@ -22,10 +22,10 @@
 -- COMMAND ----------
 
 -- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name          = 'dsl_lite';  -- catalog containing your OCSF gold tables
-SET gold_database         = 'ocsf';  -- schema / database name
-SET lookback_hours        = '24';  -- lookback window in hours
-SET lag_threshold_minutes = '30';  -- ingestion lag alert threshold in minutes
+SET catalog_name          = dsl_lite;  -- catalog containing your OCSF gold tables
+SET gold_database         = ocsf;  -- schema / database name
+SET lookback_hours        = 24;  -- lookback window in hours
+SET lag_threshold_minutes = 30;  -- ingestion lag alert threshold in minutes
 
 -- COMMAND ----------
 

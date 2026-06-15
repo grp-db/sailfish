@@ -18,10 +18,10 @@
 -- COMMAND ----------
 
 -- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name      = 'dsl_lite';  -- catalog containing your OCSF gold tables
-SET gold_database     = 'ocsf';  -- schema / database name
-SET lookback_hours    = '24';  -- lookback window in hours
-SET failure_threshold = '10';  -- brute force failure count threshold
+SET catalog_name      = dsl_lite;  -- catalog containing your OCSF gold tables
+SET gold_database     = ocsf;  -- schema / database name
+SET lookback_hours    = 24;  -- lookback window in hours
+SET failure_threshold = 10;  -- brute force failure count threshold
 
 -- COMMAND ----------
 

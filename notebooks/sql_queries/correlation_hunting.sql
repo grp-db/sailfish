@@ -19,10 +19,10 @@
 -- COMMAND ----------
 
 -- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name   = 'dsl_lite';  -- catalog containing your OCSF gold tables
-SET gold_database  = 'ocsf';  -- schema / database name
-SET lookback_hours = '24';  -- lookback window in hours
-SET pivot_user     = '';  -- optional: filter to a specific user (leave blank for all)
+SET catalog_name   = dsl_lite;  -- catalog containing your OCSF gold tables
+SET gold_database  = ocsf;  -- schema / database name
+SET lookback_hours = 24;  -- lookback window in hours
+-- SET pivot_user = someuser@example.com;  -- optional: uncomment to filter to a specific user
 
 -- COMMAND ----------
 

@@ -19,10 +19,10 @@
 -- COMMAND ----------
 
 -- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name     = 'dsl_lite';  -- catalog containing your OCSF gold tables
-SET gold_database    = 'ocsf';  -- schema / database name
-SET interval_minutes = '10';  -- lookback interval (minutes) — match your alert schedule
-SET min_severity_id  = '4';  -- minimum severity ID (4=High, 5=Critical)
+SET catalog_name     = dsl_lite;  -- catalog containing your OCSF gold tables
+SET gold_database    = ocsf;  -- schema / database name
+SET interval_minutes = 10;  -- lookback interval (minutes) — match your alert schedule
+SET min_severity_id  = 4;  -- minimum severity ID (4=High, 5=Critical)
 
 -- COMMAND ----------
 
