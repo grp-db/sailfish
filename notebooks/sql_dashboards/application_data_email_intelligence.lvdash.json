@@ -7,12 +7,12 @@
         "WITH _curr AS (SELECT COUNT(*) as total_calls,\n",
         "  COALESCE(SUM(CASE WHEN status = 'Failure' THEN 1 ELSE 0 END), 0) as failures,\n",
         "  COUNT(DISTINCT actor.user.name) as unique_callers\n",
-        "FROM :catalog.:gold_schema.api_activity\n",
+        "FROM `dsl_lite`.`ocsf`.api_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT COUNT(*) as total_calls,\n",
         "  COALESCE(SUM(CASE WHEN status = 'Failure' THEN 1 ELSE 0 END), 0) as failures,\n",
         "  COUNT(DISTINCT actor.user.name) as unique_callers\n",
-        "FROM :catalog.:gold_schema.api_activity\n",
+        "FROM `dsl_lite`.`ocsf`.api_activity\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_calls`, _curr.`failures`, _curr.`unique_callers`, _prev.`total_calls` as `prev_total_calls`, _prev.`failures` as `prev_failures`, _prev.`unique_callers` as `prev_unique_callers`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -55,7 +55,7 @@
       "displayName": "API Trend",
       "queryLines": [
         "SELECT DATE_TRUNC('hour', time) as hour, status, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.api_activity\n",
+        "FROM `dsl_lite`.`ocsf`.api_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2 ORDER BY 1 LIMIT 50000"
       ],
@@ -98,7 +98,7 @@
       "queryLines": [
         "\n",
         "SELECT api.operation as operation, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.api_activity\n",
+        "FROM `dsl_lite`.`ocsf`.api_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
       ],
@@ -141,7 +141,7 @@
       "queryLines": [
         "\n",
         "SELECT actor.user.name as user_name, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.api_activity\n",
+        "FROM `dsl_lite`.`ocsf`.api_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
       ],
@@ -186,7 +186,7 @@
         "SELECT time, actor.user.name as user_name, api.operation as operation,\n",
         "  api.response.code as resp_code, api.response.message as error_msg,\n",
         "  status, severity, '' as service\n",
-        "FROM :catalog.:gold_schema.api_activity\n",
+        "FROM `dsl_lite`.`ocsf`.api_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "ORDER BY time DESC LIMIT 500"
       ],
@@ -230,12 +230,12 @@
         "WITH _curr AS (SELECT COUNT(*) as total_sessions,\n",
         "  COALESCE(SUM(CASE WHEN status = 'Failure' THEN 1 ELSE 0 END), 0) as failures,\n",
         "  COUNT(DISTINCT user.name) as unique_users\n",
-        "FROM :catalog.:gold_schema.authorize_session\n",
+        "FROM `dsl_lite`.`ocsf`.authorize_session\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT COUNT(*) as total_sessions,\n",
         "  COALESCE(SUM(CASE WHEN status = 'Failure' THEN 1 ELSE 0 END), 0) as failures,\n",
         "  COUNT(DISTINCT user.name) as unique_users\n",
-        "FROM :catalog.:gold_schema.authorize_session\n",
+        "FROM `dsl_lite`.`ocsf`.authorize_session\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_sessions`, _curr.`failures`, _curr.`unique_users`, _prev.`total_sessions` as `prev_total_sessions`, _prev.`failures` as `prev_failures`, _prev.`unique_users` as `prev_unique_users`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -278,7 +278,7 @@
       "displayName": "Session Auth Trend",
       "queryLines": [
         "SELECT DATE_TRUNC('hour', time) as hour, status, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.authorize_session\n",
+        "FROM `dsl_lite`.`ocsf`.authorize_session\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2 ORDER BY 1 LIMIT 50000"
       ],
@@ -321,7 +321,7 @@
       "queryLines": [
         "\n",
         "SELECT dst_endpoint.svc_name as service, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.authorize_session\n",
+        "FROM `dsl_lite`.`ocsf`.authorize_session\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
       ],
@@ -364,7 +364,7 @@
       "queryLines": [
         "\n",
         "SELECT user.name as user_name, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.authorize_session\n",
+        "FROM `dsl_lite`.`ocsf`.authorize_session\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
       ],
@@ -408,7 +408,7 @@
         "\n",
         "SELECT time, user.name as user_name, activity_name, status, severity,\n",
         "  dst_endpoint.svc_name as service\n",
-        "FROM :catalog.:gold_schema.authorize_session\n",
+        "FROM `dsl_lite`.`ocsf`.authorize_session\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "ORDER BY time DESC LIMIT 500"
       ],
@@ -452,12 +452,12 @@
         "WITH _curr AS (SELECT COUNT(*) as total_emails,\n",
         "  COALESCE(SUM(CASE WHEN direction = 'Inbound' THEN 1 ELSE 0 END), 0) as inbound,\n",
         "  COALESCE(SUM(CASE WHEN disposition IN ('Quarantined','Blocked') THEN 1 ELSE 0 END), 0) as blocked_quarantined\n",
-        "FROM :catalog.:gold_schema.email_activity\n",
+        "FROM `dsl_lite`.`ocsf`.email_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT COUNT(*) as total_emails,\n",
         "  COALESCE(SUM(CASE WHEN direction = 'Inbound' THEN 1 ELSE 0 END), 0) as inbound,\n",
         "  COALESCE(SUM(CASE WHEN disposition IN ('Quarantined','Blocked') THEN 1 ELSE 0 END), 0) as blocked_quarantined\n",
-        "FROM :catalog.:gold_schema.email_activity\n",
+        "FROM `dsl_lite`.`ocsf`.email_activity\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_emails`, _curr.`inbound`, _curr.`blocked_quarantined`, _prev.`total_emails` as `prev_total_emails`, _prev.`inbound` as `prev_inbound`, _prev.`blocked_quarantined` as `prev_blocked_quarantined`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -503,7 +503,7 @@
         "  DATE_TRUNC('day', time) as day,\n",
         "  COALESCE(disposition, 'Unknown') as disposition,\n",
         "  COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.email_activity\n",
+        "FROM `dsl_lite`.`ocsf`.email_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2 ORDER BY 1 LIMIT 5000"
       ],
@@ -546,7 +546,7 @@
       "queryLines": [
         "\n",
         "SELECT disposition, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.email_activity\n",
+        "FROM `dsl_lite`.`ocsf`.email_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC"
       ],
@@ -589,7 +589,7 @@
       "queryLines": [
         "\n",
         "SELECT activity_name, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.email_activity\n",
+        "FROM `dsl_lite`.`ocsf`.email_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC"
       ],
@@ -632,7 +632,7 @@
       "queryLines": [
         "\n",
         "SELECT time, activity_name, direction, disposition, severity, status, email.to as recipient\n",
-        "FROM :catalog.:gold_schema.email_activity\n",
+        "FROM `dsl_lite`.`ocsf`.email_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "ORDER BY time DESC LIMIT 500"
       ],
@@ -674,7 +674,7 @@
       "displayName": "em-dir-dist",
       "queryLines": [
         "SELECT COALESCE(direction, 'Unknown') as direction, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.email_activity\n",
+        "FROM `dsl_lite`.`ocsf`.email_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY direction ORDER BY cnt DESC LIMIT 8"
       ],
@@ -716,7 +716,7 @@
       "displayName": "em-sev-dist",
       "queryLines": [
         "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.email_activity\n",
+        "FROM `dsl_lite`.`ocsf`.email_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY severity ORDER BY cnt DESC LIMIT 8"
       ],
@@ -761,12 +761,12 @@
         "WITH _curr AS (SELECT COUNT(*) as total_events,\n",
         "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,\n",
         "  COUNT(DISTINCT database.name) as unique_databases\n",
-        "FROM :catalog.:gold_schema.datastore_activity\n",
+        "FROM `dsl_lite`.`ocsf`.datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT COUNT(*) as total_events,\n",
         "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,\n",
         "  COUNT(DISTINCT database.name) as unique_databases\n",
-        "FROM :catalog.:gold_schema.datastore_activity\n",
+        "FROM `dsl_lite`.`ocsf`.datastore_activity\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_events`, _curr.`denied_count`, _curr.`unique_databases`,\n",
         "  _prev.`total_events` as `prev_total_events`,\n",
@@ -813,7 +813,7 @@
       "queryLines": [
         "\n",
         "SELECT DATE_TRUNC('day', time) as day, activity_name, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.datastore_activity\n",
+        "FROM `dsl_lite`.`ocsf`.datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2 ORDER BY 1 LIMIT 5000"
       ],
@@ -856,7 +856,7 @@
       "queryLines": [
         "\n",
         "SELECT COALESCE(api.operation, 'Unknown') as operation, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.datastore_activity\n",
+        "FROM `dsl_lite`.`ocsf`.datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
       ],
@@ -899,7 +899,7 @@
       "queryLines": [
         "\n",
         "SELECT COALESCE(database.name, 'Unknown') as db_name, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.datastore_activity\n",
+        "FROM `dsl_lite`.`ocsf`.datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
       ],
@@ -942,7 +942,7 @@
       "queryLines": [
         "\n",
         "SELECT COALESCE(activity_name, 'Unknown') as disposition, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.datastore_activity\n",
+        "FROM `dsl_lite`.`ocsf`.datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY activity_name ORDER BY cnt DESC LIMIT 8"
       ],
@@ -985,7 +985,7 @@
       "queryLines": [
         "\n",
         "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as cnt\n",
-        "FROM :catalog.:gold_schema.datastore_activity\n",
+        "FROM `dsl_lite`.`ocsf`.datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY severity ORDER BY cnt DESC LIMIT 8"
       ],
@@ -1032,7 +1032,7 @@
         "  COALESCE(severity, '') as severity,\n",
         "  COALESCE(status_detail, '') as status_detail,\n",
         "  COALESCE(status, '') as status\n",
-        "FROM :catalog.:gold_schema.datastore_activity\n",
+        "FROM `dsl_lite`.`ocsf`.datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "ORDER BY time DESC LIMIT 500"
       ],
