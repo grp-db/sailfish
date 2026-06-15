@@ -878,21 +878,7 @@
       "name": "dhcp_detail",
       "displayName": "IP Assignment History",
       "queryLines": [
-        "\n",
-        "SELECT\n",
-        "  COALESCE(src_endpoint.hostname, '')                                       AS hostname,\n",
-        "  COALESCE(src_endpoint.ip, '')                                             AS assigned_ip,\n",
-        "  COALESCE(src_endpoint.mac, '')                                            AS mac_address,\n",
-        "  time                                                                       AS lease_start,\n",
-        "  CASE WHEN lease_dur IS NOT NULL\n",
-        "       THEN TIMESTAMPADD(SECOND, CAST(lease_dur AS BIGINT), time)\n",
-        "       ELSE NULL END                                                         AS lease_end,\n",
-        "  CASE WHEN is_renewal = true THEN 'Renewal' ELSE 'New Lease' END           AS lease_type,\n",
-        "  COALESCE(CAST(lease_dur AS STRING), '')                                   AS lease_dur_secs,\n",
-        "  COALESCE(severity, '')                                                     AS severity\n",
-        "FROM `dsl_lite`.`ocsf`.dhcp_activity\n",
-        "WHERE time BETWEEN :tr_start AND :tr_end\n",
-        "ORDER BY time DESC LIMIT 500\n"
+        "\n SELECT\n   COALESCE(src_endpoint.hostname, '')                                       AS hostname,\n   COALESCE(src_endpoint.ip, '')                                             AS assigned_ip,\n   COALESCE(src_endpoint.mac, '')                                            AS mac_address,\n   time                                                                       AS lease_start,\n   CASE WHEN lease_dur IS NOT NULL\n        THEN TIMESTAMPADD(SECOND, CAST(lease_dur AS BIGINT), time)\n        ELSE NULL END                                                         AS lease_end,\n   CASE WHEN is_renewal = true THEN 'Renewal' ELSE 'New Lease' END           AS lease_type,\n   COALESCE(CAST(lease_dur AS STRING), '')                                   AS lease_dur_secs,\n   COALESCE(severity, '')                                                     AS severity,\n   activity_name\n FROM `dsl_lite`.`ocsf`.dhcp_activity\n WHERE time BETWEEN :tr_start AND :tr_end\n ORDER BY time DESC LIMIT 500\n"
       ],
       "parameters": [
         {
@@ -4158,7 +4144,7 @@
                 ]
               },
               "frame": {
-                "title": "Long Query Names — Tunneling Suspects (>50 chars)",
+                "title": "Long Query Names \u2014 Tunneling Suspects (>50 chars)",
                 "showTitle": true
               }
             }
@@ -4240,7 +4226,7 @@
                 ]
               },
               "frame": {
-                "title": "High-Volume Subdomain Queriers — C2 Beacon Suspects",
+                "title": "High-Volume Subdomain Queriers \u2014 C2 Beacon Suspects",
                 "showTitle": true
               }
             }
@@ -4322,7 +4308,7 @@
                 ]
               },
               "frame": {
-                "title": "DNS Tunnel Chunk Indicators (200–255 char queries)",
+                "title": "DNS Tunnel Chunk Indicators (200\u2013255 char queries)",
                 "showTitle": true
               }
             }
@@ -4367,7 +4353,7 @@
             "spec": {
               "version": 3,
               "frame": {
-                "title": "Long Query Suspects — Length vs Volume",
+                "title": "Long Query Suspects \u2014 Length vs Volume",
                 "showTitle": true
               },
               "widgetType": "scatter",
@@ -4550,7 +4536,7 @@
                 ]
               },
               "frame": {
-                "title": "Subdomain Details — select Source IP + Apex Domain above to filter",
+                "title": "Subdomain Details \u2014 select Source IP + Apex Domain above to filter",
                 "showTitle": true
               }
             }
