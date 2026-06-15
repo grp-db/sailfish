@@ -6715,8 +6715,8 @@
                       "expression": "SUM(`event_count`)"
                     },
                     {
-                      "name": "severity",
-                      "expression": "`severity`"
+                      "name": "lease_type",
+                      "expression": "`lease_type`"
                     }
                   ],
                   "disaggregated": false
@@ -6742,8 +6742,8 @@
                   }
                 },
                 "color": {
-                  "fieldName": "severity",
-                  "displayName": "Severity",
+                  "fieldName": "lease_type",
+                  "displayName": "Lease Type",
                   "scale": {
                     "type": "categorical"
                   }
