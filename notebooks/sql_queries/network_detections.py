@@ -20,21 +20,11 @@
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name",   "dsl_lite", "Catalog")
-dbutils.widgets.text("gold_database",  "ocsf",     "Gold Database")
-dbutils.widgets.text("lookback_hours", "24",       "Lookback Window (hours)")
-
-# SQL Warehouse compatibility — bridge widget values into Spark conf
-# so ${widget_name} substitution works in %sql cells on both clusters
-# and SQL warehouses.
-try:
-    spark.conf.set("catalog_name", dbutils.widgets.get("catalog_name"))
-    spark.conf.set("gold_database", dbutils.widgets.get("gold_database"))
-    spark.conf.set("lookback_hours", dbutils.widgets.get("lookback_hours"))
-except Exception:
-    spark.conf.set("catalog_name", "dsl_lite")
-    spark.conf.set("gold_database", "ocsf")
-    spark.conf.set("lookback_hours", "24")
+# MAGIC %sql
+# MAGIC -- ── Configuration ── update these values then run this cell ──────────────
+# MAGIC SET catalog_name   = 'dsl_lite';  -- catalog containing your OCSF gold tables
+# MAGIC SET gold_database  = 'ocsf';  -- schema / database name
+# MAGIC SET lookback_hours = '24';  -- lookback window in hours
 
 # COMMAND ----------
 

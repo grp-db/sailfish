@@ -17,18 +17,10 @@
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name",  "dsl_lite", "Catalog")
-dbutils.widgets.text("gold_database", "ocsf",     "Gold Database")
-
-# SQL Warehouse compatibility — bridge widget values into Spark conf
-# so ${widget_name} substitution works in %sql cells on both clusters
-# and SQL warehouses.
-try:
-    spark.conf.set("catalog_name", dbutils.widgets.get("catalog_name"))
-    spark.conf.set("gold_database", dbutils.widgets.get("gold_database"))
-except Exception:
-    spark.conf.set("catalog_name", "dsl_lite")
-    spark.conf.set("gold_database", "ocsf")
+# MAGIC %sql
+# MAGIC -- ── Configuration ── update these values then run this cell ──────────────
+# MAGIC SET catalog_name  = 'dsl_lite';  -- catalog containing your OCSF gold tables
+# MAGIC SET gold_database = 'ocsf';  -- schema / database name
 
 # COMMAND ----------
 

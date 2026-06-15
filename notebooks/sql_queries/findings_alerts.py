@@ -18,24 +18,12 @@
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name",      "dsl_lite", "Catalog")
-dbutils.widgets.text("gold_database",     "ocsf",     "Gold Database")
-dbutils.widgets.text("interval_minutes",  "10",       "Lookback Interval (minutes) — match your alert schedule")
-dbutils.widgets.text("min_severity_id",   "4",        "Minimum Severity ID (4=High, 5=Critical)")
-
-# SQL Warehouse compatibility — bridge widget values into Spark conf
-# so ${widget_name} substitution works in %sql cells on both clusters
-# and SQL warehouses.
-try:
-    spark.conf.set("catalog_name", dbutils.widgets.get("catalog_name"))
-    spark.conf.set("gold_database", dbutils.widgets.get("gold_database"))
-    spark.conf.set("interval_minutes", dbutils.widgets.get("interval_minutes"))
-    spark.conf.set("min_severity_id", dbutils.widgets.get("min_severity_id"))
-except Exception:
-    spark.conf.set("catalog_name", "dsl_lite")
-    spark.conf.set("gold_database", "ocsf")
-    spark.conf.set("interval_minutes", "10")
-    spark.conf.set("min_severity_id", "4")
+# MAGIC %sql
+# MAGIC -- ── Configuration ── update these values then run this cell ──────────────
+# MAGIC SET catalog_name     = 'dsl_lite';  -- catalog containing your OCSF gold tables
+# MAGIC SET gold_database    = 'ocsf';  -- schema / database name
+# MAGIC SET interval_minutes = '10';  -- lookback interval (minutes) — match your alert schedule
+# MAGIC SET min_severity_id  = '4';  -- minimum severity ID (4=High, 5=Critical)
 
 # COMMAND ----------
 

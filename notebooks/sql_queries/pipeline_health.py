@@ -21,24 +21,12 @@
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name",   "dsl_lite", "Catalog")
-dbutils.widgets.text("gold_database",  "ocsf",     "Gold Database")
-dbutils.widgets.text("lookback_hours", "24",       "Lookback Window (hours)")
-dbutils.widgets.text("lag_threshold_minutes", "30", "Ingestion Lag Alert Threshold (minutes)")
-
-# SQL Warehouse compatibility — bridge widget values into Spark conf
-# so ${widget_name} substitution works in %sql cells on both clusters
-# and SQL warehouses.
-try:
-    spark.conf.set("catalog_name", dbutils.widgets.get("catalog_name"))
-    spark.conf.set("gold_database", dbutils.widgets.get("gold_database"))
-    spark.conf.set("lookback_hours", dbutils.widgets.get("lookback_hours"))
-    spark.conf.set("lag_threshold_minutes", dbutils.widgets.get("lag_threshold_minutes"))
-except Exception:
-    spark.conf.set("catalog_name", "dsl_lite")
-    spark.conf.set("gold_database", "ocsf")
-    spark.conf.set("lookback_hours", "24")
-    spark.conf.set("lag_threshold_minutes", "30")
+# MAGIC %sql
+# MAGIC -- ── Configuration ── update these values then run this cell ──────────────
+# MAGIC SET catalog_name          = 'dsl_lite';  -- catalog containing your OCSF gold tables
+# MAGIC SET gold_database         = 'ocsf';  -- schema / database name
+# MAGIC SET lookback_hours        = '24';  -- lookback window in hours
+# MAGIC SET lag_threshold_minutes = '30';  -- ingestion lag alert threshold in minutes
 
 # COMMAND ----------
 
