@@ -1,0 +1,6498 @@
+{
+  "datasets": [
+    {
+      "name": "b1cb84c2",
+      "displayName": "auth-kpis",
+      "queryLines": [
+        "WITH _curr AS (SELECT\n",
+        "    COUNT(*) as total_events,\n",
+        "    COALESCE(SUM(CASE WHEN status_id = 1 THEN 1 ELSE 0 END), 0) as success_count,\n",
+        "    COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count,\n",
+        "    COALESCE(ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as failure_rate,\n",
+        "    COALESCE(SUM(CASE WHEN is_mfa = true THEN 1 ELSE 0 END), 0) as mfa_count,\n",
+        "    COALESCE(ROUND(SUM(CASE WHEN is_mfa = true THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as mfa_rate,\n",
+        "    COALESCE(SUM(CASE WHEN severity_id >= 4 THEN 1 ELSE 0 END), 0) as high_critical_count\n",
+        "  FROM `dsl_lite`.`ocsf`.authentication\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT\n",
+        "    COUNT(*) as total_events,\n",
+        "    COALESCE(SUM(CASE WHEN status_id = 1 THEN 1 ELSE 0 END), 0) as success_count,\n",
+        "    COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count,\n",
+        "    COALESCE(ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as failure_rate,\n",
+        "    COALESCE(SUM(CASE WHEN is_mfa = true THEN 1 ELSE 0 END), 0) as mfa_count,\n",
+        "    COALESCE(ROUND(SUM(CASE WHEN is_mfa = true THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as mfa_rate,\n",
+        "    COALESCE(SUM(CASE WHEN severity_id >= 4 THEN 1 ELSE 0 END), 0) as high_critical_count\n",
+        "  FROM `dsl_lite`.`ocsf`.authentication\n",
+        " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_events`, _curr.`success_count`, _curr.`failure_count`, _curr.`failure_rate`, _curr.`mfa_count`, _curr.`mfa_rate`, _curr.`high_critical_count`, _prev.`total_events` as `prev_total_events`, _prev.`success_count` as `prev_success_count`, _prev.`failure_count` as `prev_failure_count`, _prev.`failure_rate` as `prev_failure_rate`, _prev.`mfa_count` as `prev_mfa_count`, _prev.`mfa_rate` as `prev_mfa_rate`, _prev.`high_critical_count` as `prev_high_critical_count`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a4306310",
+      "displayName": "auth-trend",
+      "queryLines": [
+        "SELECT\n",
+        "  DATE_TRUNC('HOUR', time) as event_hour,\n",
+        "  CASE\n",
+        "    WHEN status_id = 1 THEN 'Success'\n",
+        "    WHEN status_id = 2 THEN 'Failure'\n",
+        "    ELSE 'Other'\n",
+        "  END as status_label,\n",
+        "  COUNT(*) as event_count\n",
+        "FROM `dsl_lite`.`ocsf`.authentication\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1, 2\n",
+        "ORDER BY 1\n",
+        "LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5e5b7df5",
+      "displayName": "top-failing-users",
+      "queryLines": [
+        "SELECT\n",
+        "    COALESCE(user.name, 'Unknown') as user_name,\n",
+        "    COUNT(*) as failure_count\n",
+        "  FROM `dsl_lite`.`ocsf`.authentication\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end AND status_id != 1\n",
+        "  GROUP BY user.name\n",
+        "  ORDER BY failure_count DESC\n",
+        "  LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "601fa009",
+      "displayName": "top-failing-src-ips",
+      "queryLines": [
+        "SELECT\n",
+        "    COALESCE(src_endpoint.ip, 'Unknown') as src_ip,\n",
+        "    COUNT(*) as failure_count\n",
+        "  FROM `dsl_lite`.`ocsf`.authentication\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end AND status_id != 1\n",
+        "  GROUP BY src_endpoint.ip\n",
+        "  ORDER BY failure_count DESC\n",
+        "  LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "50f8339f",
+      "displayName": "auth-protocol-dist",
+      "queryLines": [
+        "SELECT\n",
+        "    COALESCE(auth_protocol, 'Unknown') as auth_protocol,\n",
+        "    COUNT(*) as event_count\n",
+        "  FROM `dsl_lite`.`ocsf`.authentication\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY auth_protocol\n",
+        "  ORDER BY event_count DESC\n",
+        "  LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "31cf87f8",
+      "displayName": "logon-type-dist",
+      "queryLines": [
+        "SELECT\n",
+        "    COALESCE(logon_type, 'Unknown') as logon_type,\n",
+        "    COUNT(*) as event_count\n",
+        "  FROM `dsl_lite`.`ocsf`.authentication\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY logon_type\n",
+        "  ORDER BY event_count DESC\n",
+        "  LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3c66a141",
+      "displayName": "auth-by-hour",
+      "queryLines": [
+        "SELECT\n",
+        "    HOUR(time) as hour_of_day,\n",
+        "    COUNT(*) as total_events,\n",
+        "    COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count\n",
+        "  FROM `dsl_lite`.`ocsf`.authentication\n",
+        " WHERE time >= add_months(current_date(), -24) GROUP BY HOUR(time)\n",
+        "  ORDER BY hour_of_day"
+      ]
+    },
+    {
+      "name": "0498dc8e",
+      "displayName": "auth-detail",
+      "queryLines": [
+        "SELECT\n",
+        "    time,\n",
+        "    COALESCE(user.name, 'Unknown') as user_name,\n",
+        "    COALESCE(src_endpoint.ip, '') as src_ip,\n",
+        "    COALESCE(dst_endpoint.hostname, '') as dst_hostname,\n",
+        "    COALESCE(activity_name, '') as activity_name,\n",
+        "    COALESCE(auth_protocol, '') as auth_protocol,\n",
+        "    COALESCE(logon_type, '') as logon_type,\n",
+        "    COALESCE(CAST(is_mfa AS STRING), 'false') as is_mfa,\n",
+        "    COALESCE(status, '') as status,\n",
+        "    COALESCE(severity, '') as severity,\n",
+        "    COALESCE(status_detail, '') as status_detail,\n",
+        "    COALESCE(metadata.log_provider, '') as log_source\n",
+        "  FROM `dsl_lite`.`ocsf`.authentication\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC\n",
+        "  LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "735e4304",
+      "displayName": "iam-kpis",
+      "queryLines": [
+        "WITH _curr AS (SELECT\n",
+        "    COALESCE(SUM(CASE WHEN src = 'account_change' THEN 1 ELSE 0 END), 0) as account_changes,\n",
+        "    COALESCE(SUM(CASE WHEN src = 'group_mgmt' THEN 1 ELSE 0 END), 0) as group_changes,\n",
+        "    COALESCE(SUM(CASE WHEN src = 'user_access' THEN 1 ELSE 0 END), 0) as access_changes,\n",
+        "    COUNT(*) as total_iam_changes,\n",
+        "    COALESCE(SUM(CASE WHEN HOUR(time) < 8 OR HOUR(time) >= 18 OR DAYOFWEEK(time) IN (1, 7) THEN 1 ELSE 0 END), 0) as off_hours_changes\n",
+        "  FROM (\n",
+        "    SELECT 'account_change' as src, time FROM `dsl_lite`.`ocsf`.account_change\n",
+        "    UNION ALL\n",
+        "    SELECT 'group_mgmt' as src, time FROM `dsl_lite`.`ocsf`.group_management\n",
+        "    UNION ALL\n",
+        "    SELECT 'user_access' as src, time FROM `dsl_lite`.`ocsf`.user_access\n",
+        "  )\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT\n",
+        "    COALESCE(SUM(CASE WHEN src = 'account_change' THEN 1 ELSE 0 END), 0) as account_changes,\n",
+        "    COALESCE(SUM(CASE WHEN src = 'group_mgmt' THEN 1 ELSE 0 END), 0) as group_changes,\n",
+        "    COALESCE(SUM(CASE WHEN src = 'user_access' THEN 1 ELSE 0 END), 0) as access_changes,\n",
+        "    COUNT(*) as total_iam_changes,\n",
+        "    COALESCE(SUM(CASE WHEN HOUR(time) < 8 OR HOUR(time) >= 18 OR DAYOFWEEK(time) IN (1, 7) THEN 1 ELSE 0 END), 0) as off_hours_changes\n",
+        "  FROM (\n",
+        "    SELECT 'account_change' as src, time FROM `dsl_lite`.`ocsf`.account_change\n",
+        "    UNION ALL\n",
+        "    SELECT 'group_mgmt' as src, time FROM `dsl_lite`.`ocsf`.group_management\n",
+        "    UNION ALL\n",
+        "    SELECT 'user_access' as src, time FROM `dsl_lite`.`ocsf`.user_access\n",
+        "  )\n",
+        " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`account_changes`, _curr.`group_changes`, _curr.`access_changes`,\n",
+        "  _curr.`total_iam_changes`, _curr.`off_hours_changes`,\n",
+        "  _prev.`account_changes` as `prev_account_changes`, _prev.`group_changes` as `prev_group_changes`,\n",
+        "  _prev.`access_changes` as `prev_access_changes`, _prev.`total_iam_changes` as `prev_total_iam_changes`,\n",
+        "  _prev.`off_hours_changes` as `prev_off_hours_changes`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1b40ede0",
+      "displayName": "iam-trend",
+      "queryLines": [
+        "SELECT\n",
+        "    DATE_TRUNC('HOUR', time) as event_hour,\n",
+        "    COALESCE(activity_name, 'Unknown') as activity_name,\n",
+        "    COUNT(*) as event_count\n",
+        "  FROM (\n",
+        "    SELECT time, activity_name FROM `dsl_lite`.`ocsf`.account_change\n",
+        "    UNION ALL\n",
+        "    SELECT time, activity_name FROM `dsl_lite`.`ocsf`.group_management\n",
+        "    UNION ALL\n",
+        "    SELECT time, activity_name FROM `dsl_lite`.`ocsf`.user_access\n",
+        "  )\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end\n",
+        " GROUP BY DATE_TRUNC('HOUR', time), activity_name\n",
+        " ORDER BY event_hour\n",
+        " LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "c56ac500",
+      "displayName": "account-changes-by-type",
+      "queryLines": [
+        "SELECT COALESCE(actor_name, 'Unknown') as actor_name, COUNT(*) as change_count\n",
+        "FROM (\n",
+        "  SELECT COALESCE(actor.user.name, 'Unknown') as actor_name\n",
+        "  FROM `dsl_lite`.`ocsf`.account_change WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "  UNION ALL\n",
+        "  SELECT COALESCE(actor.user.name, 'Unknown') as actor_name\n",
+        "  FROM `dsl_lite`.`ocsf`.group_management WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "  UNION ALL\n",
+        "  SELECT COALESCE(actor.user.name, 'Unknown') as actor_name\n",
+        "  FROM `dsl_lite`.`ocsf`.user_access WHERE time BETWEEN :tr_start AND :tr_end\n",
+        ")\n",
+        "GROUP BY actor_name ORDER BY change_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "82203225",
+      "displayName": "ssh-kpis",
+      "queryLines": [
+        "WITH _curr AS (SELECT\n",
+        "   COUNT(*) as total_ssh_events,\n",
+        "   COALESCE(SUM(CASE WHEN status_id = 1 THEN 1 ELSE 0 END), 0) as success_count,\n",
+        "   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count,\n",
+        "   COALESCE(ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as ssh_failure_rate,\n",
+        "   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips\n",
+        " FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT\n",
+        "   COUNT(*) as total_ssh_events,\n",
+        "   COALESCE(SUM(CASE WHEN status_id = 1 THEN 1 ELSE 0 END), 0) as success_count,\n",
+        "   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count,\n",
+        "   COALESCE(ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as ssh_failure_rate,\n",
+        "   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips\n",
+        " FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_ssh_events`, _curr.`success_count`, _curr.`failure_count`, _curr.`ssh_failure_rate`, _curr.`unique_src_ips`, _prev.`total_ssh_events` as `prev_total_ssh_events`, _prev.`success_count` as `prev_success_count`, _prev.`failure_count` as `prev_failure_count`, _prev.`ssh_failure_rate` as `prev_ssh_failure_rate`, _prev.`unique_src_ips` as `prev_unique_src_ips`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "525e5758",
+      "displayName": "ssh-top-src-ips",
+      "queryLines": [
+        "SELECT\n",
+        "  DATE_TRUNC('HOUR', time) as event_hour,\n",
+        "  CASE WHEN status_id = 1 THEN 'Success' WHEN status_id = 2 THEN 'Failure' ELSE 'Other' END as status_label,\n",
+        "  COUNT(*) as event_count\n",
+        "FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY DATE_TRUNC('HOUR', time),\n",
+        "         CASE WHEN status_id = 1 THEN 'Success' WHEN status_id = 2 THEN 'Failure' ELSE 'Other' END\n",
+        "ORDER BY event_hour\n",
+        "LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "e74dc384",
+      "displayName": "ssh-auth-type-dist",
+      "queryLines": [
+        "SELECT\n",
+        "  COALESCE(auth_type, 'Unknown') as auth_type,\n",
+        "  COUNT(*) as event_count,\n",
+        "  COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failure_count\n",
+        "FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY auth_type ORDER BY failure_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "81c8b59e",
+      "displayName": "ssh-detail",
+      "queryLines": [
+        "SELECT\n",
+        "   time,\n",
+        "   COALESCE(src_endpoint.ip, '') as src_ip,\n",
+        "   COALESCE(src_endpoint.hostname, '') as src_hostname,\n",
+        "   COALESCE(dst_endpoint.ip, '') as dst_ip,\n",
+        "   COALESCE(dst_endpoint.hostname, '') as dst_hostname,\n",
+        "   COALESCE(activity_name, '') as activity_name,\n",
+        "   COALESCE(auth_type, '') as auth_type,\n",
+        "   COALESCE(protocol_ver, '') as protocol_ver,\n",
+        "   COALESCE(status, '') as status,\n",
+        "   COALESCE(severity, '') as severity,\n",
+        "   COALESCE(status_detail, '') as status_detail\n",
+        " FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end\n",
+        " ORDER BY time DESC\n",
+        " LIMIT 200"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "37ad8af2",
+      "displayName": "IAM All Events",
+      "queryLines": [
+        "\n",
+        "SELECT\n",
+        "    time,\n",
+        "    'Account Change'                             AS event_type,\n",
+        "    COALESCE(actor.user.name, 'Unknown')         AS actor_name,\n",
+        "    COALESCE(user.name, '')                      AS target_user,\n",
+        "    ''                                           AS group_name,\n",
+        "    COALESCE(activity_name, '')                  AS activity_name,\n",
+        "    COALESCE(src_endpoint.ip, '')                AS src_ip,\n",
+        "    COALESCE(status, '')                         AS status,\n",
+        "    COALESCE(severity, '')                       AS severity,\n",
+        "    COALESCE(message, '')                        AS message\n",
+        "  FROM `dsl_lite`.`ocsf`.account_change\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "UNION ALL\n",
+        "SELECT\n",
+        "    time,\n",
+        "    'Group Management'                           AS event_type,\n",
+        "    COALESCE(actor.user.name, 'Unknown')         AS actor_name,\n",
+        "    COALESCE(user.name, '')                      AS target_user,\n",
+        "    COALESCE(group.name, 'Unknown')              AS group_name,\n",
+        "    COALESCE(activity_name, '')                  AS activity_name,\n",
+        "    ''                                           AS src_ip,\n",
+        "    COALESCE(status, '')                         AS status,\n",
+        "    COALESCE(severity, '')                       AS severity,\n",
+        "    ''                                           AS message\n",
+        "  FROM `dsl_lite`.`ocsf`.group_management\n",
+        " WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "ORDER BY time DESC\n",
+        "LIMIT 500\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "e07b7e6b",
+      "displayName": "severity-values",
+      "queryLines": [
+        "SELECT DISTINCT severity FROM `dsl_lite`.`ocsf`.authentication WHERE severity IS NOT NULL ORDER BY severity"
+      ]
+    },
+    {
+      "name": "5dd9411b",
+      "displayName": "status-values",
+      "queryLines": [
+        "SELECT DISTINCT status FROM `dsl_lite`.`ocsf`.authentication WHERE status IS NOT NULL ORDER BY status"
+      ]
+    },
+    {
+      "name": "23ae67f6",
+      "displayName": "auth-status-dist",
+      "queryLines": [
+        "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as event_count\n",
+        "FROM `dsl_lite`.`ocsf`.authentication\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY status ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "0a9f74e9",
+      "displayName": "ssh-status-dist",
+      "queryLines": [
+        "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as event_count\n",
+        "FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY status ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "e024198d",
+      "displayName": "ssh-sev-dist",
+      "queryLines": [
+        "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as event_count\n",
+        "FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY severity ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "em-kpi",
+      "displayName": "Entity Mgmt KPIs",
+      "queryLines": [
+        "\n",
+        "WITH _curr AS (SELECT COUNT(*) as total_changes,\n",
+        "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,\n",
+        "  COUNT(DISTINCT actor.user.name) as unique_actors\n",
+        "FROM `dsl_lite`.`ocsf`.entity_management\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT COUNT(*) as total_changes,\n",
+        "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,\n",
+        "  COUNT(DISTINCT actor.user.name) as unique_actors\n",
+        "FROM `dsl_lite`.`ocsf`.entity_management\n",
+        "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_changes`, _curr.`denied_count`, _curr.`unique_actors`,\n",
+        "  _prev.`total_changes` as `prev_total_changes`,\n",
+        "  _prev.`denied_count` as `prev_denied_count`,\n",
+        "  _prev.`unique_actors` as `prev_unique_actors`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "em-trend",
+      "displayName": "Entity Mgmt Trend",
+      "queryLines": [
+        "\n",
+        "SELECT DATE_TRUNC('day', time) as day, activity_name, COUNT(*) as cnt\n",
+        "FROM `dsl_lite`.`ocsf`.entity_management\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1, 2 ORDER BY 1 LIMIT 1000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "em-activity-bar",
+      "displayName": "Activity Types",
+      "queryLines": [
+        "\n",
+        "SELECT COALESCE(activity_name, 'Unknown') as activity_name, COUNT(*) as cnt\n",
+        "FROM `dsl_lite`.`ocsf`.entity_management\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "em-entity-type-pie",
+      "displayName": "Entity Types",
+      "queryLines": [
+        "\n",
+        "SELECT COALESCE(entity.type, 'Unknown') as entity_type, COUNT(*) as cnt\n",
+        "FROM `dsl_lite`.`ocsf`.entity_management\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY entity.type ORDER BY cnt DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "em-sev-pie",
+      "displayName": "Severity Distribution",
+      "queryLines": [
+        "\n",
+        "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as cnt\n",
+        "FROM `dsl_lite`.`ocsf`.entity_management\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY severity ORDER BY cnt DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "em-detail",
+      "displayName": "Entity Mgmt Details",
+      "queryLines": [
+        "\n",
+        "SELECT time,\n",
+        "  actor.user.name as actor_user,\n",
+        "  activity_name,\n",
+        "  entity.type as entity_type,\n",
+        "  entity.name as entity_name,\n",
+        "  COALESCE(disposition, '') as disposition,\n",
+        "  COALESCE(severity, '') as severity,\n",
+        "  COALESCE(comment, '') as comment,\n",
+        "  COALESCE(status, '') as status\n",
+        "FROM `dsl_lite`.`ocsf`.entity_management\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "ORDER BY time DESC LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "auth-suspects",
+      "displayName": "Credential Stuffing Suspects",
+      "queryLines": [
+        "\n",
+        "SELECT src_ip, targeted_users, targeted_user_list, failure_count, success_count, total_attempts, failure_rate\n",
+        "FROM (\n",
+        "  SELECT\n",
+        "    src_ip,\n",
+        "    COUNT(DISTINCT user_name)                                                    AS targeted_users,\n",
+        "    ARRAY_JOIN(ARRAY_SORT(COLLECT_SET(user_name)), ', ')                         AS targeted_user_list,\n",
+        "    SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END)                             AS failure_count,\n",
+        "    SUM(CASE WHEN status_id = 1  THEN 1 ELSE 0 END)                             AS success_count,\n",
+        "    COUNT(*)                                                                     AS total_attempts,\n",
+        "    ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END) / COUNT(*), 3)      AS failure_rate\n",
+        "  FROM (\n",
+        "    SELECT\n",
+        "      COALESCE(src_endpoint.ip, 'Unknown')  AS src_ip,\n",
+        "      status_id,\n",
+        "      COALESCE(user.name, 'Unknown')        AS user_name\n",
+        "    FROM `dsl_lite`.`ocsf`.authentication\n",
+        "    WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "  )\n",
+        "  GROUP BY src_ip\n",
+        "  HAVING SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END) >= 10\n",
+        "     AND SUM(CASE WHEN status_id = 1  THEN 1 ELSE 0 END) >= 1\n",
+        "     AND SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END) / COUNT(*) >= 0.5\n",
+        ")\n",
+        "ORDER BY targeted_users DESC, failure_rate DESC\n",
+        "LIMIT 20\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ssh-src-bar",
+      "displayName": "SSH Top Attackers",
+      "queryLines": [
+        "SELECT src_ip, COUNT(*) as failure_count\n",
+        "FROM (\n",
+        "  SELECT COALESCE(src_endpoint.ip, 'Unknown') as src_ip\n",
+        "  FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end AND status_id != 1\n",
+        ")\n",
+        "GROUP BY src_ip\n",
+        "ORDER BY failure_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ssh-dst-bar",
+      "displayName": "SSH Top Targets",
+      "queryLines": [
+        "SELECT dst_host, COUNT(*) as attempt_count\n",
+        "FROM (\n",
+        "  SELECT COALESCE(dst_endpoint.hostname, dst_endpoint.ip, 'Unknown') as dst_host\n",
+        "  FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end\n",
+        ")\n",
+        "GROUP BY dst_host\n",
+        "ORDER BY attempt_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ssh_new_src_ips",
+      "displayName": "SSH New Source IPs",
+      "queryLines": [
+        "WITH current_ips AS (\n",
+        "  SELECT DISTINCT src_endpoint.ip AS src_ip\n",
+        "  FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        "  WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "    AND src_endpoint.ip IS NOT NULL\n",
+        "),\n",
+        "historical_ips AS (\n",
+        "  SELECT DISTINCT src_endpoint.ip AS src_ip\n",
+        "  FROM `dsl_lite`.`ocsf`.ssh_activity\n",
+        "  WHERE time < :tr_start\n",
+        "    AND src_endpoint.ip IS NOT NULL\n",
+        "),\n",
+        "new_ips AS (\n",
+        "  SELECT c.src_ip FROM current_ips c\n",
+        "  LEFT ANTI JOIN historical_ips h ON c.src_ip = h.src_ip\n",
+        ")\n",
+        "SELECT\n",
+        "  s.src_endpoint.ip AS src_ip,\n",
+        "  COUNT(*)                                          AS total_attempts,\n",
+        "  SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END)  AS failures,\n",
+        "  ROUND(SUM(CASE WHEN status_id != 1 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*),0), 3)  AS failure_rate,\n",
+        "  COUNT(DISTINCT dst_endpoint.hostname)            AS targeted_hosts,\n",
+        "  MIN(s.time)                                       AS first_seen\n",
+        "FROM `dsl_lite`.`ocsf`.ssh_activity s\n",
+        "JOIN new_ips n ON s.src_endpoint.ip = n.src_ip\n",
+        "WHERE s.time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY s.src_endpoint.ip\n",
+        "ORDER BY total_attempts DESC\n",
+        "LIMIT 50\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "auth-page",
+      "displayName": "Authentication",
+      "layout": [
+        {
+          "widget": {
+            "name": "auth-filter-severity",
+            "queries": [
+              {
+                "name": "qry-auth-filter-severity",
+                "query": {
+                  "datasetName": "0498dc8e",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-auth-filter-severity"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-filter-status",
+            "queries": [
+              {
+                "name": "qry-auth-filter-status",
+                "query": {
+                  "datasetName": "0498dc8e",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-auth-filter-status-23ae67f6",
+                "query": {
+                  "datasetName": "23ae67f6",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-auth-filter-status"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-auth-filter-status-23ae67f6"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b1cb84c2",
+                  "fields": [
+                    {
+                      "name": "total_events",
+                      "expression": "`total_events`"
+                    },
+                    {
+                      "name": "prev_total_events",
+                      "expression": "`prev_total_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_events",
+                  "displayName": "Total Events"
+                },
+                "target": {
+                  "fieldName": "prev_total_events",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-kpi-success",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b1cb84c2",
+                  "fields": [
+                    {
+                      "name": "failure_rate",
+                      "expression": "`failure_rate`"
+                    },
+                    {
+                      "name": "prev_failure_rate",
+                      "expression": "`prev_failure_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failure_rate",
+                  "displayName": "Failure Rate"
+                },
+                "target": {
+                  "fieldName": "prev_failure_rate",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Failure Rate",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-kpi-failure",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b1cb84c2",
+                  "fields": [
+                    {
+                      "name": "failure_count",
+                      "expression": "`failure_count`"
+                    },
+                    {
+                      "name": "prev_failure_count",
+                      "expression": "`prev_failure_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failure_count",
+                  "displayName": "Failed Attempts"
+                },
+                "target": {
+                  "fieldName": "prev_failure_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Failed Attempts",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-top-users-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "5e5b7df5",
+                  "fields": [
+                    {
+                      "name": "user_name",
+                      "expression": "`user_name`"
+                    },
+                    {
+                      "name": "failure_count",
+                      "expression": "`failure_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "user_name",
+                  "displayName": "User",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "failure_count",
+                  "displayName": "Failures",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "user_name",
+                  "displayName": "User",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Failing Users",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-top-src-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "601fa009",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "failure_count",
+                      "expression": "`failure_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "src_ip",
+                  "displayName": "Source IP",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "failure_count",
+                  "displayName": "Failures",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "src_ip",
+                  "displayName": "Source IP",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Failing Source IPs",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-protocol-pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "50f8339f",
+                  "fields": [
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    },
+                    {
+                      "name": "auth_protocol",
+                      "expression": "`auth_protocol`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "auth_protocol",
+                  "displayName": "Protocol",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "auth_protocol",
+                  "displayName": "Protocol",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Auth Protocol Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-logon-type-pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "31cf87f8",
+                  "fields": [
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    },
+                    {
+                      "name": "logon_type",
+                      "expression": "`logon_type`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "logon_type",
+                  "displayName": "Logon Type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "logon_type",
+                  "displayName": "Logon Type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Logon Type Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 14,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-filter-user",
+            "queries": [
+              {
+                "name": "qry-auth-filter-user",
+                "query": {
+                  "datasetName": "0498dc8e",
+                  "fields": [
+                    {
+                      "name": "user_name",
+                      "expression": "`user_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-auth-filter-user-5e5b7df5",
+                "query": {
+                  "datasetName": "5e5b7df5",
+                  "fields": [
+                    {
+                      "name": "user_name",
+                      "expression": "`user_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "user_name",
+                    "displayName": "User",
+                    "queryName": "qry-auth-filter-user"
+                  },
+                  {
+                    "fieldName": "user_name",
+                    "displayName": "User",
+                    "queryName": "qry-auth-filter-user-5e5b7df5"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "User"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-filter-src-ip",
+            "queries": [
+              {
+                "name": "qry-auth-filter-src-ip",
+                "query": {
+                  "datasetName": "0498dc8e",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-auth-filter-src-ip-601fa009",
+                "query": {
+                  "datasetName": "601fa009",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP",
+                    "queryName": "qry-auth-filter-src-ip"
+                  },
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP",
+                    "queryName": "qry-auth-filter-src-ip-601fa009"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Source IP"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 24,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-filter-protocol",
+            "queries": [
+              {
+                "name": "qry-auth-filter-protocol",
+                "query": {
+                  "datasetName": "0498dc8e",
+                  "fields": [
+                    {
+                      "name": "auth_protocol",
+                      "expression": "`auth_protocol`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-auth-filter-protocol-50f8339f",
+                "query": {
+                  "datasetName": "50f8339f",
+                  "fields": [
+                    {
+                      "name": "auth_protocol",
+                      "expression": "`auth_protocol`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "auth_protocol",
+                    "displayName": "Protocol",
+                    "queryName": "qry-auth-filter-protocol"
+                  },
+                  {
+                    "fieldName": "auth_protocol",
+                    "displayName": "Protocol",
+                    "queryName": "qry-auth-filter-protocol-50f8339f"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Protocol"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 24,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0498dc8e",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "user_name",
+                      "expression": "`user_name`"
+                    },
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "dst_hostname",
+                      "expression": "`dst_hostname`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "auth_protocol",
+                      "expression": "`auth_protocol`"
+                    },
+                    {
+                      "name": "logon_type",
+                      "expression": "`logon_type`"
+                    },
+                    {
+                      "name": "is_mfa",
+                      "expression": "`is_mfa`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "status_detail",
+                      "expression": "`status_detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "user_name",
+                    "displayName": "User"
+                  },
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP"
+                  },
+                  {
+                    "fieldName": "dst_hostname",
+                    "displayName": "Destination"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "auth_protocol",
+                    "displayName": "Protocol"
+                  },
+                  {
+                    "fieldName": "logon_type",
+                    "displayName": "Logon Type"
+                  },
+                  {
+                    "fieldName": "is_mfa",
+                    "displayName": "MFA"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "status_detail",
+                    "displayName": "Status Detail"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Authentication Event Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-authentication",
+            "queries": [
+              {
+                "name": "tr_start_50f8339f",
+                "query": {
+                  "datasetName": "50f8339f",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_a4306310",
+                "query": {
+                  "datasetName": "a4306310",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_31cf87f8",
+                "query": {
+                  "datasetName": "31cf87f8",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_0498dc8e",
+                "query": {
+                  "datasetName": "0498dc8e",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_5e5b7df5",
+                "query": {
+                  "datasetName": "5e5b7df5",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_601fa009",
+                "query": {
+                  "datasetName": "601fa009",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_b1cb84c2",
+                "query": {
+                  "datasetName": "b1cb84c2",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_23ae67f6",
+                "query": {
+                  "datasetName": "23ae67f6",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_auth-suspects",
+                "query": {
+                  "datasetName": "auth-suspects",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_50f8339f"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_a4306310"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_31cf87f8"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_0498dc8e"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_5e5b7df5"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_601fa009"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_b1cb84c2"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_23ae67f6"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_auth-suspects"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-authentication",
+            "queries": [
+              {
+                "name": "tr_end_50f8339f",
+                "query": {
+                  "datasetName": "50f8339f",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_a4306310",
+                "query": {
+                  "datasetName": "a4306310",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_31cf87f8",
+                "query": {
+                  "datasetName": "31cf87f8",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_0498dc8e",
+                "query": {
+                  "datasetName": "0498dc8e",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_5e5b7df5",
+                "query": {
+                  "datasetName": "5e5b7df5",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_601fa009",
+                "query": {
+                  "datasetName": "601fa009",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_b1cb84c2",
+                "query": {
+                  "datasetName": "b1cb84c2",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_23ae67f6",
+                "query": {
+                  "datasetName": "23ae67f6",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_auth-suspects",
+                "query": {
+                  "datasetName": "auth-suspects",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_50f8339f"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_a4306310"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_31cf87f8"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_0498dc8e"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_5e5b7df5"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_601fa009"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_b1cb84c2"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_23ae67f6"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_auth-suspects"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-authentication-mfa-count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b1cb84c2",
+                  "fields": [
+                    {
+                      "name": "mfa_rate",
+                      "expression": "`mfa_rate`"
+                    },
+                    {
+                      "name": "prev_mfa_rate",
+                      "expression": "`prev_mfa_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "MFA Coverage",
+                  "fieldName": "mfa_rate"
+                },
+                "target": {
+                  "fieldName": "prev_mfa_rate",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "MFA Coverage"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-authentication-high-critica",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b1cb84c2",
+                  "fields": [
+                    {
+                      "name": "high_critical_count",
+                      "expression": "`high_critical_count`"
+                    },
+                    {
+                      "name": "prev_high_critical_count",
+                      "expression": "`prev_high_critical_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "High / Critical Severity",
+                  "fieldName": "high_critical_count"
+                },
+                "target": {
+                  "fieldName": "prev_high_critical_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "High / Critical Severity"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-authentication-status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "23ae67f6",
+                  "fields": [
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "displayName": "Status",
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "displayName": "Event Count",
+                  "fieldName": "event_count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "displayName": "Status",
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status Distribution"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-suspects-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "auth-suspects",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "targeted_users",
+                      "expression": "`targeted_users`"
+                    },
+                    {
+                      "name": "targeted_user_list",
+                      "expression": "`targeted_user_list`"
+                    },
+                    {
+                      "name": "failure_count",
+                      "expression": "`failure_count`"
+                    },
+                    {
+                      "name": "success_count",
+                      "expression": "`success_count`"
+                    },
+                    {
+                      "name": "total_attempts",
+                      "expression": "`total_attempts`"
+                    },
+                    {
+                      "name": "failure_rate",
+                      "expression": "`failure_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP"
+                  },
+                  {
+                    "fieldName": "targeted_users",
+                    "displayName": "# Targets"
+                  },
+                  {
+                    "fieldName": "targeted_user_list",
+                    "displayName": "Targeted Users"
+                  },
+                  {
+                    "fieldName": "failure_count",
+                    "displayName": "Failures"
+                  },
+                  {
+                    "fieldName": "success_count",
+                    "displayName": "Successes"
+                  },
+                  {
+                    "fieldName": "total_attempts",
+                    "displayName": "Total"
+                  },
+                  {
+                    "fieldName": "failure_rate",
+                    "displayName": "Failure Rate"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Credential Stuffing Suspects (≥10 failures, ≥1 success, ≥50% failure rate)"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "auth-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "a4306310",
+                  "fields": [
+                    {
+                      "name": "status_label",
+                      "expression": "`status_label`"
+                    },
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Authentication Events Over Time",
+                "showTitle": true
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status_label",
+                  "displayName": "Result",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "iam-page",
+      "displayName": "IAM Changes",
+      "layout": [
+        {
+          "widget": {
+            "name": "iam-filter-severity",
+            "queries": [
+              {
+                "name": "qry-iam-filter-severity",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-iam-filter-severity-b7cae138",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-iam-filter-severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-iam-filter-severity-b7cae138"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-filter-activity",
+            "queries": [
+              {
+                "name": "qry-iam-filter-activity",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-iam-filter-activity-c56ac500",
+                "query": {
+                  "datasetName": "c56ac500",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-iam-filter-activity-b7cae138",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-iam-filter-activity"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-iam-filter-activity-c56ac500"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-iam-filter-activity-b7cae138"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Activity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "735e4304",
+                  "fields": [
+                    {
+                      "name": "total_iam_changes",
+                      "expression": "`total_iam_changes`"
+                    },
+                    {
+                      "name": "prev_total_iam_changes",
+                      "expression": "`prev_total_iam_changes`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_iam_changes",
+                  "displayName": "Total IAM Changes"
+                },
+                "target": {
+                  "fieldName": "prev_total_iam_changes",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total IAM Changes",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-kpi-account",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "735e4304",
+                  "fields": [
+                    {
+                      "name": "account_changes",
+                      "expression": "`account_changes`"
+                    },
+                    {
+                      "name": "prev_account_changes",
+                      "expression": "`prev_account_changes`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "account_changes",
+                  "displayName": "Account Changes"
+                },
+                "target": {
+                  "fieldName": "prev_account_changes",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Account Changes",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-kpi-group",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "735e4304",
+                  "fields": [
+                    {
+                      "name": "group_changes",
+                      "expression": "`group_changes`"
+                    },
+                    {
+                      "name": "prev_group_changes",
+                      "expression": "`prev_group_changes`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "group_changes",
+                  "displayName": "Group Changes"
+                },
+                "target": {
+                  "fieldName": "prev_group_changes",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Group Changes",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-activity-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c56ac500",
+                  "fields": [
+                    {
+                      "name": "actor_name",
+                      "expression": "`actor_name`"
+                    },
+                    {
+                      "name": "change_count",
+                      "expression": "`change_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "actor_name",
+                  "displayName": "Actor",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "change_count",
+                  "displayName": "Changes",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "actor_name",
+                  "displayName": "Actor",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Change Actors",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-filter-actor",
+            "queries": [
+              {
+                "name": "qry-iam-filter-actor",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "actor_name",
+                      "expression": "`actor_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "actor_name",
+                    "displayName": "Actor",
+                    "queryName": "qry-iam-filter-actor"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-filter-target",
+            "queries": [
+              {
+                "name": "qry-iam-filter-target",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "target_user",
+                      "expression": "`target_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "target_user",
+                    "displayName": "Target User",
+                    "queryName": "qry-iam-filter-target"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Target User"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 12,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-filter-status",
+            "queries": [
+              {
+                "name": "qry-iam-filter-status",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-iam-filter-status-b7cae138",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-iam-filter-status"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-iam-filter-status-b7cae138"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "event_type",
+                      "expression": "`event_type`"
+                    },
+                    {
+                      "name": "actor_name",
+                      "expression": "`actor_name`"
+                    },
+                    {
+                      "name": "target_user",
+                      "expression": "`target_user`"
+                    },
+                    {
+                      "name": "group_name",
+                      "expression": "`group_name`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "message",
+                      "expression": "`message`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "event_type",
+                    "displayName": "Event Type"
+                  },
+                  {
+                    "fieldName": "actor_name",
+                    "displayName": "Actor"
+                  },
+                  {
+                    "fieldName": "target_user",
+                    "displayName": "Target User"
+                  },
+                  {
+                    "fieldName": "group_name",
+                    "displayName": "Group"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "message",
+                    "displayName": "Message"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Account Change Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-iam-changes",
+            "queries": [
+              {
+                "name": "tr_start_c56ac500",
+                "query": {
+                  "datasetName": "c56ac500",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_735e4304",
+                "query": {
+                  "datasetName": "735e4304",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_1b40ede0",
+                "query": {
+                  "datasetName": "1b40ede0",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_37ad8af2",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_b7cae138",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_c56ac500"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_735e4304"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_1b40ede0"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_37ad8af2"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_b7cae138"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-iam-changes",
+            "queries": [
+              {
+                "name": "tr_end_c56ac500",
+                "query": {
+                  "datasetName": "c56ac500",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_735e4304",
+                "query": {
+                  "datasetName": "735e4304",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_1b40ede0",
+                "query": {
+                  "datasetName": "1b40ede0",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_37ad8af2",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_b7cae138",
+                "query": {
+                  "datasetName": "37ad8af2",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_c56ac500"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_735e4304"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_1b40ede0"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_37ad8af2"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_b7cae138"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-iam-changes-access-chang",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "735e4304",
+                  "fields": [
+                    {
+                      "name": "off_hours_changes",
+                      "expression": "`off_hours_changes`"
+                    },
+                    {
+                      "name": "prev_off_hours_changes",
+                      "expression": "`prev_off_hours_changes`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Off-Hours Changes",
+                  "fieldName": "off_hours_changes"
+                },
+                "target": {
+                  "fieldName": "prev_off_hours_changes",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Off-Hours Changes"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "iam-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1b40ede0",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "IAM Activity Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "ssh-page",
+      "displayName": "SSH Activity",
+      "layout": [
+        {
+          "widget": {
+            "name": "ssh-filter-severity",
+            "queries": [
+              {
+                "name": "qry-ssh-filter-severity",
+                "query": {
+                  "datasetName": "81c8b59e",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-ssh-filter-severity-e024198d",
+                "query": {
+                  "datasetName": "e024198d",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-ssh-filter-severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-ssh-filter-severity-e024198d"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-filter-status",
+            "queries": [
+              {
+                "name": "qry-ssh-filter-status",
+                "query": {
+                  "datasetName": "81c8b59e",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-ssh-filter-status-0a9f74e9",
+                "query": {
+                  "datasetName": "0a9f74e9",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-ssh-filter-status"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-ssh-filter-status-0a9f74e9"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "82203225",
+                  "fields": [
+                    {
+                      "name": "total_ssh_events",
+                      "expression": "`total_ssh_events`"
+                    },
+                    {
+                      "name": "prev_total_ssh_events",
+                      "expression": "`prev_total_ssh_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_ssh_events",
+                  "displayName": "Total SSH Events"
+                },
+                "target": {
+                  "fieldName": "prev_total_ssh_events",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total SSH Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-kpi-failures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "82203225",
+                  "fields": [
+                    {
+                      "name": "failure_count",
+                      "expression": "`failure_count`"
+                    },
+                    {
+                      "name": "prev_failure_count",
+                      "expression": "`prev_failure_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failure_count",
+                  "displayName": "SSH Failures"
+                },
+                "target": {
+                  "fieldName": "prev_failure_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "SSH Failures",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-kpi-unique-ips",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "82203225",
+                  "fields": [
+                    {
+                      "name": "unique_src_ips",
+                      "expression": "`unique_src_ips`"
+                    },
+                    {
+                      "name": "prev_unique_src_ips",
+                      "expression": "`prev_unique_src_ips`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_src_ips",
+                  "displayName": "Unique Source IPs"
+                },
+                "target": {
+                  "fieldName": "prev_unique_src_ips",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Unique Source IPs",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-auth-type-pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "e74dc384",
+                  "fields": [
+                    {
+                      "name": "auth_type",
+                      "expression": "`auth_type`"
+                    },
+                    {
+                      "name": "failure_count",
+                      "expression": "`failure_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "auth_type",
+                  "displayName": "Auth Method",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "failure_count",
+                  "displayName": "Failures",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "auth_type",
+                  "displayName": "Method",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Auth Method Failures",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 4,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-filter-src-ip",
+            "queries": [
+              {
+                "name": "qry-ssh-filter-src-ip",
+                "query": {
+                  "datasetName": "81c8b59e",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-ssh-filter-src-ip-525e5758",
+                "query": {
+                  "datasetName": "525e5758",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP",
+                    "queryName": "qry-ssh-filter-src-ip"
+                  },
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP",
+                    "queryName": "qry-ssh-filter-src-ip-525e5758"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Source IP"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-filter-auth-type",
+            "queries": [
+              {
+                "name": "qry-ssh-filter-auth-type",
+                "query": {
+                  "datasetName": "81c8b59e",
+                  "fields": [
+                    {
+                      "name": "auth_type",
+                      "expression": "`auth_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-ssh-filter-auth-type-e74dc384",
+                "query": {
+                  "datasetName": "e74dc384",
+                  "fields": [
+                    {
+                      "name": "auth_type",
+                      "expression": "`auth_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "auth_type",
+                    "displayName": "Auth Type",
+                    "queryName": "qry-ssh-filter-auth-type"
+                  },
+                  {
+                    "fieldName": "auth_type",
+                    "displayName": "Auth Type",
+                    "queryName": "qry-ssh-filter-auth-type-e74dc384"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Auth Type"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 14,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-filter-dst-host",
+            "queries": [
+              {
+                "name": "qry-ssh-filter-dst-host",
+                "query": {
+                  "datasetName": "81c8b59e",
+                  "fields": [
+                    {
+                      "name": "dst_hostname",
+                      "expression": "`dst_hostname`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "dst_hostname",
+                    "displayName": "Destination Host",
+                    "queryName": "qry-ssh-filter-dst-host"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Destination Host"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 14,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "81c8b59e",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "src_hostname",
+                      "expression": "`src_hostname`"
+                    },
+                    {
+                      "name": "dst_ip",
+                      "expression": "`dst_ip`"
+                    },
+                    {
+                      "name": "dst_hostname",
+                      "expression": "`dst_hostname`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "auth_type",
+                      "expression": "`auth_type`"
+                    },
+                    {
+                      "name": "protocol_ver",
+                      "expression": "`protocol_ver`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "status_detail",
+                      "expression": "`status_detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP"
+                  },
+                  {
+                    "fieldName": "src_hostname",
+                    "displayName": "Source Host"
+                  },
+                  {
+                    "fieldName": "dst_ip",
+                    "displayName": "Dest IP"
+                  },
+                  {
+                    "fieldName": "dst_hostname",
+                    "displayName": "Dest Host"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "auth_type",
+                    "displayName": "Auth Type"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "status_detail",
+                    "displayName": "Status Detail"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "SSH Event Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "from-ssh-activity",
+            "queries": [
+              {
+                "name": "tr_start_525e5758",
+                "query": {
+                  "datasetName": "525e5758",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_81c8b59e",
+                "query": {
+                  "datasetName": "81c8b59e",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_e74dc384",
+                "query": {
+                  "datasetName": "e74dc384",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_82203225",
+                "query": {
+                  "datasetName": "82203225",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_0a9f74e9",
+                "query": {
+                  "datasetName": "0a9f74e9",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_e024198d",
+                "query": {
+                  "datasetName": "e024198d",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_ssh-src-bar",
+                "query": {
+                  "datasetName": "ssh-src-bar",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_ssh-dst-bar",
+                "query": {
+                  "datasetName": "ssh-dst-bar",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_ssh_new_src_ips",
+                "query": {
+                  "datasetName": "ssh_new_src_ips",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_525e5758"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_81c8b59e"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_e74dc384"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_82203225"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_0a9f74e9"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_e024198d"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_ssh-src-bar"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_ssh-dst-bar"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-ssh-activity",
+            "queries": [
+              {
+                "name": "tr_end_525e5758",
+                "query": {
+                  "datasetName": "525e5758",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_81c8b59e",
+                "query": {
+                  "datasetName": "81c8b59e",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_e74dc384",
+                "query": {
+                  "datasetName": "e74dc384",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_82203225",
+                "query": {
+                  "datasetName": "82203225",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_0a9f74e9",
+                "query": {
+                  "datasetName": "0a9f74e9",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_e024198d",
+                "query": {
+                  "datasetName": "e024198d",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_ssh-src-bar",
+                "query": {
+                  "datasetName": "ssh-src-bar",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_ssh-dst-bar",
+                "query": {
+                  "datasetName": "ssh-dst-bar",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_ssh_new_src_ips",
+                "query": {
+                  "datasetName": "ssh_new_src_ips",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_525e5758"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_81c8b59e"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_e74dc384"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_82203225"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_0a9f74e9"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_e024198d"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_ssh-src-bar"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_ssh-dst-bar"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-ssh-activity-success-coun",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "82203225",
+                  "fields": [
+                    {
+                      "name": "success_count",
+                      "expression": "`success_count`"
+                    },
+                    {
+                      "name": "prev_success_count",
+                      "expression": "`prev_success_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Successes",
+                  "fieldName": "success_count"
+                },
+                "target": {
+                  "fieldName": "prev_success_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Successes"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-x-ssh-activity-ssh-failure-",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "82203225",
+                  "fields": [
+                    {
+                      "name": "ssh_failure_rate",
+                      "expression": "`ssh_failure_rate`"
+                    },
+                    {
+                      "name": "prev_ssh_failure_rate",
+                      "expression": "`prev_ssh_failure_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Failure Rate",
+                  "fieldName": "ssh_failure_rate"
+                },
+                "target": {
+                  "fieldName": "prev_ssh_failure_rate",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failure Rate"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-ssh-activity-status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ssh-src-bar",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "failure_count",
+                      "expression": "`failure_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "fieldName": "src_ip",
+                  "displayName": "Source IP",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "failure_count",
+                  "displayName": "Failures",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "src_ip",
+                  "displayName": "Source IP",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top Attacker IPs"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 7,
+            "width": 4,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "pie-gap-ssh-activity-severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ssh-dst-bar",
+                  "fields": [
+                    {
+                      "name": "dst_host",
+                      "expression": "`dst_host`"
+                    },
+                    {
+                      "name": "attempt_count",
+                      "expression": "`attempt_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "x": {
+                  "fieldName": "dst_host",
+                  "displayName": "Target Host",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "attempt_count",
+                  "displayName": "Attempts",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "dst_host",
+                  "displayName": "Host",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top Targeted Hosts"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 7,
+            "width": 4,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "525e5758",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    },
+                    {
+                      "name": "status_label",
+                      "expression": "`status_label`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status_label",
+                  "displayName": "Result",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "SSH Activity Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "ssh-new-src-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ssh_new_src_ips",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "total_attempts",
+                      "expression": "`total_attempts`"
+                    },
+                    {
+                      "name": "failures",
+                      "expression": "`failures`"
+                    },
+                    {
+                      "name": "failure_rate",
+                      "expression": "`failure_rate`"
+                    },
+                    {
+                      "name": "targeted_hosts",
+                      "expression": "`targeted_hosts`"
+                    },
+                    {
+                      "name": "first_seen",
+                      "expression": "`first_seen`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "total_attempts",
+                    "displayName": "Attempts",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "failures",
+                    "displayName": "Failures",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "failure_rate",
+                    "displayName": "Failure Rate",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "targeted_hosts",
+                    "displayName": "Targeted Hosts",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  },
+                  {
+                    "fieldName": "first_seen",
+                    "displayName": "First Seen",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "frame": {
+                "title": "New / First-Seen SSH Source IPs",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "entity-management",
+      "displayName": "Entity Management",
+      "layout": [
+        {
+          "widget": {
+            "name": "from-em",
+            "queries": [
+              {
+                "name": "tr_start_em-kpi",
+                "query": {
+                  "datasetName": "em-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_em-trend",
+                "query": {
+                  "datasetName": "em-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_em-activity-bar",
+                "query": {
+                  "datasetName": "em-activity-bar",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_em-entity-type-pie",
+                "query": {
+                  "datasetName": "em-entity-type-pie",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_em-sev-pie",
+                "query": {
+                  "datasetName": "em-sev-pie",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_em-detail",
+                "query": {
+                  "datasetName": "em-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_em-kpi"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_em-trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_em-activity-bar"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_em-entity-type-pie"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_em-sev-pie"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_em-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-em",
+            "queries": [
+              {
+                "name": "tr_end_em-kpi",
+                "query": {
+                  "datasetName": "em-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_em-trend",
+                "query": {
+                  "datasetName": "em-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_em-activity-bar",
+                "query": {
+                  "datasetName": "em-activity-bar",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_em-entity-type-pie",
+                "query": {
+                  "datasetName": "em-entity-type-pie",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_em-sev-pie",
+                "query": {
+                  "datasetName": "em-sev-pie",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_em-detail",
+                "query": {
+                  "datasetName": "em-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_em-kpi"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_em-trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_em-activity-bar"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_em-entity-type-pie"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_em-sev-pie"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_em-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "em-filter-act",
+            "queries": [
+              {
+                "name": "qry-em-filter-act",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-em-filter-act-em-trend",
+                "query": {
+                  "datasetName": "em-trend",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-em-filter-act-em-activity-bar",
+                "query": {
+                  "datasetName": "em-activity-bar",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-em-filter-act"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-em-filter-act-em-trend"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-em-filter-act-em-activity-bar"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Activity"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "em-filter-type",
+            "queries": [
+              {
+                "name": "qry-em-filter-type",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "entity_type",
+                      "expression": "`entity_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-em-filter-type-em-entity-type-pie",
+                "query": {
+                  "datasetName": "em-entity-type-pie",
+                  "fields": [
+                    {
+                      "name": "entity_type",
+                      "expression": "`entity_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "entity_type",
+                    "displayName": "Entity Type",
+                    "queryName": "qry-em-filter-type"
+                  },
+                  {
+                    "fieldName": "entity_type",
+                    "displayName": "Entity Type",
+                    "queryName": "qry-em-filter-type-em-entity-type-pie"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Entity Type"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "em-filter-sev",
+            "queries": [
+              {
+                "name": "qry-em-filter-sev",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-em-filter-sev-em-sev-pie",
+                "query": {
+                  "datasetName": "em-sev-pie",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-em-filter-sev"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-em-filter-sev-em-sev-pie"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "em-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-kpi",
+                  "fields": [
+                    {
+                      "name": "total_changes",
+                      "expression": "`total_changes`"
+                    },
+                    {
+                      "name": "prev_total_changes",
+                      "expression": "`prev_total_changes`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_changes",
+                  "displayName": "Total Changes"
+                },
+                "target": {
+                  "fieldName": "prev_total_changes",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Changes",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "em-kpi-denied",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-kpi",
+                  "fields": [
+                    {
+                      "name": "denied_count",
+                      "expression": "`denied_count`"
+                    },
+                    {
+                      "name": "prev_denied_count",
+                      "expression": "`prev_denied_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "denied_count",
+                  "displayName": "Denied Actions"
+                },
+                "target": {
+                  "fieldName": "prev_denied_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Denied Actions",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "em-kpi-actors",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-kpi",
+                  "fields": [
+                    {
+                      "name": "unique_actors",
+                      "expression": "`unique_actors`"
+                    },
+                    {
+                      "name": "prev_unique_actors",
+                      "expression": "`prev_unique_actors`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_actors",
+                  "displayName": "Unique Actors"
+                },
+                "target": {
+                  "fieldName": "prev_unique_actors",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Unique Actors",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "em-activity-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-activity-bar",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "activity_name",
+                  "displayName": "activity_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "activity_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Changes by Activity Type",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "em-entity-type-pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-entity-type-pie",
+                  "fields": [
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    },
+                    {
+                      "name": "entity_type",
+                      "expression": "`entity_type`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "entity_type",
+                  "displayName": "entity_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "entity_type",
+                  "displayName": "entity_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Entity Type Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "em-sev-pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-sev-pie",
+                  "fields": [
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "severity",
+                  "displayName": "severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Severity Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "em-actors-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "comment",
+                      "expression": "`comment`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "actor_user",
+                  "displayName": "actor_user",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "comment",
+                  "displayName": "comment",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "actor_user",
+                  "displayName": "actor_user",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Actors",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "ema-srch-actor",
+            "queries": [
+              {
+                "name": "qry-ema-srch-actor",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor",
+                    "queryName": "qry-ema-srch-actor"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ema-srch-entity",
+            "queries": [
+              {
+                "name": "qry-ema-srch-entity",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "entity_name",
+                      "expression": "`entity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "entity_name",
+                    "displayName": "Entity",
+                    "queryName": "qry-ema-srch-entity"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Entity"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 17,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ema-srch-disp",
+            "queries": [
+              {
+                "name": "qry-ema-srch-disp",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "disposition",
+                    "displayName": "Disposition",
+                    "queryName": "qry-ema-srch-disp"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Disposition"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 17,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ema-srch-stat",
+            "queries": [
+              {
+                "name": "qry-ema-srch-stat",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-ema-srch-stat"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 17,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "em-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "entity_type",
+                      "expression": "`entity_type`"
+                    },
+                    {
+                      "name": "entity_name",
+                      "expression": "`entity_name`"
+                    },
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "comment",
+                      "expression": "`comment`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "entity_type",
+                    "displayName": "Entity Type"
+                  },
+                  {
+                    "fieldName": "entity_name",
+                    "displayName": "Entity"
+                  },
+                  {
+                    "fieldName": "disposition",
+                    "displayName": "Disposition"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "comment",
+                    "displayName": "Comment"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Entity Management Event Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "em-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "em-trend",
+                  "fields": [
+                    {
+                      "name": "day",
+                      "expression": "`day`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "day",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Daily Entity Management Activity",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
