@@ -5,6 +5,38 @@
       "displayName": "Detection Finding KPIs",
       "queryLines": [
         "\nWITH _curr AS (\n  SELECT\n    COUNT(*)                                                                          AS total_findings,\n    COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0)    AS critical_high,\n    COALESCE(SUM(CASE WHEN status != 'Suppressed' AND severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) AS open_critical_high,\n    COUNT(DISTINCT metadata.log_provider)                                             AS detection_sources\n  FROM `dsl_lite`.`ocsf`.detection_finding\n  WHERE time BETWEEN :tr_start AND :tr_end\n)\nSELECT total_findings, critical_high, open_critical_high, detection_sources FROM _curr"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
       ]
     },
     {
@@ -12,6 +44,38 @@
       "displayName": "Detection Finding Trend",
       "queryLines": [
         "\nSELECT\n  DATE_TRUNC('HOUR', time)          AS event_hour,\n  COALESCE(severity, 'Unknown')     AS severity,\n  COUNT(*)                          AS cnt\nFROM `dsl_lite`.`ocsf`.detection_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1, 2\nORDER BY 1\nLIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
       ]
     },
     {
@@ -19,6 +83,38 @@
       "displayName": "Detections by Severity",
       "queryLines": [
         "\nSELECT severity, COUNT(*) AS cnt\nFROM `dsl_lite`.`ocsf`.detection_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1 ORDER BY cnt DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
       ]
     },
     {
@@ -26,6 +122,38 @@
       "displayName": "Detections by Source",
       "queryLines": [
         "\nSELECT\n  COALESCE(metadata.log_provider, 'Unknown') AS log_provider,\n  COALESCE(metadata.log_name, 'Unknown')     AS log_name,\n  COUNT(*)                                   AS cnt\nFROM `dsl_lite`.`ocsf`.detection_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1, 2\nORDER BY cnt DESC\nLIMIT 20"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
       ]
     },
     {
@@ -33,6 +161,38 @@
       "displayName": "Detection Finding Detail",
       "queryLines": [
         "\nSELECT\n  time,\n  severity,\n  COALESCE(finding_info.title, '')           AS title,\n  COALESCE(finding_info.uid, '')             AS finding_id,\n  COALESCE(device.hostname, '')              AS host,\n  COALESCE(device.ip, '')                    AS host_ip,\n  COALESCE(actor.user.name, '')              AS actor,\n  COALESCE(disposition, '')                  AS disposition,\n  COALESCE(status, '')                       AS status,\n  COALESCE(metadata.log_provider, '')        AS source,\n  COALESCE(metadata.log_name, '')            AS log_name,\n  severity_id\nFROM `dsl_lite`.`ocsf`.detection_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nORDER BY severity_id DESC, time DESC\nLIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
       ]
     },
     {
