@@ -17,11 +17,12 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name      = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database     = ocsf;  -- schema / database name
-SET lookback_hours    = 24;  -- lookback window in hours
-SET failure_threshold = 10;  -- brute force failure count threshold
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
+
+SET lookback_hours           = 24;  -- update as needed
+SET failure_threshold        = 10;  -- update as needed
 
 -- COMMAND ----------
 
@@ -43,7 +44,7 @@ SELECT
   MIN(time)                                 AS first_seen,
   MAX(time)                                 AS last_seen,
   COLLECT_SET(metadata.log_name)            AS log_sources
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND status_id = 2  -- Failure
   AND src_endpoint.ip IS NOT NULL
@@ -71,7 +72,7 @@ SELECT
   MIN(time)                            AS first_seen,
   MAX(time)                            AS last_seen,
   COLLECT_SET(metadata.log_name)       AS log_sources
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND status_id = 2
   AND src_endpoint.ip IS NOT NULL
@@ -97,7 +98,7 @@ WITH failures AS (
     src_endpoint.ip AS src_ip,
     COUNT(*)        AS failure_count,
     MAX(time)       AS last_failure
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND status_id = 2
   GROUP BY user.name, src_endpoint.ip
@@ -111,7 +112,7 @@ successes AS (
     is_mfa,
     logon_type_id,
     metadata.log_name AS log_name
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE time     >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND status_id = 1
   GROUP BY user.name, src_endpoint.ip, is_mfa, logon_type_id, metadata.log_name
@@ -151,7 +152,7 @@ SELECT
   logon_type_id,
   MAX(time)                         AS most_recent,
   metadata.log_name                 AS log_source
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND status_id  = 1
   AND (is_mfa = false OR is_mfa IS NULL)
@@ -181,7 +182,7 @@ WITH geo_logins AS (
     LAG(src_endpoint.location.country) OVER (PARTITION BY user.name ORDER BY time) AS prev_country,
     LAG(time)                          OVER (PARTITION BY user.name ORDER BY time) AS prev_time,
     LAG(src_endpoint.ip)               OVER (PARTITION BY user.name ORDER BY time) AS prev_ip
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND status_id  = 1
     AND src_endpoint.location.country IS NOT NULL
@@ -216,7 +217,7 @@ WITH all_logins AS (
     user.name                     AS username,
     src_endpoint.location.country AS country,
     MIN(time)                     AS first_seen
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE status_id = 1
     AND src_endpoint.location.country IS NOT NULL
   GROUP BY user.name, src_endpoint.location.country
@@ -227,7 +228,7 @@ recent_logins AS (
     src_endpoint.location.country AS country,
     MAX(time)                     AS last_seen,
     COUNT(*)                      AS login_count
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND status_id  = 1
     AND src_endpoint.location.country IS NOT NULL
@@ -264,7 +265,7 @@ SELECT
   COUNT(DISTINCT src_endpoint.ip)           AS distinct_src_ips,
   MIN(time)                                 AS earliest,
   MAX(time)                                 AS latest
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.log_name, metadata.log_provider, status_id
 ORDER BY event_count DESC

@@ -17,9 +17,9 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name  = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database = ocsf;  -- schema / database name
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
 
 -- COMMAND ----------
 
@@ -32,29 +32,29 @@ SET gold_database = ocsf;  -- schema / database name
 -- COMMAND ----------
 
 SELECT ocsf_table, row_count, category FROM (
-  SELECT 'authentication'           AS ocsf_table, COUNT(*) AS row_count, 'Identity & Access Management' AS category FROM ${catalog_name}.${gold_database}.authentication
-  UNION ALL SELECT 'account_change',          COUNT(*), 'Identity & Access Management' FROM ${catalog_name}.${gold_database}.account_change
-  UNION ALL SELECT 'authorize_session',       COUNT(*), 'Identity & Access Management' FROM ${catalog_name}.${gold_database}.authorize_session
-  UNION ALL SELECT 'group_management',        COUNT(*), 'Identity & Access Management' FROM ${catalog_name}.${gold_database}.group_management
-  UNION ALL SELECT 'entity_management',       COUNT(*), 'Identity & Access Management' FROM ${catalog_name}.${gold_database}.entity_management
-  UNION ALL SELECT 'user_access',             COUNT(*), 'Identity & Access Management' FROM ${catalog_name}.${gold_database}.user_access
-  UNION ALL SELECT 'network_activity',        COUNT(*), 'Network Activity'             FROM ${catalog_name}.${gold_database}.network_activity
-  UNION ALL SELECT 'http_activity',           COUNT(*), 'Network Activity'             FROM ${catalog_name}.${gold_database}.http_activity
-  UNION ALL SELECT 'dns_activity',            COUNT(*), 'Network Activity'             FROM ${catalog_name}.${gold_database}.dns_activity
-  UNION ALL SELECT 'dhcp_activity',           COUNT(*), 'Network Activity'             FROM ${catalog_name}.${gold_database}.dhcp_activity
-  UNION ALL SELECT 'ssh_activity',            COUNT(*), 'Network Activity'             FROM ${catalog_name}.${gold_database}.ssh_activity
-  UNION ALL SELECT 'email_activity',          COUNT(*), 'Network Activity'             FROM ${catalog_name}.${gold_database}.email_activity
-  UNION ALL SELECT 'detection_finding',       COUNT(*), 'Findings'                     FROM ${catalog_name}.${gold_database}.detection_finding
-  UNION ALL SELECT 'vulnerability_finding',   COUNT(*), 'Findings'                     FROM ${catalog_name}.${gold_database}.vulnerability_finding
-  UNION ALL SELECT 'data_security_finding',   COUNT(*), 'Findings'                     FROM ${catalog_name}.${gold_database}.data_security_finding
-  UNION ALL SELECT 'file_activity',           COUNT(*), 'System Activity'              FROM ${catalog_name}.${gold_database}.file_activity
-  UNION ALL SELECT 'process_activity',        COUNT(*), 'System Activity'              FROM ${catalog_name}.${gold_database}.process_activity
-  UNION ALL SELECT 'script_activity',         COUNT(*), 'System Activity'              FROM ${catalog_name}.${gold_database}.script_activity
-  UNION ALL SELECT 'scheduled_job_activity',  COUNT(*), 'System Activity'              FROM ${catalog_name}.${gold_database}.scheduled_job_activity
-  UNION ALL SELECT 'kernel_extension_activity',COUNT(*), 'System Activity'             FROM ${catalog_name}.${gold_database}.kernel_extension_activity
-  UNION ALL SELECT 'api_activity',            COUNT(*), 'Application Activity'         FROM ${catalog_name}.${gold_database}.api_activity
-  UNION ALL SELECT 'datastore_activity',      COUNT(*), 'Application Activity'         FROM ${catalog_name}.${gold_database}.datastore_activity
-  UNION ALL SELECT 'file_hosting_activity',   COUNT(*), 'Application Activity'         FROM ${catalog_name}.${gold_database}.file_hosting_activity
+  SELECT 'authentication'           AS ocsf_table, COUNT(*) AS row_count, 'Identity & Access Management' AS category FROM authentication
+  UNION ALL SELECT 'account_change',          COUNT(*), 'Identity & Access Management' FROM account_change
+  UNION ALL SELECT 'authorize_session',       COUNT(*), 'Identity & Access Management' FROM authorize_session
+  UNION ALL SELECT 'group_management',        COUNT(*), 'Identity & Access Management' FROM group_management
+  UNION ALL SELECT 'entity_management',       COUNT(*), 'Identity & Access Management' FROM entity_management
+  UNION ALL SELECT 'user_access',             COUNT(*), 'Identity & Access Management' FROM user_access
+  UNION ALL SELECT 'network_activity',        COUNT(*), 'Network Activity'             FROM network_activity
+  UNION ALL SELECT 'http_activity',           COUNT(*), 'Network Activity'             FROM http_activity
+  UNION ALL SELECT 'dns_activity',            COUNT(*), 'Network Activity'             FROM dns_activity
+  UNION ALL SELECT 'dhcp_activity',           COUNT(*), 'Network Activity'             FROM dhcp_activity
+  UNION ALL SELECT 'ssh_activity',            COUNT(*), 'Network Activity'             FROM ssh_activity
+  UNION ALL SELECT 'email_activity',          COUNT(*), 'Network Activity'             FROM email_activity
+  UNION ALL SELECT 'detection_finding',       COUNT(*), 'Findings'                     FROM detection_finding
+  UNION ALL SELECT 'vulnerability_finding',   COUNT(*), 'Findings'                     FROM vulnerability_finding
+  UNION ALL SELECT 'data_security_finding',   COUNT(*), 'Findings'                     FROM data_security_finding
+  UNION ALL SELECT 'file_activity',           COUNT(*), 'System Activity'              FROM file_activity
+  UNION ALL SELECT 'process_activity',        COUNT(*), 'System Activity'              FROM process_activity
+  UNION ALL SELECT 'script_activity',         COUNT(*), 'System Activity'              FROM script_activity
+  UNION ALL SELECT 'scheduled_job_activity',  COUNT(*), 'System Activity'              FROM scheduled_job_activity
+  UNION ALL SELECT 'kernel_extension_activity',COUNT(*), 'System Activity'             FROM kernel_extension_activity
+  UNION ALL SELECT 'api_activity',            COUNT(*), 'Application Activity'         FROM api_activity
+  UNION ALL SELECT 'datastore_activity',      COUNT(*), 'Application Activity'         FROM datastore_activity
+  UNION ALL SELECT 'file_hosting_activity',   COUNT(*), 'Application Activity'         FROM file_hosting_activity
 )
 ORDER BY category, row_count DESC
 
@@ -70,25 +70,25 @@ ORDER BY category, row_count DESC
 -- COMMAND ----------
 
 SELECT 'authentication' AS ocsf_table, metadata.log_provider, metadata.log_name, metadata.reporter.name AS pipeline, COUNT(*) AS events, MIN(time) AS earliest, MAX(time) AS latest
-FROM ${catalog_name}.${gold_database}.authentication GROUP BY 2,3,4
+FROM authentication GROUP BY 2,3,4
 UNION ALL
 SELECT 'network_activity',  metadata.log_provider, metadata.log_name, metadata.reporter.name, COUNT(*), MIN(time), MAX(time)
-FROM ${catalog_name}.${gold_database}.network_activity GROUP BY 2,3,4
+FROM network_activity GROUP BY 2,3,4
 UNION ALL
 SELECT 'dns_activity',      metadata.log_provider, metadata.log_name, metadata.reporter.name, COUNT(*), MIN(time), MAX(time)
-FROM ${catalog_name}.${gold_database}.dns_activity GROUP BY 2,3,4
+FROM dns_activity GROUP BY 2,3,4
 UNION ALL
 SELECT 'http_activity',     metadata.log_provider, metadata.log_name, metadata.reporter.name, COUNT(*), MIN(time), MAX(time)
-FROM ${catalog_name}.${gold_database}.http_activity GROUP BY 2,3,4
+FROM http_activity GROUP BY 2,3,4
 UNION ALL
 SELECT 'detection_finding', metadata.log_provider, metadata.log_name, metadata.reporter.name, COUNT(*), MIN(time), MAX(time)
-FROM ${catalog_name}.${gold_database}.detection_finding GROUP BY 2,3,4
+FROM detection_finding GROUP BY 2,3,4
 UNION ALL
 SELECT 'api_activity',      metadata.log_provider, metadata.log_name, metadata.reporter.name, COUNT(*), MIN(time), MAX(time)
-FROM ${catalog_name}.${gold_database}.api_activity GROUP BY 2,3,4
+FROM api_activity GROUP BY 2,3,4
 UNION ALL
 SELECT 'account_change',    metadata.log_provider, metadata.log_name, metadata.reporter.name, COUNT(*), MIN(time), MAX(time)
-FROM ${catalog_name}.${gold_database}.account_change GROUP BY 2,3,4
+FROM account_change GROUP BY 2,3,4
 ORDER BY events DESC
 
 -- COMMAND ----------
@@ -116,7 +116,7 @@ SELECT
   is_mfa,
   logon_type_id,
   raw_data
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 ORDER BY time DESC
 LIMIT 5
 
@@ -139,7 +139,7 @@ SELECT
   status,
   COUNT(*)                AS event_count,
   ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY metadata.log_name), 1) AS pct_of_source
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 GROUP BY metadata.log_name, activity_name, severity, severity_id, status
 ORDER BY log_source, event_count DESC
 
@@ -166,7 +166,7 @@ SELECT
   ROUND(100.0 * COUNT(is_mfa)                / COUNT(*), 1)    AS pct_is_mfa,
   ROUND(100.0 * COUNT(logon_type_id)         / COUNT(*), 1)    AS pct_logon_type,
   ROUND(100.0 * COUNT(metadata.log_provider) / COUNT(*), 1)    AS pct_log_provider
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 GROUP BY metadata.log_name
 ORDER BY total_events DESC
 
@@ -193,19 +193,19 @@ SELECT
   SUM(events)                                                                            AS total_events
 FROM (
   SELECT 'authentication' AS ocsf_table, metadata.log_provider, metadata.log_name, MIN(time) AS earliest, MAX(time) AS latest, COUNT(*) AS events
-  FROM ${catalog_name}.${gold_database}.authentication GROUP BY 2, 3
+  FROM authentication GROUP BY 2, 3
   UNION ALL
-  SELECT 'network_activity',  metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM ${catalog_name}.${gold_database}.network_activity  GROUP BY 2, 3
+  SELECT 'network_activity',  metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM network_activity  GROUP BY 2, 3
   UNION ALL
-  SELECT 'dns_activity',      metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM ${catalog_name}.${gold_database}.dns_activity      GROUP BY 2, 3
+  SELECT 'dns_activity',      metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM dns_activity      GROUP BY 2, 3
   UNION ALL
-  SELECT 'http_activity',     metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM ${catalog_name}.${gold_database}.http_activity     GROUP BY 2, 3
+  SELECT 'http_activity',     metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM http_activity     GROUP BY 2, 3
   UNION ALL
-  SELECT 'detection_finding', metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM ${catalog_name}.${gold_database}.detection_finding GROUP BY 2, 3
+  SELECT 'detection_finding', metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM detection_finding GROUP BY 2, 3
   UNION ALL
-  SELECT 'api_activity',      metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM ${catalog_name}.${gold_database}.api_activity      GROUP BY 2, 3
+  SELECT 'api_activity',      metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM api_activity      GROUP BY 2, 3
   UNION ALL
-  SELECT 'account_change',    metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM ${catalog_name}.${gold_database}.account_change    GROUP BY 2, 3
+  SELECT 'account_change',    metadata.log_provider, metadata.log_name, MIN(time), MAX(time), COUNT(*) FROM account_change    GROUP BY 2, 3
 )
 GROUP BY ocsf_table, log_provider, log_name
 ORDER BY mins_since_last_event DESC

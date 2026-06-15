@@ -21,11 +21,12 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name          = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database         = ocsf;  -- schema / database name
-SET lookback_hours        = 24;  -- lookback window in hours
-SET lag_threshold_minutes = 30;  -- ingestion lag alert threshold in minutes
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
+
+SET lookback_hours           = 24;  -- update as needed
+SET lag_threshold_minutes    = 30;  -- update as needed
 
 -- COMMAND ----------
 
@@ -53,7 +54,7 @@ lag_auth AS (
     ROUND(AVG((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60), 1) AS avg_lag_mins,
     ROUND(PERCENTILE_APPROX((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60, 0.95), 1) AS p95_lag_mins,
     MAX(time) AS latest_event, COUNT(*) AS event_count
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND metadata.processed_time IS NOT NULL
   GROUP BY metadata.log_name, metadata.log_provider
@@ -63,7 +64,7 @@ lag_net AS (
     ROUND(AVG((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60), 1),
     ROUND(PERCENTILE_APPROX((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60, 0.95), 1),
     MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.network_activity
+  FROM network_activity
   WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND metadata.processed_time IS NOT NULL
   GROUP BY metadata.log_name, metadata.log_provider
@@ -73,7 +74,7 @@ lag_dns AS (
     ROUND(AVG((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60), 1),
     ROUND(PERCENTILE_APPROX((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60, 0.95), 1),
     MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.dns_activity
+  FROM dns_activity
   WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND metadata.processed_time IS NOT NULL
   GROUP BY metadata.log_name, metadata.log_provider
@@ -83,7 +84,7 @@ lag_detect AS (
     ROUND(AVG((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60), 1),
     ROUND(PERCENTILE_APPROX((UNIX_TIMESTAMP(metadata.processed_time) - UNIX_TIMESTAMP(time)) / 60, 0.95), 1),
     MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.detection_finding
+  FROM detection_finding
   WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND metadata.processed_time IS NOT NULL
   GROUP BY metadata.log_name, metadata.log_provider
@@ -106,37 +107,37 @@ ORDER BY avg_lag_mins DESC
 -- COMMAND ----------
 
 SELECT DATE_TRUNC('hour', time) AS hour, 'authentication'     AS ocsf_table, metadata.log_name, COUNT(*) AS events
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'network_activity',          metadata.log_name, COUNT(*)
-FROM ${catalog_name}.${gold_database}.network_activity
+FROM network_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'dns_activity',              metadata.log_name, COUNT(*)
-FROM ${catalog_name}.${gold_database}.dns_activity
+FROM dns_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'http_activity',             metadata.log_name, COUNT(*)
-FROM ${catalog_name}.${gold_database}.http_activity
+FROM http_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'detection_finding',         metadata.log_name, COUNT(*)
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'api_activity',              metadata.log_name, COUNT(*)
-FROM ${catalog_name}.${gold_database}.api_activity
+FROM api_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY 1, 3
 UNION ALL
 SELECT DATE_TRUNC('hour', time), 'account_change',            metadata.log_name, COUNT(*)
-FROM ${catalog_name}.${gold_database}.account_change
+FROM account_change
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY 1, 3
 ORDER BY hour ASC, ocsf_table, log_name
@@ -161,7 +162,7 @@ SELECT
   ROUND(100.0 * COUNT(status_id)        / COUNT(*), 1)                 AS pct_status_id,
   ROUND(100.0 * COUNT(is_mfa)           / COUNT(*), 1)                 AS pct_is_mfa,
   ROUND(100.0 * COUNT(metadata.log_provider) / COUNT(*), 1)            AS pct_log_provider
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.log_name
 
@@ -176,7 +177,7 @@ SELECT
   ROUND(100.0 * COUNT(severity_id)          / COUNT(*), 1),
   ROUND(100.0 * COUNT(disposition_id)       / COUNT(*), 1),
   ROUND(100.0 * COUNT(metadata.log_provider) / COUNT(*), 1)
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.log_name
 
@@ -191,7 +192,7 @@ SELECT
   ROUND(100.0 * COUNT(rcode_id)             / COUNT(*), 1),
   ROUND(100.0 * COUNT(dst_endpoint.ip)      / COUNT(*), 1),
   ROUND(100.0 * COUNT(metadata.log_provider) / COUNT(*), 1)
-FROM ${catalog_name}.${gold_database}.dns_activity
+FROM dns_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.log_name
 
@@ -216,28 +217,28 @@ SELECT
   SUM(event_count)                                                               AS total_events
 FROM (
   SELECT 'authentication' AS ocsf_table, metadata.log_provider, metadata.log_name, MAX(time) AS latest_event, COUNT(*) AS event_count
-  FROM ${catalog_name}.${gold_database}.authentication GROUP BY metadata.log_provider, metadata.log_name
+  FROM authentication GROUP BY metadata.log_provider, metadata.log_name
   UNION ALL
   SELECT 'network_activity',   metadata.log_provider, metadata.log_name, MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.network_activity GROUP BY metadata.log_provider, metadata.log_name
+  FROM network_activity GROUP BY metadata.log_provider, metadata.log_name
   UNION ALL
   SELECT 'dns_activity',       metadata.log_provider, metadata.log_name, MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.dns_activity GROUP BY metadata.log_provider, metadata.log_name
+  FROM dns_activity GROUP BY metadata.log_provider, metadata.log_name
   UNION ALL
   SELECT 'http_activity',      metadata.log_provider, metadata.log_name, MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.http_activity GROUP BY metadata.log_provider, metadata.log_name
+  FROM http_activity GROUP BY metadata.log_provider, metadata.log_name
   UNION ALL
   SELECT 'detection_finding',  metadata.log_provider, metadata.log_name, MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.detection_finding GROUP BY metadata.log_provider, metadata.log_name
+  FROM detection_finding GROUP BY metadata.log_provider, metadata.log_name
   UNION ALL
   SELECT 'api_activity',       metadata.log_provider, metadata.log_name, MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.api_activity GROUP BY metadata.log_provider, metadata.log_name
+  FROM api_activity GROUP BY metadata.log_provider, metadata.log_name
   UNION ALL
   SELECT 'account_change',     metadata.log_provider, metadata.log_name, MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.account_change GROUP BY metadata.log_provider, metadata.log_name
+  FROM account_change GROUP BY metadata.log_provider, metadata.log_name
   UNION ALL
   SELECT 'file_hosting_activity', metadata.log_provider, metadata.log_name, MAX(time), COUNT(*)
-  FROM ${catalog_name}.${gold_database}.file_hosting_activity GROUP BY metadata.log_provider, metadata.log_name
+  FROM file_hosting_activity GROUP BY metadata.log_provider, metadata.log_name
 ) src
 GROUP BY ocsf_table, log_provider, log_name
 ORDER BY mins_since_last_event DESC
@@ -258,22 +259,22 @@ SELECT
   metadata.log_name                      AS log_source,
   COUNT(*)                               AS event_count,
   MAX(time)                              AS latest_event
-FROM ${catalog_name}.${gold_database}.authentication
+FROM authentication
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.reporter.name, metadata.log_name
 UNION ALL
 SELECT 'detection_finding', metadata.reporter.name, metadata.log_name, COUNT(*), MAX(time)
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.reporter.name, metadata.log_name
 UNION ALL
 SELECT 'api_activity', metadata.reporter.name, metadata.log_name, COUNT(*), MAX(time)
-FROM ${catalog_name}.${gold_database}.api_activity
+FROM api_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.reporter.name, metadata.log_name
 UNION ALL
 SELECT 'network_activity', metadata.reporter.name, metadata.log_name, COUNT(*), MAX(time)
-FROM ${catalog_name}.${gold_database}.network_activity
+FROM network_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.reporter.name, metadata.log_name
 ORDER BY latest_event DESC

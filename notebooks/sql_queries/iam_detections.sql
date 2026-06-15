@@ -20,10 +20,11 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name   = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database  = ocsf;  -- schema / database name
-SET lookback_hours = 24;  -- lookback window in hours
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
+
+SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -46,7 +47,7 @@ SELECT
   message,
   metadata.log_name               AS log_source,
   metadata.log_provider           AS log_provider
-FROM ${catalog_name}.${gold_database}.account_change
+FROM account_change
 WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND activity_id  = 1  -- Create
   AND (
@@ -75,7 +76,7 @@ WITH reactivated AS (
     actor.user.name                AS reactivated_by,
     src_endpoint.ip                 AS src_ip,
     metadata.log_name              AS log_source
-  FROM ${catalog_name}.${gold_database}.account_change
+  FROM account_change
   WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND activity_id  = 2  -- Enable
 ),
@@ -84,7 +85,7 @@ subsequent_auth AS (
     user.name      AS username,
     MIN(time)      AS first_login_after,
     COUNT(*)       AS login_count
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND status_id  = 1
   GROUP BY user.name
@@ -125,7 +126,7 @@ SELECT
   COUNT(DISTINCT user.name)               AS distinct_targets,
   COLLECT_SET(user.name)                  AS target_accounts,
   metadata.log_name                       AS log_source
-FROM ${catalog_name}.${gold_database}.account_change
+FROM account_change
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND actor.user.name IS NOT NULL
 GROUP BY window(time, '30 minutes'), actor.user.name, src_endpoint.ip,
@@ -154,7 +155,7 @@ SELECT
   src_endpoint.ip                   AS src_ip,
   metadata.log_name                AS log_source,
   metadata.log_provider            AS log_provider
-FROM ${catalog_name}.${gold_database}.group_management
+FROM group_management
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND activity_id = 2  -- Add Member
   AND (
@@ -189,7 +190,7 @@ SELECT
   activity_name,
   src_endpoint.ip                   AS src_ip,
   metadata.log_name                AS log_source
-FROM ${catalog_name}.${gold_database}.account_change
+FROM account_change
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND (HOUR(time) < 7 OR HOUR(time) >= 19 OR DAYOFWEEK(time) IN (1, 7))
 
@@ -205,7 +206,7 @@ SELECT
   activity_name,
   src_endpoint.ip,
   metadata.log_name
-FROM ${catalog_name}.${gold_database}.group_management
+FROM group_management
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND (HOUR(time) < 7 OR HOUR(time) >= 19 OR DAYOFWEEK(time) IN (1, 7))
 
@@ -237,7 +238,7 @@ SELECT
   cloud.region                     AS cloud_region,
   metadata.log_name                AS log_source,
   metadata.log_provider            AS log_provider
-FROM ${catalog_name}.${gold_database}.api_activity
+FROM api_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND (
     LOWER(api.operation) LIKE '%delete%'

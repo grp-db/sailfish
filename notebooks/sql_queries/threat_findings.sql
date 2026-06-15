@@ -22,10 +22,11 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name   = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database  = ocsf;  -- schema / database name
-SET lookback_hours = 24;  -- lookback window in hours
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
+
+SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -50,7 +51,7 @@ SELECT
   finding_info.uid                          AS finding_id,
   metadata.log_name                         AS log_source,
   metadata.log_provider                     AS log_provider
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 WHERE time       >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND severity_id >= 4  -- High and above
   AND status_id NOT IN (3, 4)  -- Exclude Suppressed and Resolved
@@ -77,7 +78,7 @@ SELECT
   COUNT(CASE WHEN status_id = 1 THEN 1 END)         AS new_count,
   COUNT(CASE WHEN status_id = 2 THEN 1 END)         AS in_progress_count,
   COUNT(CASE WHEN status_id IN (3,4) THEN 1 END)    AS closed_count
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY metadata.log_provider, metadata.log_name, severity_id, severity
 ORDER BY severity_id DESC, finding_count DESC
@@ -104,7 +105,7 @@ SELECT
   ROUND((UNIX_TIMESTAMP(MAX(time)) - UNIX_TIMESTAMP(MIN(time))) / 3600, 1) AS hours_active,
   COUNT(DISTINCT status)                    AS status_transitions,
   metadata.log_name                         AS log_source
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND status_id NOT IN (3, 4)
 GROUP BY device.hostname, finding_info.title, severity, severity_id, metadata.log_name
@@ -132,7 +133,7 @@ SELECT
   MAX(severity)                              AS max_severity,
   MIN(time)                                  AS first_seen,
   MAX(time)                                  AS last_seen
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 LATERAL VIEW EXPLODE(finding_info.attacks) atk AS attack
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND finding_info.attacks IS NOT NULL
@@ -162,7 +163,7 @@ SELECT
   finding_info.last_seen_time                   AS last_seen,
   status,
   metadata.log_provider                         AS scanner
-FROM ${catalog_name}.${gold_database}.vulnerability_finding
+FROM vulnerability_finding
 LATERAL VIEW EXPLODE(vulnerabilities) v AS vuln
 WHERE time       >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND severity_id >= 4
@@ -191,7 +192,7 @@ SELECT
   message,
   metadata.log_provider                         AS dlp_tool,
   metadata.log_name                             AS log_source
-FROM ${catalog_name}.${gold_database}.data_security_finding
+FROM data_security_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 ORDER BY severity_id DESC, time DESC
 
@@ -211,7 +212,7 @@ SELECT
   severity_id,
   severity,
   COUNT(*)                                      AS finding_count
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY DATE_TRUNC('hour', time), severity_id, severity
 
@@ -223,7 +224,7 @@ SELECT
   severity_id,
   severity,
   COUNT(*)
-FROM ${catalog_name}.${gold_database}.vulnerability_finding
+FROM vulnerability_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY DATE_TRUNC('hour', time), severity_id, severity
 
@@ -235,7 +236,7 @@ SELECT
   severity_id,
   severity,
   COUNT(*)
-FROM ${catalog_name}.${gold_database}.data_security_finding
+FROM data_security_finding
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 GROUP BY DATE_TRUNC('hour', time), severity_id, severity
 

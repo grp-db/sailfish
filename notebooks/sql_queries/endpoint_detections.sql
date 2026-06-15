@@ -18,10 +18,11 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name   = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database  = ocsf;  -- schema / database name
-SET lookback_hours = 24;  -- lookback window in hours
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
+
+SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -46,7 +47,7 @@ SELECT
   activity_name,
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
-FROM ${catalog_name}.${gold_database}.process_activity
+FROM process_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND (
     LOWER(process.name) IN ('powershell.exe','pwsh.exe','cmd.exe','wscript.exe',
@@ -89,7 +90,7 @@ SELECT
   process.cmd_line                  AS child_cmdline,
   COUNT(*) OVER (PARTITION BY actor.process.name, process.name) AS pair_frequency,
   metadata.log_provider             AS edr_tool
-FROM ${catalog_name}.${gold_database}.process_activity
+FROM process_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND actor.process.name IS NOT NULL
   AND (
@@ -122,7 +123,7 @@ SELECT
   activity_name,
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
-FROM ${catalog_name}.${gold_database}.script_activity
+FROM script_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND (
     LOWER(script.content) LIKE '%frombase64string%'
@@ -156,7 +157,7 @@ SELECT
   activity_name,
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
-FROM ${catalog_name}.${gold_database}.file_activity
+FROM file_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND (
     LOWER(file.path) LIKE '%ntds.dit%'
@@ -196,7 +197,7 @@ SELECT
   activity_name,
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
-FROM ${catalog_name}.${gold_database}.scheduled_job_activity
+FROM scheduled_job_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND activity_id IN (1, 2)  -- Create or Update
   AND (
@@ -233,7 +234,7 @@ SELECT
   message,
   metadata.log_provider             AS edr_tool,
   metadata.log_name                 AS log_source
-FROM ${catalog_name}.${gold_database}.kernel_extension_activity
+FROM kernel_extension_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
 ORDER BY severity_id DESC, time DESC
 
@@ -260,7 +261,7 @@ SELECT
   MIN(time)                                  AS first_seen,
   MAX(time)                                  AS last_seen,
   metadata.log_provider                      AS edr_tool
-FROM ${catalog_name}.${gold_database}.file_activity
+FROM file_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND activity_id IN (2, 5)  -- Write or Rename
 GROUP BY window(time, '5 minutes'), device.hostname, device.ip,

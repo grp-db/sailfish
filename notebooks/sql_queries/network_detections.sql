@@ -20,10 +20,11 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name   = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database  = ocsf;  -- schema / database name
-SET lookback_hours = 24;  -- lookback window in hours
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
+
+SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -50,7 +51,7 @@ SELECT
   MIN(time)                                                    AS first_seen,
   MAX(time)                                                    AS last_seen,
   metadata.log_name                                            AS log_source
-FROM ${catalog_name}.${gold_database}.dns_activity
+FROM dns_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND query.hostname IS NOT NULL
 GROUP BY src_endpoint.ip, REVERSE(SPLIT(REVERSE(query.hostname), '\\.', 3)[2]), metadata.log_name
@@ -79,7 +80,7 @@ SELECT
   MIN(time)                               AS first_seen,
   MAX(time)                               AS last_seen,
   metadata.log_name                       AS log_source
-FROM ${catalog_name}.${gold_database}.dns_activity
+FROM dns_activity
 WHERE time    >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND rcode_id = 3
 GROUP BY src_endpoint.ip, metadata.log_name
@@ -110,7 +111,7 @@ SELECT
   MIN(time)                                                  AS first_seen,
   MAX(time)                                                  AS last_seen,
   metadata.log_name                                          AS log_source
-FROM ${catalog_name}.${gold_database}.http_activity
+FROM http_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND http_response.code >= 400
 GROUP BY src_endpoint.ip, dst_endpoint.ip, dst_endpoint.hostname,
@@ -138,7 +139,7 @@ SELECT
   MIN(time)                                  AS first_seen,
   MAX(time)                                  AS last_seen,
   metadata.log_name                          AS log_source
-FROM ${catalog_name}.${gold_database}.http_activity
+FROM http_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND (
     LOWER(http_request.user_agent) LIKE '%sqlmap%'
@@ -177,7 +178,7 @@ SELECT
   MIN(time)                                                    AS first_seen,
   MAX(time)                                                    AS last_seen,
   metadata.log_name                                            AS log_source
-FROM ${catalog_name}.${gold_database}.network_activity
+FROM network_activity
 WHERE time                        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND connection_info.direction_id  = 2  -- Outbound
   AND traffic.bytes_out IS NOT NULL
@@ -205,7 +206,7 @@ SELECT
   MIN(time)                                AS first_seen,
   MAX(time)                                AS last_seen,
   metadata.log_name                        AS log_source
-FROM ${catalog_name}.${gold_database}.network_activity
+FROM network_activity
 WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND action_id  = 2
 GROUP BY src_endpoint.ip, dst_endpoint.ip, dst_endpoint.port,
@@ -233,7 +234,7 @@ SELECT
   MIN(time)                                AS first_seen,
   MAX(time)                                AS last_seen,
   metadata.log_name                        AS log_source
-FROM ${catalog_name}.${gold_database}.network_activity
+FROM network_activity
 WHERE time                        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
   AND connection_info.direction_id  = 3  -- Lateral
 GROUP BY src_endpoint.ip, metadata.log_name

@@ -18,11 +18,12 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name     = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database    = ocsf;  -- schema / database name
-SET interval_minutes = 10;  -- lookback interval (minutes) — match your alert schedule
-SET min_severity_id  = 4;  -- minimum severity ID (4=High, 5=Critical)
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
+
+SET interval_minutes         = 10;  -- update as needed
+SET min_severity_id          = 4;  -- update as needed
 
 -- COMMAND ----------
 
@@ -47,7 +48,7 @@ SELECT
   metadata.log_provider             AS source,
   metadata.log_name                 AS log_name,
   COUNT(*) OVER ()                  AS count
-FROM ${catalog_name}.${gold_database}.detection_finding
+FROM detection_finding
 WHERE activity_name = 'Create'
   AND time          >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
   AND severity_id   >= ${min_severity_id}
@@ -76,7 +77,7 @@ SELECT
   vuln.is_fix_available             AS fix_available,
   metadata.log_provider             AS scanner,
   COUNT(*) OVER ()                  AS count
-FROM ${catalog_name}.${gold_database}.vulnerability_finding
+FROM vulnerability_finding
 LATERAL VIEW EXPLODE(vulnerabilities) v AS vuln
 WHERE activity_name = 'Create'
   AND time          >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
@@ -106,7 +107,7 @@ SELECT
   metadata.log_provider             AS dlp_tool,
   metadata.log_name                 AS log_name,
   COUNT(*) OVER ()                  AS count
-FROM ${catalog_name}.${gold_database}.data_security_finding
+FROM data_security_finding
 WHERE activity_name = 'Create'
   AND time          >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
 ORDER BY severity_id DESC, time DESC
@@ -129,15 +130,15 @@ SELECT
   COUNT(*)                                          AS total_count,
   MAX(time)                                         AS latest_finding
 FROM (
-  SELECT time, severity_id FROM ${catalog_name}.${gold_database}.detection_finding
+  SELECT time, severity_id FROM detection_finding
   WHERE activity_name = 'Create'
     AND time >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
   UNION ALL
-  SELECT time, severity_id FROM ${catalog_name}.${gold_database}.vulnerability_finding
+  SELECT time, severity_id FROM vulnerability_finding
   WHERE activity_name = 'Create'
     AND time >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
   UNION ALL
-  SELECT time, severity_id FROM ${catalog_name}.${gold_database}.data_security_finding
+  SELECT time, severity_id FROM data_security_finding
   WHERE activity_name = 'Create'
     AND time >= CURRENT_TIMESTAMP() - INTERVAL ${interval_minutes} MINUTES
 )

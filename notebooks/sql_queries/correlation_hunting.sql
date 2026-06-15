@@ -18,11 +18,11 @@
 
 -- COMMAND ----------
 
--- ── Configuration ── update these values then run this cell ──────────────
-SET catalog_name   = dsl_lite;  -- catalog containing your OCSF gold tables
-SET gold_database  = ocsf;  -- schema / database name
-SET lookback_hours = 24;  -- lookback window in hours
--- SET pivot_user = someuser@example.com;  -- optional: uncomment to filter to a specific user
+-- ── Configuration ── update catalog/schema then run this cell ─────────────
+USE CATALOG dsl_lite;
+USE SCHEMA ocsf;
+
+SET lookback_hours           = 24;  -- update as needed
 
 -- COMMAND ----------
 
@@ -43,7 +43,7 @@ WITH logins AS (
     src_endpoint.location.country AS login_country,
     is_mfa,
     metadata.log_name AS auth_source
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND status_id  = 1
     AND (TRIM('${pivot_user}') = '' OR user.name = '${pivot_user}')
@@ -63,7 +63,7 @@ SELECT
   ROUND((UNIX_TIMESTAMP(a.time) - UNIX_TIMESTAMP(l.login_time)) / 60, 1) AS mins_after_login,
   a.metadata.log_name                                                 AS api_source
 FROM logins l
-JOIN ${catalog_name}.${gold_database}.api_activity a
+JOIN api_activity a
   ON  a.actor.user.name = l.username
   AND a.time BETWEEN l.login_time AND l.login_time + INTERVAL 1 HOUR
 ORDER BY l.username, l.login_time, a.time
@@ -85,7 +85,7 @@ WITH logins AS (
     time             AS login_time,
     src_endpoint.ip  AS src_ip,
     metadata.log_name AS auth_source
-  FROM ${catalog_name}.${gold_database}.authentication
+  FROM authentication
   WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND status_id  = 1
     AND src_endpoint.ip IS NOT NULL
@@ -104,7 +104,7 @@ SELECT
   ROUND(n.traffic.bytes_out / 1024.0 / 1024, 2)                           AS mb_sent,
   ROUND((UNIX_TIMESTAMP(n.time) - UNIX_TIMESTAMP(l.login_time)) / 60, 1)  AS mins_after_login
 FROM logins l
-JOIN ${catalog_name}.${gold_database}.network_activity n
+JOIN network_activity n
   ON  n.src_endpoint.ip = l.src_ip
   AND n.time BETWEEN l.login_time AND l.login_time + INTERVAL 30 MINUTES
   AND n.connection_info.direction_id = 2  -- Outbound
@@ -132,7 +132,7 @@ WITH alerts AS (
     device.ip                AS host_ip,
     actor.user.name          AS alerted_user,
     metadata.log_provider    AS detection_source
-  FROM ${catalog_name}.${gold_database}.detection_finding
+  FROM detection_finding
   WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND severity_id >= 4
 )
@@ -150,7 +150,7 @@ SELECT
   ROUND((UNIX_TIMESTAMP(al.alert_time) - UNIX_TIMESTAMP(au.time)) / 60, 1)    AS mins_before_alert,
   au.metadata.log_name                                                         AS auth_source
 FROM alerts al
-LEFT JOIN ${catalog_name}.${gold_database}.authentication au
+LEFT JOIN authentication au
   ON  (au.user.name = al.alerted_user OR au.src_endpoint.ip = al.host_ip)
   AND au.time BETWEEN al.alert_time - INTERVAL 2 HOURS AND al.alert_time
   AND au.status_id = 1
@@ -174,7 +174,7 @@ WITH new_accounts AS (
     actor.user.name  AS created_by,
     src_endpoint.ip  AS admin_src_ip,
     metadata.log_name AS iam_source
-  FROM ${catalog_name}.${gold_database}.account_change
+  FROM account_change
   WHERE time        >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND activity_id  = 1  -- Create
 )
@@ -190,7 +190,7 @@ SELECT
   ROUND((UNIX_TIMESTAMP(a.time) - UNIX_TIMESTAMP(n.created_time)) / 60, 1)     AS mins_to_first_login,
   a.metadata.log_name                                                           AS auth_source
 FROM new_accounts n
-JOIN ${catalog_name}.${gold_database}.authentication a
+JOIN authentication a
   ON  a.user.name   = n.username
   AND a.time BETWEEN n.created_time AND n.created_time + INTERVAL 1 HOUR
   AND a.status_id   = 1
@@ -215,7 +215,7 @@ WITH sensitive_apis AS (
     src_endpoint.ip    AS src_ip,
     cloud.provider     AS cloud_provider,
     metadata.log_name  AS api_source
-  FROM ${catalog_name}.${gold_database}.api_activity
+  FROM api_activity
   WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND (
       LOWER(api.operation) LIKE '%getobject%'
@@ -236,7 +236,7 @@ SELECT
   ROUND((UNIX_TIMESTAMP(f.time) - UNIX_TIMESTAMP(s.api_time)) / 60, 1) AS mins_between,
   f.metadata.log_name  AS file_source
 FROM sensitive_apis s
-JOIN ${catalog_name}.${gold_database}.file_hosting_activity f
+JOIN file_hosting_activity f
   ON  f.actor.user.name = s.username
   AND f.time BETWEEN s.api_time AND s.api_time + INTERVAL 30 MINUTES
 ORDER BY s.username, s.api_time, f.time
@@ -259,7 +259,7 @@ WITH dns_resolutions AS (
     query.hostname    AS queried_domain,
     answers           AS resolved_answers,
     metadata.log_name AS dns_source
-  FROM ${catalog_name}.${gold_database}.dns_activity
+  FROM dns_activity
   WHERE time >= CURRENT_TIMESTAMP() - INTERVAL ${lookback_hours} HOURS
     AND rcode_id  = 0  -- NoError (successful resolution)
     AND answers   IS NOT NULL
@@ -275,7 +275,7 @@ SELECT
   ROUND((UNIX_TIMESTAMP(n.time) - UNIX_TIMESTAMP(d.query_time)) / 60, 1)  AS mins_after_query,
   n.metadata.log_name                                                      AS net_source
 FROM dns_resolutions d
-JOIN ${catalog_name}.${gold_database}.network_activity n
+JOIN network_activity n
   ON  n.src_endpoint.ip = d.querying_host
   AND n.time BETWEEN d.query_time AND d.query_time + INTERVAL 5 MINUTES
 ORDER BY d.querying_host, d.query_time, n.time
