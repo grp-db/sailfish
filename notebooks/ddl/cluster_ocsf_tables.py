@@ -158,17 +158,19 @@ _EXTRA_STATS_OVERRIDES = {
 
 # COMMAND ----------
 
-# Set delta.dataSkippingStatsColumns to top-level cluster keys + high-value filter columns.
-# This bypasses the default 32-column stats window so columns at positions 33-46
-# (severity_id, type_uid, etc.) get min/max stats for file pruning.
-# Dot-notation paths (user.name, src_endpoint.ip, query.hostname) are valid CLUSTER BY
-# keys but are NOT supported in dataSkippingStatsColumns — excluded here.
+# Set delta.dataSkippingStatsColumns to cluster keys + high-value filter columns.
+# For dot-notation cluster keys (user.name, src_endpoint.ip, query.hostname), we add
+# the parent top-level struct name (user, src_endpoint, query) instead of the full path.
+# These structs contain only primitive sub-fields so they are not ARRAY/VARIANT blocked.
+# Adding the parent struct may cause Delta to collect sub-field stats including the
+# nested cluster key, enabling CLUSTER BY to validate the column in the stats schema.
 print("Setting dataSkippingStatsColumns...\n")
 for table, cluster_cols in CLUSTER_CONFIG.items():
-    fq         = f"`{catalog_name}`.`{gold_database}`.{table}"
-    extra      = _EXTRA_STATS_OVERRIDES.get(table, _DEFAULT_EXTRA_STATS)
-    flat_keys  = [c for c in cluster_cols if "." not in c]  # dot-notation paths not supported in dataSkippingStatsColumns
-    stats_cols = flat_keys + [c for c in extra if c not in flat_keys]
+    fq            = f"`{catalog_name}`.`{gold_database}`.{table}"
+    extra         = _EXTRA_STATS_OVERRIDES.get(table, _DEFAULT_EXTRA_STATS)
+    flat_keys     = [c for c in cluster_cols if "." not in c]
+    parent_structs = list(dict.fromkeys(c.split(".")[0] for c in cluster_cols if "." in c))
+    stats_cols    = flat_keys + parent_structs + [c for c in extra if c not in flat_keys and c not in parent_structs]
     stats_list = ",".join(stats_cols)
     try:
         spark.sql(
