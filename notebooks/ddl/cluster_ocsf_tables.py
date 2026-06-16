@@ -10,47 +10,41 @@ What this does:
   making multi-predicate queries (time + severity + activity + user/IP) fast at scale.
   Max 4 columns recommended — more degrades Hilbert curve resolution.
 
-  OCSF tables have 35-46 top-level columns. Delta's default stats window is 32, so
-  useful columns like severity_id (pos 33-41 in finding/auth tables) fall outside it.
-  We explicitly set delta.dataSkippingStatsColumns to the 4 cluster key columns
-  plus 4 high-value filter columns (action_id, disposition_id, status_id, type_uid),
-  all primitives, no ARRAY/VARIANT — so Delta collects stats for those specific paths
-  regardless of their position in the schema.
+  With Predictive Optimization enabled on Unity Catalog, there is no 32-column stats
+  limit — PO intelligently selects stats columns based on query patterns. Do NOT set
+  delta.dataSkippingStatsColumns manually; it restricts what PO can manage.
+  This notebook UNSETs that property on all tables if previously set.
 
-Cluster key + dataSkippingStatsColumns constraints (Delta hard limit — no workaround):
+Cluster key constraints (Delta hard limit — no workaround):
   Sub-fields of a STRUCT that contains ARRAY, MAP, or VARIANT at any depth cannot be
-  used as cluster keys OR listed in delta.dataSkippingStatsColumns. Both features use
-  the same underlying Parquet stats engine, so the restriction is identical. Affected
-  columns in this schema:
+  used as cluster keys because Delta cannot collect min/max statistics on those columns.
+  Affected columns in this schema:
 
     metadata.*  — blocked by 3 fields inside the metadata STRUCT:
       profiles:             ARRAY<STRING>       (OCSF profile tags applied to the event)
       data_classifications: ARRAY<STRUCT<...>>  (data classification labels)
       tags:                 VARIANT             (flexible key-value tagging)
     Removing or moving those 3 fields out of metadata would unblock all metadata.*
-    paths (log_name, reporter.name, etc.) for both clustering and stats with no other
-    DDL changes needed.
+    paths (log_name, reporter.name, etc.) for clustering with no other DDL changes.
 
     device.*  — blocked by:
       groups: ARRAY<STRUCT<name, privileges, type, uid>>
 
-  Safe dot-notation paths (parent STRUCT has only primitives / nested-primitive STRUCTs,
-  no ARRAY/VARIANT at any depth):
+  Safe dot-notation paths (parent STRUCT has only primitives — no ARRAY/VARIANT):
     user.name, src_endpoint.ip, dst_endpoint.ip, query.hostname
 
 OPTIMIZE:
-  If Databricks Predictive Optimization is enabled on the catalog, leave run_optimize=NO.
-  Predictive Optimization schedules OPTIMIZE automatically as data accumulates.
-  Set run_optimize=YES to force an immediate rewrite of existing files — required after
-  clearing the old dataSkippingStatsColumns property so existing file stats are rebuilt
-  with the correct schema before liquid clustering takes effect.
+  Set run_optimize=YES on first run to rewrite existing files and bootstrap cluster key
+  stats before CLUSTER BY is applied. OPTIMIZE runs before CLUSTER BY in this notebook.
+  After the initial run, leave run_optimize=NO — Predictive Optimization handles ongoing
+  file compaction automatically.
 """
 
 # COMMAND ----------
 
 dbutils.widgets.text("catalog_name", "dsl_lite", "Catalog")
 dbutils.widgets.text("gold_database", "ocsf", "Gold Database")
-dbutils.widgets.dropdown("run_optimize", "NO", ["YES", "NO"], "Run OPTIMIZE (leave NO if Predictive Optimization is enabled)")
+dbutils.widgets.dropdown("run_optimize", "NO", ["YES", "NO"], "Run OPTIMIZE before CLUSTER BY (YES on first run)")
 
 # COMMAND ----------
 
@@ -70,11 +64,10 @@ print(f"Optimize: {run_optimize}")
 # MAGIC All tables share 2 common keys, then add 2 table-specific keys (max 4 total).
 # MAGIC
 # MAGIC **Why not `metadata.log_name` / `metadata.reporter.name`?**
-# MAGIC Delta cannot cluster on — or collect min/max stats for — sub-fields of a STRUCT that
-# MAGIC contains `ARRAY` or `VARIANT` at any depth. The `metadata` STRUCT has
-# MAGIC `profiles: ARRAY<STRING>`, `data_classifications: ARRAY<STRUCT<...>>`, and `tags: VARIANT`,
-# MAGIC which blocks all `metadata.*` paths from both `CLUSTER BY` and `dataSkippingStatsColumns`.
-# MAGIC `device.*` is similarly blocked (`groups: ARRAY<...>`).
+# MAGIC Delta cannot cluster on sub-fields of a STRUCT that contains `ARRAY` or `VARIANT`
+# MAGIC at any depth. The `metadata` STRUCT has `profiles: ARRAY<STRING>`,
+# MAGIC `data_classifications: ARRAY<STRUCT<...>>`, and `tags: VARIANT`,
+# MAGIC which blocks all `metadata.*` paths. `device.*` is similarly blocked (`groups: ARRAY<...>`).
 # MAGIC
 # MAGIC | Common keys (all 23 tables) | Rationale |
 # MAGIC |-----------------------------|-----------|
@@ -122,7 +115,7 @@ CLUSTER_CONFIG = {
     "process_activity":          ["time", "severity_id", "activity_id", "status_id"],
     "script_activity":           ["time", "severity_id", "activity_id", "status_id"],
     "scheduled_job_activity":    ["time", "severity_id", "activity_id", "status_id"],
-    "kernel_extension_activity": ["time", "severity_id", "activity_id", "type_uid"],
+    "kernel_extension_activity": ["time", "severity_id", "activity_id", "type_uid"],  # no status_id
 
     # ── Findings (category_uid: 2) ────────────────────────────────────────────
     # severity_id already common — use disposition_id (detected/blocked/remediated) + activity_id
@@ -139,47 +132,54 @@ CLUSTER_CONFIG = {
     "file_hosting_activity": ["time", "severity_id", "activity_id", "src_endpoint.ip"],
 }
 
-# Extra stats columns collected beyond the 4 cluster keys.
-# These support the most common filter predicates that are NOT already cluster keys.
-# All entries must be primitive-type columns — same ARRAY/VARIANT constraint as CLUSTER BY.
-_DEFAULT_EXTRA_STATS = ["action_id", "disposition_id", "status_id", "type_uid"]
+# COMMAND ----------
 
-# Tables that don't have all 4 extra stats columns.
-_EXTRA_STATS_OVERRIDES = {
-    "kernel_extension_activity": ["type_uid"],                             # no action_id / disposition_id / status_id
-    "authorize_session":         ["action_id", "status_id", "type_uid"],   # no disposition_id
-    "data_security_finding":     ["action_id", "disposition_id", "status_id"],  # no type_uid
-    "vulnerability_finding":     ["action_id", "disposition_id", "status_id"],  # no type_uid
-}
+# MAGIC %md
+# MAGIC ## Step 1 — Unset dataSkippingStatsColumns
+# MAGIC
+# MAGIC Predictive Optimization intelligently manages stats with no 32-column limit.
+# MAGIC Manually setting `delta.dataSkippingStatsColumns` overrides PO and restricts
+# MAGIC which columns get stats. Unset it on all tables so PO takes full control.
 
 # COMMAND ----------
 
-# MAGIC %md ## Apply CLUSTER BY
-
-# COMMAND ----------
-
-# Set delta.dataSkippingStatsColumns to cluster keys + high-value filter columns.
-# For dot-notation cluster keys (user.name, src_endpoint.ip, query.hostname), we add
-# the parent top-level struct name (user, src_endpoint, query) instead of the full path.
-# These structs contain only primitive sub-fields so they are not ARRAY/VARIANT blocked.
-# Adding the parent struct may cause Delta to collect sub-field stats including the
-# nested cluster key, enabling CLUSTER BY to validate the column in the stats schema.
-print("Setting dataSkippingStatsColumns...\n")
-for table, cluster_cols in CLUSTER_CONFIG.items():
-    fq            = f"`{catalog_name}`.`{gold_database}`.{table}"
-    extra         = _EXTRA_STATS_OVERRIDES.get(table, _DEFAULT_EXTRA_STATS)
-    flat_keys     = [c for c in cluster_cols if "." not in c]
-    parent_structs = list(dict.fromkeys(c.split(".")[0] for c in cluster_cols if "." in c))
-    stats_cols    = flat_keys + parent_structs + [c for c in extra if c not in flat_keys and c not in parent_structs]
-    stats_list = ",".join(stats_cols)
+print("Unsetting dataSkippingStatsColumns (returning stats management to Predictive Optimization)...\n")
+for table in CLUSTER_CONFIG:
+    fq = f"`{catalog_name}`.`{gold_database}`.{table}"
     try:
-        spark.sql(
-            f"ALTER TABLE {fq} SET TBLPROPERTIES "
-            f"('delta.dataSkippingStatsColumns' = '{stats_list}')"
-        )
-        print(f"  ✅ {table}  →  {stats_list}")
+        spark.sql(f"ALTER TABLE {fq} UNSET TBLPROPERTIES IF EXISTS ('delta.dataSkippingStatsColumns')")
+        print(f"  ✅ {table}")
     except Exception as e:
         print(f"  ⚠️  {table}: {e}")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 2 — OPTIMIZE (first run only)
+# MAGIC
+# MAGIC Run with `run_optimize = YES` on the first execution to rewrite existing files so
+# MAGIC Predictive Optimization can collect stats for all columns — including cluster keys
+# MAGIC — before `CLUSTER BY` is applied. After the initial run leave this `NO`; PO handles
+# MAGIC ongoing compaction automatically.
+
+# COMMAND ----------
+
+if run_optimize:
+    print("Running OPTIMIZE on all tables (bootstrapping stats for cluster keys)...\n")
+    for table in CLUSTER_CONFIG:
+        fq = f"`{catalog_name}`.`{gold_database}`.{table}"
+        try:
+            spark.sql(f"OPTIMIZE {fq}")
+            print(f"  ✅ {table}")
+        except Exception as e:
+            print(f"  ❌ {table}: {e}")
+else:
+    print("OPTIMIZE skipped (run_optimize = NO).")
+    print("If CLUSTER BY fails with MISSING_STATS below, re-run with run_optimize = YES.")
+
+# COMMAND ----------
+
+# MAGIC %md ## Step 3 — Apply CLUSTER BY
 
 # COMMAND ----------
 
@@ -199,32 +199,6 @@ if errors:
     print(f"\n⚠️  {len(errors)} table(s) failed:")
     for tbl, err in errors:
         print(f"    {tbl}: {err}")
+    print("\nIf errors are MISSING_STATS: re-run this notebook with run_optimize = YES.")
 else:
     print(f"\n✅ All {len(CLUSTER_CONFIG)} tables configured")
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC ## OPTIMIZE (optional)
-# MAGIC
-# MAGIC If **Predictive Optimization** is enabled on this catalog, leave `run_optimize = NO`.
-# MAGIC Databricks will schedule OPTIMIZE automatically as new data lands.
-# MAGIC
-# MAGIC Set `run_optimize = YES` only if you need to force an immediate rewrite of existing
-# MAGIC files — for example, after initial table population or a bulk backfill.
-# MAGIC Liquid clustering OPTIMIZE is incremental — safe to interrupt and resume.
-
-# COMMAND ----------
-
-if run_optimize:
-    print("Running OPTIMIZE on all clustered tables...")
-    for table in CLUSTER_CONFIG.keys():
-        fq = f"`{catalog_name}`.`{gold_database}`.{table}"
-        try:
-            spark.sql(f"OPTIMIZE {fq}")
-            print(f"  ✅ {table}")
-        except Exception as e:
-            print(f"  ❌ {table}: {e}")
-else:
-    print("OPTIMIZE skipped (run_optimize = NO).")
-    print("Predictive Optimization will handle file compaction automatically.")
