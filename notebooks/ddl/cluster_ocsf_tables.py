@@ -39,8 +39,9 @@ Cluster key constraints (Delta hard limit — no workaround):
 OPTIMIZE:
   If Databricks Predictive Optimization is enabled on the catalog, leave run_optimize=NO.
   Predictive Optimization schedules OPTIMIZE automatically as data accumulates.
-  Only set run_optimize=YES to force an immediate rewrite of existing files
-  (e.g. after a bulk backfill or initial table population).
+  Set run_optimize=YES to force an immediate rewrite of existing files — required after
+  clearing the old dataSkippingStatsColumns property so existing file stats are rebuilt
+  with the correct schema before liquid clustering takes effect.
 """
 
 # COMMAND ----------
@@ -107,7 +108,7 @@ CLUSTER_CONFIG = {
     "http_activity":     ["time", "severity_id", "activity_id", "src_endpoint.ip"],
     "dns_activity":      ["time", "severity_id", "activity_id", "query.hostname"],
     "dhcp_activity":     ["time", "severity_id", "activity_id", "src_endpoint.ip"],
-    "ssh_activity":      ["time", "severity_id", "activity_id", "user.name"],
+    "ssh_activity":      ["time", "severity_id", "activity_id", "src_endpoint.ip"],
     "email_activity":    ["time", "severity_id", "activity_id", "src_endpoint.ip"],
 
     # ── System Activity (category_uid: 1) ─────────────────────────────────────
@@ -117,7 +118,7 @@ CLUSTER_CONFIG = {
     "process_activity":          ["time", "severity_id", "activity_id", "status_id"],
     "script_activity":           ["time", "severity_id", "activity_id", "status_id"],
     "scheduled_job_activity":    ["time", "severity_id", "activity_id", "status_id"],
-    "kernel_extension_activity": ["time", "severity_id", "activity_id", "status_id"],
+    "kernel_extension_activity": ["time", "severity_id", "activity_id", "type_uid"],
 
     # ── Findings (category_uid: 2) ────────────────────────────────────────────
     # severity_id already common — use disposition_id (detected/blocked/remediated) + activity_id
@@ -137,6 +138,22 @@ CLUSTER_CONFIG = {
 # COMMAND ----------
 
 # MAGIC %md ## Apply CLUSTER BY
+
+# COMMAND ----------
+
+# Remove any residual delta.dataSkippingStatsColumns property set by older versions of
+# this script. If that property is present, Delta restricts the stats schema to a fixed
+# column list and will refuse to accept new cluster keys not in that list
+# (DELTA_CLUSTERING_COLUMN_MISSING_STATS). Unsetting it restores automatic stats
+# collection for the first 32 columns plus all liquid-cluster key columns.
+print("Clearing residual dataSkippingStatsColumns property...\n")
+for table in CLUSTER_CONFIG:
+    fq = f"`{catalog_name}`.`{gold_database}`.{table}"
+    try:
+        spark.sql(f"ALTER TABLE {fq} UNSET TBLPROPERTIES IF EXISTS ('delta.dataSkippingStatsColumns')")
+        print(f"  ✅ {table}")
+    except Exception as e:
+        print(f"  ⚠️  {table}: {e}")
 
 # COMMAND ----------
 
