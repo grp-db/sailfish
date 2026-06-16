@@ -10,12 +10,11 @@ What this does:
   making multi-predicate queries (time + severity + activity + user/IP) fast at scale.
   Max 4 columns recommended — more degrades Hilbert curve resolution.
 
-  Liquid clustering automatically tracks min/max stats for cluster keys regardless of
-  column position in the schema (no 32-column window limit applies to cluster keys).
-
-  Do NOT manually set delta.dataSkippingStatsColumns on a liquid-clustered table.
-  Databricks manages those stats internally; manual overrides cause the property to
-  merge with the default first-N behavior, pulling in unsupported column types.
+  OCSF tables have 35-46 top-level columns. Delta's default stats window is 32, so
+  useful columns like severity_id (pos 33-41 in finding/auth tables) fall outside it.
+  We explicitly set delta.dataSkippingStatsColumns to exactly the 4 cluster key
+  columns per table — all primitives, no ARRAY/VARIANT — so Delta collects stats for
+  those specific paths regardless of their position in the schema.
 
 Cluster key constraints (Delta hard limit — no workaround):
   Sub-fields of a STRUCT that contains ARRAY, MAP, or VARIANT at any depth cannot be
@@ -141,17 +140,21 @@ CLUSTER_CONFIG = {
 
 # COMMAND ----------
 
-# Remove any residual delta.dataSkippingStatsColumns property set by older versions of
-# this script. If that property is present, Delta restricts the stats schema to a fixed
-# column list and will refuse to accept new cluster keys not in that list
-# (DELTA_CLUSTERING_COLUMN_MISSING_STATS). Unsetting it restores automatic stats
-# collection for the first 32 columns plus all liquid-cluster key columns.
-print("Clearing residual dataSkippingStatsColumns property...\n")
-for table in CLUSTER_CONFIG:
-    fq = f"`{catalog_name}`.`{gold_database}`.{table}"
+# Pin delta.dataSkippingStatsColumns to exactly the cluster key columns for each table.
+# This tells Delta to collect min/max stats for those specific columns regardless of
+# their position in the schema, bypassing the default 32-column stats window.
+# Only primitive-type paths are listed — no ARRAY/VARIANT columns, which would cause
+# DELTA_CLUSTERING_COLUMNS_DATATYPE_NOT_SUPPORTED.
+print("Setting dataSkippingStatsColumns to cluster key columns...\n")
+for table, cluster_cols in CLUSTER_CONFIG.items():
+    fq         = f"`{catalog_name}`.`{gold_database}`.{table}"
+    stats_list = ",".join(cluster_cols)
     try:
-        spark.sql(f"ALTER TABLE {fq} UNSET TBLPROPERTIES IF EXISTS ('delta.dataSkippingStatsColumns')")
-        print(f"  ✅ {table}")
+        spark.sql(
+            f"ALTER TABLE {fq} SET TBLPROPERTIES "
+            f"('delta.dataSkippingStatsColumns' = '{stats_list}')"
+        )
+        print(f"  ✅ {table}  →  {stats_list}")
     except Exception as e:
         print(f"  ⚠️  {table}: {e}")
 
