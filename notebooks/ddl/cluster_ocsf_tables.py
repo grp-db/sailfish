@@ -7,32 +7,31 @@ Safe to run against existing tables — no data loss, no schema changes.
 
 What this does:
   Sets CLUSTER BY so Delta physically co-locates similar values using a Hilbert curve,
-  making multi-predicate queries (time + log_name + user/IP + hostname) fast at scale.
+  making multi-predicate queries (time + severity + activity + user/IP) fast at scale.
   Max 4 columns recommended — more degrades Hilbert curve resolution.
 
-  Liquid clustering automatically tracks min/max stats for all cluster keys in every
-  file, regardless of column position in the schema. This means metadata.log_name and
-  other deeply nested columns in cluster_cols get proper data-skipping stats even if
-  they are beyond the default 32-column window.
+  Liquid clustering automatically tracks min/max stats for cluster keys regardless of
+  column position in the schema (no 32-column window limit applies to cluster keys).
 
   Do NOT manually set delta.dataSkippingStatsColumns on a liquid-clustered table.
-  Databricks manages those stats internally, and manually overriding the property
-  causes it to merge with the default first-N behavior, pulling in ARRAY/MAP columns
-  (like enrichments, observables) that don't support data skipping and break CLUSTER BY.
+  Databricks manages those stats internally; manual overrides cause the property to
+  merge with the default first-N behavior, pulling in unsupported column types.
+
+Cluster key constraints (Delta hard limit — no workaround):
+  Sub-fields of a STRUCT that contains ARRAY, MAP, or VARIANT at any depth cannot be
+  used as cluster keys, because Delta cannot collect min/max statistics on those Parquet
+  columns. Affected columns in this schema:
+    - metadata.*  — metadata contains profiles: ARRAY<STRING> and tags: VARIANT
+    - device.*    — device contains groups: ARRAY<STRUCT<...>>
+  Safe dot-notation paths (parent STRUCT is all-primitive or has only primitive-nested
+  sub-STRUCTs, no ARRAY/VARIANT):
+    - user.name, src_endpoint.ip, dst_endpoint.ip, query.hostname
 
 OPTIMIZE:
   If Databricks Predictive Optimization is enabled on the catalog, leave run_optimize=NO.
   Predictive Optimization schedules OPTIMIZE automatically as data accumulates.
   Only set run_optimize=YES to force an immediate rewrite of existing files
   (e.g. after a bulk backfill or initial table population).
-
-Schema authority:
-  Cluster columns are derived from notebooks/ddl/create_ocsf_tables.py.
-  Notable constraints:
-  - http_activity and dns_activity do NOT have actor.* or cloud.*
-  - System Activity tables (1xxx) use device.* not src_endpoint.*/dst_endpoint.*
-  - Cluster keys use at most 2-level dot notation (e.g. metadata.log_name).
-    3-level paths such as actor.user.name are not supported as cluster keys.
 """
 
 # COMMAND ----------
@@ -56,63 +55,74 @@ print(f"Optimize: {run_optimize}")
 # MAGIC %md
 # MAGIC ## Clustering Configuration
 # MAGIC
-# MAGIC All tables share 3 common keys, then add one table-specific key (max 4 total):
+# MAGIC All tables share 2 common keys, then add 2 table-specific keys (max 4 total).
 # MAGIC
-# MAGIC | Common keys (all tables) | Rationale |
-# MAGIC |--------------------------|-----------|
-# MAGIC | `time` | Every query filters by time — always first |
-# MAGIC | `metadata.log_name` | Highest-cardinality source identifier (e.g. "ZIA-Firewall", "CloudTrail-Mgmt") |
-# MAGIC | `metadata.reporter.name` | Pipeline instance — essential for multi-tenant deployments |
+# MAGIC **Why not `metadata.log_name` / `metadata.reporter.name`?**
+# MAGIC Delta cannot cluster on sub-fields of a STRUCT that contains `ARRAY` or `VARIANT`
+# MAGIC at any depth. The `metadata` STRUCT has `profiles: ARRAY<STRING>` and `tags: VARIANT`,
+# MAGIC which blocks all `metadata.*` paths. `device.*` is similarly blocked (`groups: ARRAY<...>`).
 # MAGIC
-# MAGIC The 4th key is the primary analytical pivot for each table category:
-# MAGIC - **IAM**: `user.name` — who authenticated / was modified
-# MAGIC - **Network**: `src_endpoint.ip` — source IP for threat hunting (DNS uses `query.hostname`)
-# MAGIC - **System Activity**: `device.hostname` — affected endpoint
-# MAGIC - **Findings**: `severity_id` — triage by severity
-# MAGIC - **Application Activity**: `src_endpoint.ip` — caller source IP
+# MAGIC | Common keys (all 23 tables) | Rationale |
+# MAGIC |-----------------------------|-----------|
+# MAGIC | `time` | Every security query filters by time — always first |
+# MAGIC | `severity_id` | Triage filter (Critical/High events) — universal across all OCSF classes |
+# MAGIC
+# MAGIC | Category | Key 3 | Key 4 | Rationale |
+# MAGIC |----------|-------|-------|-----------|
+# MAGIC | IAM (3xxx) | `activity_id` | `user.name` | What operation + who |
+# MAGIC | Network (4xxx) | `activity_id` | `src_endpoint.ip` | What + source IP threat hunting |
+# MAGIC | DNS | `activity_id` | `query.hostname` | What + queried hostname |
+# MAGIC | SSH | `activity_id` | `user.name` | SSH is user-centric |
+# MAGIC | System Activity (1xxx) | `activity_id` | `status_id` | What + success/failure (`device.*` blocked) |
+# MAGIC | Findings (2xxx) | `disposition_id` | `activity_id` | Detected/Blocked/Remediated + operation |
+# MAGIC | Application Activity (6xxx) | `activity_id` | `src_endpoint.ip` | What + caller IP |
 
 # COMMAND ----------
 
 CLUSTER_CONFIG = {
 
     # ── Identity & Access Management (category_uid: 3) ───────────────────────
+    # Key 3: activity_id (create/modify/delete/lock)  Key 4: user.name (who)
 
-    "account_change":    ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
-    "authentication":    ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
-    "authorize_session": ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
-    "entity_management": ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
-    "group_management":  ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
-    "user_access":       ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
+    "account_change":    ["time", "severity_id", "activity_id", "user.name"],
+    "authentication":    ["time", "severity_id", "activity_id", "user.name"],
+    "authorize_session": ["time", "severity_id", "activity_id", "user.name"],
+    "entity_management": ["time", "severity_id", "activity_id", "src_endpoint.ip"],
+    "group_management":  ["time", "severity_id", "activity_id", "user.name"],
+    "user_access":       ["time", "severity_id", "activity_id", "user.name"],
 
     # ── Network Activity (category_uid: 4) ────────────────────────────────────
+    # Key 3: activity_id (allowed/denied/etc)  Key 4: source IP or queried hostname
 
-    "network_activity":  ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
-    "http_activity":     ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
-    "dns_activity":      ["time", "metadata.log_name", "metadata.reporter.name", "query.hostname"],
-    "dhcp_activity":     ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
-    "ssh_activity":      ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
-    "email_activity":    ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "network_activity":  ["time", "severity_id", "activity_id", "src_endpoint.ip"],
+    "http_activity":     ["time", "severity_id", "activity_id", "src_endpoint.ip"],
+    "dns_activity":      ["time", "severity_id", "activity_id", "query.hostname"],
+    "dhcp_activity":     ["time", "severity_id", "activity_id", "src_endpoint.ip"],
+    "ssh_activity":      ["time", "severity_id", "activity_id", "user.name"],
+    "email_activity":    ["time", "severity_id", "activity_id", "src_endpoint.ip"],
 
     # ── System Activity (category_uid: 1) ─────────────────────────────────────
-    # Uses device.* not src_endpoint.*/dst_endpoint.*
+    # device.* blocked (groups: ARRAY) — use status_id (success/failure) as 4th key
 
-    "file_activity":             ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
-    "process_activity":          ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
-    "script_activity":           ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
-    "scheduled_job_activity":    ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
-    "kernel_extension_activity": ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
+    "file_activity":             ["time", "severity_id", "activity_id", "status_id"],
+    "process_activity":          ["time", "severity_id", "activity_id", "status_id"],
+    "script_activity":           ["time", "severity_id", "activity_id", "status_id"],
+    "scheduled_job_activity":    ["time", "severity_id", "activity_id", "status_id"],
+    "kernel_extension_activity": ["time", "severity_id", "activity_id", "status_id"],
 
     # ── Findings (category_uid: 2) ────────────────────────────────────────────
+    # severity_id already common — use disposition_id (detected/blocked/remediated) + activity_id
 
-    "detection_finding":     ["time", "metadata.log_name", "metadata.reporter.name", "severity_id"],
-    "data_security_finding": ["time", "metadata.log_name", "metadata.reporter.name", "severity_id"],
-    "vulnerability_finding": ["time", "metadata.log_name", "metadata.reporter.name", "severity_id"],
+    "detection_finding":     ["time", "severity_id", "disposition_id", "activity_id"],
+    "data_security_finding": ["time", "severity_id", "disposition_id", "activity_id"],
+    "vulnerability_finding": ["time", "severity_id", "disposition_id", "activity_id"],
 
     # ── Application Activity (category_uid: 6) ────────────────────────────────
+    # Key 3: activity_id  Key 4: src_endpoint.ip (caller IP)
 
-    "api_activity":          ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
-    "datastore_activity":    ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
-    "file_hosting_activity": ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "api_activity":          ["time", "severity_id", "activity_id", "src_endpoint.ip"],
+    "datastore_activity":    ["time", "severity_id", "activity_id", "src_endpoint.ip"],
+    "file_hosting_activity": ["time", "severity_id", "activity_id", "src_endpoint.ip"],
 }
 
 # COMMAND ----------
