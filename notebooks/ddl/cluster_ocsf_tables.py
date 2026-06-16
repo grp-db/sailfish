@@ -56,20 +56,20 @@ print(f"Optimize: {run_optimize}")
 # MAGIC %md
 # MAGIC ## Clustering Configuration
 # MAGIC
-# MAGIC **Cluster key selection rules:**
-# MAGIC - Max 4 columns — more degrades Hilbert curve resolution
-# MAGIC - Use at most 2-level dot notation (e.g. `metadata.log_name`, `src_endpoint.ip`)
-# MAGIC   — liquid clustering does not support 3-level paths such as `actor.user.name`
-# MAGIC - Liquid clustering automatically tracks min/max stats for all cluster keys in every
-# MAGIC   file, so `metadata.log_name` gets proper data-skipping coverage even though it lives
-# MAGIC   inside a struct beyond the default 32-column stats window
+# MAGIC All tables share 3 common keys, then add one table-specific key (max 4 total):
 # MAGIC
-# MAGIC **Per-category strategy:**
-# MAGIC - IAM (3xxx): `time` + `metadata.log_name` + primary identity field + source IP
-# MAGIC - Network (4xxx): `time` + src/dst IP or hostname + `metadata.log_name`
-# MAGIC - System Activity (1xxx): `time` + `device.hostname` + `metadata.log_name` + severity
-# MAGIC - Findings (2xxx): `time` + `severity_id` + `device.hostname` + `metadata.log_name`
-# MAGIC - Application (6xxx): `time` + `src_endpoint.ip` + `metadata.log_name` + activity
+# MAGIC | Common keys (all tables) | Rationale |
+# MAGIC |--------------------------|-----------|
+# MAGIC | `time` | Every query filters by time — always first |
+# MAGIC | `metadata.log_name` | Highest-cardinality source identifier (e.g. "ZIA-Firewall", "CloudTrail-Mgmt") |
+# MAGIC | `metadata.reporter.name` | Pipeline instance — essential for multi-tenant deployments |
+# MAGIC
+# MAGIC The 4th key is the primary analytical pivot for each table category:
+# MAGIC - **IAM**: `user.name` — who authenticated / was modified
+# MAGIC - **Network**: `src_endpoint.ip` — source IP for threat hunting (DNS uses `query.hostname`)
+# MAGIC - **System Activity**: `device.hostname` — affected endpoint
+# MAGIC - **Findings**: `severity_id` — triage by severity
+# MAGIC - **Application Activity**: `src_endpoint.ip` — caller source IP
 
 # COMMAND ----------
 
@@ -77,93 +77,42 @@ CLUSTER_CONFIG = {
 
     # ── Identity & Access Management (category_uid: 3) ───────────────────────
 
-    "account_change": {
-        "cluster_cols": ["time", "metadata.log_name", "user.name", "src_endpoint.ip"],
-    },
-    "authentication": {
-        "cluster_cols": ["time", "metadata.log_name", "user.name", "src_endpoint.ip"],
-    },
-    "authorize_session": {
-        "cluster_cols": ["time", "metadata.log_name", "user.name", "src_endpoint.ip"],
-    },
-    "entity_management": {
-        # actor.user.name is 3 levels deep — cluster by severity + source instead
-        "cluster_cols": ["time", "metadata.log_name", "severity_id", "src_endpoint.ip"],
-    },
-    "group_management": {
-        # actor.user.name is 3 levels deep — cluster by user.name (target) instead
-        "cluster_cols": ["time", "metadata.log_name", "user.name", "severity_id"],
-    },
-    "user_access": {
-        "cluster_cols": ["time", "metadata.log_name", "user.name", "src_endpoint.ip"],
-    },
+    "account_change":    ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
+    "authentication":    ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
+    "authorize_session": ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
+    "entity_management": ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "group_management":  ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
+    "user_access":       ["time", "metadata.log_name", "metadata.reporter.name", "user.name"],
 
     # ── Network Activity (category_uid: 4) ────────────────────────────────────
-    # NOTE: http_activity and dns_activity do NOT have actor.* or cloud.*
 
-    "network_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "dst_endpoint.ip", "metadata.log_name"],
-    },
-    "http_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "dst_endpoint.ip", "metadata.log_name"],
-    },
-    "dns_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "query.hostname", "metadata.log_name"],
-    },
-    "dhcp_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "src_endpoint.mac", "metadata.log_name"],
-    },
-    "ssh_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "dst_endpoint.ip", "metadata.log_name"],
-    },
-    "email_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "metadata.log_name", "metadata.log_provider"],
-    },
+    "network_activity":  ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "http_activity":     ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "dns_activity":      ["time", "metadata.log_name", "metadata.reporter.name", "query.hostname"],
+    "dhcp_activity":     ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "ssh_activity":      ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "email_activity":    ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
 
     # ── System Activity (category_uid: 1) ─────────────────────────────────────
     # Uses device.* not src_endpoint.*/dst_endpoint.*
-    # actor.user.name is 3 levels deep — cluster by device.hostname + severity instead
 
-    "file_activity": {
-        "cluster_cols": ["time", "device.hostname", "metadata.log_name", "severity_id"],
-    },
-    "process_activity": {
-        "cluster_cols": ["time", "device.hostname", "metadata.log_name", "severity_id"],
-    },
-    "script_activity": {
-        "cluster_cols": ["time", "device.hostname", "metadata.log_name", "severity_id"],
-    },
-    "scheduled_job_activity": {
-        "cluster_cols": ["time", "device.hostname", "metadata.log_name", "severity_id"],
-    },
-    "kernel_extension_activity": {
-        "cluster_cols": ["time", "device.hostname", "metadata.log_name", "severity_id"],
-    },
+    "file_activity":             ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
+    "process_activity":          ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
+    "script_activity":           ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
+    "scheduled_job_activity":    ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
+    "kernel_extension_activity": ["time", "metadata.log_name", "metadata.reporter.name", "device.hostname"],
 
     # ── Findings (category_uid: 2) ────────────────────────────────────────────
 
-    "detection_finding": {
-        "cluster_cols": ["time", "severity_id", "device.hostname", "metadata.log_name"],
-    },
-    "data_security_finding": {
-        "cluster_cols": ["time", "severity_id", "device.hostname", "metadata.log_name"],
-    },
-    "vulnerability_finding": {
-        "cluster_cols": ["time", "severity_id", "device.hostname", "metadata.log_name"],
-    },
+    "detection_finding":     ["time", "metadata.log_name", "metadata.reporter.name", "severity_id"],
+    "data_security_finding": ["time", "metadata.log_name", "metadata.reporter.name", "severity_id"],
+    "vulnerability_finding": ["time", "metadata.log_name", "metadata.reporter.name", "severity_id"],
 
     # ── Application Activity (category_uid: 6) ────────────────────────────────
-    # actor.user.name is 3 levels deep — cluster by src_endpoint.ip + activity instead
 
-    "api_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "metadata.log_name", "activity_id"],
-    },
-    "datastore_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "metadata.log_name", "activity_id"],
-    },
-    "file_hosting_activity": {
-        "cluster_cols": ["time", "src_endpoint.ip", "metadata.log_name", "activity_id"],
-    },
+    "api_activity":          ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "datastore_activity":    ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
+    "file_hosting_activity": ["time", "metadata.log_name", "metadata.reporter.name", "src_endpoint.ip"],
 }
 
 # COMMAND ----------
@@ -174,10 +123,9 @@ CLUSTER_CONFIG = {
 
 errors = []
 
-for table, cfg in CLUSTER_CONFIG.items():
+for table, cluster_cols in CLUSTER_CONFIG.items():
     fq          = f"`{catalog_name}`.`{gold_database}`.{table}"
-    cluster_csv = ", ".join(cfg["cluster_cols"])
-
+    cluster_csv = ", ".join(cluster_cols)
     try:
         spark.sql(f"ALTER TABLE {fq} CLUSTER BY ({cluster_csv})")
         print(f"  ✅ {table:40s}  CLUSTER BY ({cluster_csv})")
@@ -208,7 +156,7 @@ else:
 
 if run_optimize:
     print("Running OPTIMIZE on all clustered tables...")
-    for table in CLUSTER_CONFIG:
+    for table in CLUSTER_CONFIG.keys():
         fq = f"`{catalog_name}`.`{gold_database}`.{table}"
         try:
             spark.sql(f"OPTIMIZE {fq}")
