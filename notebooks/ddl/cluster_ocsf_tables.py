@@ -21,11 +21,20 @@ Cluster key constraints (Delta hard limit — no workaround):
   Sub-fields of a STRUCT that contains ARRAY, MAP, or VARIANT at any depth cannot be
   used as cluster keys, because Delta cannot collect min/max statistics on those Parquet
   columns. Affected columns in this schema:
-    - metadata.*  — metadata contains profiles: ARRAY<STRING> and tags: VARIANT
-    - device.*    — device contains groups: ARRAY<STRUCT<...>>
-  Safe dot-notation paths (parent STRUCT is all-primitive or has only primitive-nested
-  sub-STRUCTs, no ARRAY/VARIANT):
-    - user.name, src_endpoint.ip, dst_endpoint.ip, query.hostname
+
+    metadata.*  — blocked by 3 fields inside the metadata STRUCT:
+      profiles:             ARRAY<STRING>       (OCSF profile tags applied to the event)
+      data_classifications: ARRAY<STRUCT<...>>  (data classification labels)
+      tags:                 VARIANT             (flexible key-value tagging)
+    Removing or moving those 3 fields out of metadata would unblock all metadata.*
+    paths (log_name, reporter.name, etc.) as cluster keys with no other changes needed.
+
+    device.*  — blocked by:
+      groups: ARRAY<STRUCT<name, privileges, type, uid>>
+
+  Safe dot-notation paths (parent STRUCT has only primitives / nested-primitive STRUCTs,
+  no ARRAY/VARIANT at any depth):
+    user.name, src_endpoint.ip, dst_endpoint.ip, query.hostname
 
 OPTIMIZE:
   If Databricks Predictive Optimization is enabled on the catalog, leave run_optimize=NO.
