@@ -158,15 +158,17 @@ _EXTRA_STATS_OVERRIDES = {
 
 # COMMAND ----------
 
-# Set delta.dataSkippingStatsColumns to cluster keys + high-value filter columns.
+# Set delta.dataSkippingStatsColumns to top-level cluster keys + high-value filter columns.
 # This bypasses the default 32-column stats window so columns at positions 33-46
 # (severity_id, type_uid, etc.) get min/max stats for file pruning.
-# Only primitive-type paths — no ARRAY/VARIANT (same constraint as CLUSTER BY).
+# Dot-notation paths (user.name, src_endpoint.ip, query.hostname) are valid CLUSTER BY
+# keys but are NOT supported in dataSkippingStatsColumns — excluded here.
 print("Setting dataSkippingStatsColumns...\n")
 for table, cluster_cols in CLUSTER_CONFIG.items():
     fq         = f"`{catalog_name}`.`{gold_database}`.{table}"
     extra      = _EXTRA_STATS_OVERRIDES.get(table, _DEFAULT_EXTRA_STATS)
-    stats_cols = cluster_cols + [c for c in extra if c not in cluster_cols]
+    flat_keys  = [c for c in cluster_cols if "." not in c]  # dot-notation paths not supported in dataSkippingStatsColumns
+    stats_cols = flat_keys + [c for c in extra if c not in flat_keys]
     stats_list = ",".join(stats_cols)
     try:
         spark.sql(
