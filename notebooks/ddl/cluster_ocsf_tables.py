@@ -137,9 +137,13 @@ CLUSTER_CONFIG = {
 # These metadata sub-fields work for file-level pruning even though they cannot be
 # used as cluster keys (metadata STRUCT contains ARRAY/VARIANT siblings).
 METADATA_STATS = [
+    "dsl_id",
     "metadata.log_name",
     "metadata.log_provider",
+    "metadata.log_source",
     "metadata.reporter.name",
+    "metadata.reporter.org.name",
+    "metadata.reporter.org.ou_name",
 ]
 
 # COMMAND ----------
