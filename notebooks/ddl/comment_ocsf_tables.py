@@ -11,11 +11,13 @@ Use this when:
   - You want to verify/refresh comments after a schema migration
 
 Covers:
-  - Root-level columns shared across all 23 OCSF tables
+  - Root-level scalar columns shared across OCSF tables
+  - All common struct columns (actor, api, cloud, device, src_endpoint, dst_endpoint,
+    user, connection_info, finding_info, session, etc.)
   - metadata struct sub-fields (dot-notation supported by Delta)
+  - Table-specific scalar columns (auth fields, DNS, DHCP, email, findings, etc.)
 
-Table-specific struct fields (actor, user, src_endpoint, device, etc.) carry their
-descriptions from the original CREATE TABLE DDL and are not repeated here.
+Columns absent from a given table are silently skipped (UNRESOLVED_COLUMN is caught).
 """
 
 # COMMAND ----------
@@ -100,6 +102,104 @@ _COMMON_COMMENTS = {
     "metadata.reporter.uid":        "The unique identifier of the reporting system.",
     "metadata.reporter.org.name":   "The organization name of the reporting system.",
     "metadata.reporter.org.uid":    "The organization UID of the reporting system.",
+    # ── Common struct columns ────────────────────────────────────────────────
+    "metadata":          "Event metadata including product info, log source, timestamps, and unique event identifiers.",
+    "actor":             "The actor (user, process, or service) that performed the action.",
+    "api":               "API call details including operation name, request/response service, and unique request identifier.",
+    "cloud":             "Cloud provider context for the event (provider, region, account, project, zone).",
+    "device":            "The device or endpoint where the event occurred (OS, hardware, compliance status).",
+    "src_endpoint":      "The source endpoint (client IP, hostname, port) that initiated the activity.",
+    "dst_endpoint":      "The destination endpoint (service host, IP, port) for the activity.",
+    "user":              "The user account associated with the event.",
+    "connection_info":   "Network connection details: protocol, direction, boundary, session UID.",
+    "finding_info":      "Finding details: title, description, rule info, MITRE ATT&CK mappings, timestamps.",
+    "session":           "Session information including creation time, expiration, and session attributes.",
+    "service":           "The service or application being authenticated to.",
+    "resource":          "The resource being accessed (e.g., S3 bucket, database, API endpoint, network device).",
+    "resources":         "Resources accessed or affected by the API call.",
+    "policy":            "The policy that was evaluated or applied to this event.",
+    "policies":          "IAM policies attached or detached from the account.",
+    "process":           "The process details: name, PID, command line, parent PID, user, session info.",
+    "file":              "The file involved in the event (name, path, extension, size, hashes, permissions).",
+    "http_request":      "HTTP request details: method, URL, headers, user-agent.",
+    "http_response":     "HTTP response details: status code, content-type, latency.",
+    "traffic":           "Network traffic statistics: bytes and packets sent and received.",
+    "tls":               "TLS/SSL session details: version, cipher suite, certificate, JA3/JA3S fingerprints.",
+    # ── Near-universal scalar fields ─────────────────────────────────────────
+    "activity":          "The activity name describing what occurred, normalized from activity_id.",
+    "app_name":          "The application name that generated the event.",
+    "privileges":        "The specific privileges or permissions involved in the event.",
+    "is_alert":          "Indicates whether this finding was promoted to an alert.",
+    # ── Findings fields ──────────────────────────────────────────────────────
+    "confidence":        "The confidence level of the finding (e.g., High, Medium, Low).",
+    "confidence_id":     "The confidence ID: 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other.",
+    "confidence_score":  "Numerical confidence score (0-100) from the detection source.",
+    "impact":            "The impact level of the finding (e.g., High, Medium, Low).",
+    "impact_id":         "The impact ID: 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other.",
+    "impact_score":      "Numerical impact score from the detection source.",
+    "risk_level":        "The risk level name (e.g., High, Medium, Low).",
+    "risk_level_id":     "The risk level ID: 0=Info, 1=Low, 2=Medium, 3=High, 4=Critical.",
+    "risk_score":        "Numerical risk score from the detection source.",
+    "risk_details":      "Additional details about the risk level or risk factors.",
+    "evidences":         "Evidence artifacts supporting the detection (rules matched, indicators triggered).",
+    "remediations":      "Recommended remediation steps and knowledge base references.",
+    "vulnerabilities":   "CVE details for each vulnerability: CVE ID, CVSS scores, description, exploit and fix availability.",
+    "databucket":        "The cloud storage bucket (S3, GCS, ADLS) involved in the finding, including encryption and public access status.",
+    "database":          "The database involved in the data security finding.",
+    "table":             "The database table involved in the data security finding.",
+    # ── IAM / Identity fields ─────────────────────────────────────────────────
+    "entity":            "The managed entity before the change (repo, org, app, resource, service account).",
+    "entity_result":     "The managed entity after the change (new state).",
+    "user_result":       "The user account after the change (new state).",
+    "group":             "The group being managed (name, type, privileges, unique identifier).",
+    "access_list":       "The list of permissions or access rights on the entity.",
+    "access_mask":       "The Windows access mask indicating requested permissions on the entity.",
+    # ── Authentication fields ─────────────────────────────────────────────────
+    "is_mfa":            "Indicates whether multi-factor authentication was used.",
+    "is_remote":         "Indicates whether the authentication was from a remote location.",
+    "auth_protocol":     "The authentication protocol (e.g., NTLM, Kerberos, SAML, OAuth).",
+    "auth_protocol_id":  "The authentication protocol ID: 0=Unknown, 1=NTLM, 2=Kerberos, 3=Digest, 4=OpenID, 5=SAML, 6=OAuth, 7=SSO, 8=CHAP, 9=PAP, 10=RADIUS, 11=LDAP, 99=Other.",
+    "auth_type":         "The SSH authentication type name (e.g., Password, PublicKey, Keyboard-Interactive).",
+    "auth_type_id":      "The SSH authentication type ID: 0=Unknown, 1=Password, 2=PublicKey, 3=Keyboard-Interactive, 4=GSSAPI, 99=Other.",
+    "auth_factors":      "Authentication factors used (e.g., password, MFA token, biometric).",
+    "logon_type":        "The logon type name (e.g., Interactive, Network, Service).",
+    "logon_type_id":     "The Windows logon type ID: 0=Unknown, 2=Interactive, 3=Network, 4=Batch, 5=Service, 7=Unlock, 8=NetworkCleartext, 9=NewCredentials, 10=RemoteInteractive, 11=CachedInteractive, 99=Other.",
+    # ── DNS fields ───────────────────────────────────────────────────────────
+    "query":             "DNS query details: hostname (FQDN queried), type (A/AAAA/CNAME/MX/TXT/etc), class (usually IN), opcode.",
+    "answers":           "DNS response answers: class, type (A/AAAA/CNAME/MX/TXT), rdata (resolved data), ttl.",
+    "rcode":             "DNS response code name (e.g., NoError, NXDomain, ServFail, Refused).",
+    "rcode_id":          "DNS response code ID: 0=NoError, 1=FormErr, 2=ServFail, 3=NXDomain, 4=NotImp, 5=Refused, 99=Other.",
+    # ── DHCP fields ──────────────────────────────────────────────────────────
+    "is_renewal":        "Indicates whether this is a DHCP lease renewal (true) or new assignment (false).",
+    "lease_dur":         "The DHCP lease duration in seconds.",
+    "transaction_uid":   "The DHCP transaction ID (xid) correlating request and response.",
+    # ── Email fields ─────────────────────────────────────────────────────────
+    "email":             "The email details: recipient address, subject, sender, attachments, and security headers.",
+    "direction":         "The email direction name (e.g., Inbound, Outbound, Internal).",
+    "direction_id":      "The email direction ID: 0=Unknown, 1=Inbound, 2=Outbound, 3=Internal, 99=Other.",
+    "protocol_name":     "The email protocol name (e.g., SMTP, IMAP, POP3).",
+    "message_trace_uid": "The unique message trace ID for correlating email delivery events end-to-end.",
+    # ── HTTP / Web fields ─────────────────────────────────────────────────────
+    "http_cookies":      "HTTP cookies sent/received. Includes security flags (httpOnly, secure, samesite).",
+    "firewall_rule":     "Web application firewall (WAF) rule that matched this request.",
+    "url":               "The URL associated with the network connection (for HTTP proxy or web gateway logs).",
+    # ── System Activity fields ────────────────────────────────────────────────
+    "script":            "The script details: name, file path, content (with truncation flag), hashes, type (PowerShell/bash/etc).",
+    "module":            "Module or DLL loaded by the process: file path, load address, load type.",
+    "driver":            "The kernel extension or driver file that was loaded/unloaded (path and filename).",
+    "file_diff":         "The file content changes (diff) for file integrity monitoring.",
+    "component":         "The system component that generated the event (e.g., kernel, filesystem driver).",
+    "exit_code":         "The process exit code (0=success, non-zero=error).",
+    "requested_permissions": "The access rights or permissions requested for the process.",
+    "injection_type":    "The code injection technique used (e.g., DLL Injection, Process Hollowing, Thread Execution Hijacking).",
+    "injection_type_id": "The injection type ID: 0=Unknown, 1=CreateRemoteThread, 2=QueueUserAPC, 3=SetWindowsHookEx, 4=Process Hollowing, 5=AppInit DLLs, 99=Other.",
+    # ── Application Activity fields ───────────────────────────────────────────
+    "type":              "The datastore type name (e.g., Relational, Key-Value, Document).",
+    "type_id":           "The datastore type ID: 0=Unknown, 1=Relational, 2=Key-Value, 3=Document, 4=Graph, 5=Columnar, 6=Object Storage, 99=Other.",
+    # ── Miscellaneous fields ──────────────────────────────────────────────────
+    "job":               "The scheduled job details: name, command line, schedule times, run state, and run-as user.",
+    "comment":           "A human-readable comment or description associated with the entity management action.",
+    "protocol_ver":      "The SSH protocol version (e.g., SSH-2.0).",
 }
 
 # COMMAND ----------
