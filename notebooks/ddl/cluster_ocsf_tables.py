@@ -12,21 +12,24 @@ What this does:
 
   OCSF tables have 35-46 top-level columns. Delta's default stats window is 32, so
   useful columns like severity_id (pos 33-41 in finding/auth tables) fall outside it.
-  We explicitly set delta.dataSkippingStatsColumns to exactly the 4 cluster key
-  columns per table — all primitives, no ARRAY/VARIANT — so Delta collects stats for
-  those specific paths regardless of their position in the schema.
+  We explicitly set delta.dataSkippingStatsColumns to the 4 cluster key columns
+  plus 4 high-value filter columns (action_id, disposition_id, status_id, type_uid),
+  all primitives, no ARRAY/VARIANT — so Delta collects stats for those specific paths
+  regardless of their position in the schema.
 
-Cluster key constraints (Delta hard limit — no workaround):
+Cluster key + dataSkippingStatsColumns constraints (Delta hard limit — no workaround):
   Sub-fields of a STRUCT that contains ARRAY, MAP, or VARIANT at any depth cannot be
-  used as cluster keys, because Delta cannot collect min/max statistics on those Parquet
-  columns. Affected columns in this schema:
+  used as cluster keys OR listed in delta.dataSkippingStatsColumns. Both features use
+  the same underlying Parquet stats engine, so the restriction is identical. Affected
+  columns in this schema:
 
     metadata.*  — blocked by 3 fields inside the metadata STRUCT:
       profiles:             ARRAY<STRING>       (OCSF profile tags applied to the event)
       data_classifications: ARRAY<STRUCT<...>>  (data classification labels)
       tags:                 VARIANT             (flexible key-value tagging)
     Removing or moving those 3 fields out of metadata would unblock all metadata.*
-    paths (log_name, reporter.name, etc.) as cluster keys with no other changes needed.
+    paths (log_name, reporter.name, etc.) for both clustering and stats with no other
+    DDL changes needed.
 
     device.*  — blocked by:
       groups: ARRAY<STRUCT<name, privileges, type, uid>>
@@ -67,9 +70,11 @@ print(f"Optimize: {run_optimize}")
 # MAGIC All tables share 2 common keys, then add 2 table-specific keys (max 4 total).
 # MAGIC
 # MAGIC **Why not `metadata.log_name` / `metadata.reporter.name`?**
-# MAGIC Delta cannot cluster on sub-fields of a STRUCT that contains `ARRAY` or `VARIANT`
-# MAGIC at any depth. The `metadata` STRUCT has `profiles: ARRAY<STRING>` and `tags: VARIANT`,
-# MAGIC which blocks all `metadata.*` paths. `device.*` is similarly blocked (`groups: ARRAY<...>`).
+# MAGIC Delta cannot cluster on — or collect min/max stats for — sub-fields of a STRUCT that
+# MAGIC contains `ARRAY` or `VARIANT` at any depth. The `metadata` STRUCT has
+# MAGIC `profiles: ARRAY<STRING>`, `data_classifications: ARRAY<STRUCT<...>>`, and `tags: VARIANT`,
+# MAGIC which blocks all `metadata.*` paths from both `CLUSTER BY` and `dataSkippingStatsColumns`.
+# MAGIC `device.*` is similarly blocked (`groups: ARRAY<...>`).
 # MAGIC
 # MAGIC | Common keys (all 23 tables) | Rationale |
 # MAGIC |-----------------------------|-----------|
@@ -134,21 +139,35 @@ CLUSTER_CONFIG = {
     "file_hosting_activity": ["time", "severity_id", "activity_id", "src_endpoint.ip"],
 }
 
+# Extra stats columns collected beyond the 4 cluster keys.
+# These support the most common filter predicates that are NOT already cluster keys.
+# All entries must be primitive-type columns — same ARRAY/VARIANT constraint as CLUSTER BY.
+_DEFAULT_EXTRA_STATS = ["action_id", "disposition_id", "status_id", "type_uid"]
+
+# Tables that don't have all 4 extra stats columns.
+_EXTRA_STATS_OVERRIDES = {
+    "kernel_extension_activity": ["type_uid"],                             # no action_id / disposition_id / status_id
+    "authorize_session":         ["action_id", "status_id", "type_uid"],   # no disposition_id
+    "data_security_finding":     ["action_id", "disposition_id", "status_id"],  # no type_uid
+    "vulnerability_finding":     ["action_id", "disposition_id", "status_id"],  # no type_uid
+}
+
 # COMMAND ----------
 
 # MAGIC %md ## Apply CLUSTER BY
 
 # COMMAND ----------
 
-# Pin delta.dataSkippingStatsColumns to exactly the cluster key columns for each table.
-# This tells Delta to collect min/max stats for those specific columns regardless of
-# their position in the schema, bypassing the default 32-column stats window.
-# Only primitive-type paths are listed — no ARRAY/VARIANT columns, which would cause
-# DELTA_CLUSTERING_COLUMNS_DATATYPE_NOT_SUPPORTED.
-print("Setting dataSkippingStatsColumns to cluster key columns...\n")
+# Set delta.dataSkippingStatsColumns to cluster keys + high-value filter columns.
+# This bypasses the default 32-column stats window so columns at positions 33-46
+# (severity_id, type_uid, etc.) get min/max stats for file pruning.
+# Only primitive-type paths — no ARRAY/VARIANT (same constraint as CLUSTER BY).
+print("Setting dataSkippingStatsColumns...\n")
 for table, cluster_cols in CLUSTER_CONFIG.items():
     fq         = f"`{catalog_name}`.`{gold_database}`.{table}"
-    stats_list = ",".join(cluster_cols)
+    extra      = _EXTRA_STATS_OVERRIDES.get(table, _DEFAULT_EXTRA_STATS)
+    stats_cols = cluster_cols + [c for c in extra if c not in cluster_cols]
+    stats_list = ",".join(stats_cols)
     try:
         spark.sql(
             f"ALTER TABLE {fq} SET TBLPROPERTIES "
