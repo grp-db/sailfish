@@ -12,9 +12,11 @@ What this does:
 
   delta.dataSkippingStatsColumns is set explicitly on all 23 tables to:
     1. Ensure cluster keys beyond the default 32-column stats window have stats
-    2. Add metadata.log_name, metadata.log_provider, metadata.reporter.name for file
-       pruning on those high-value filter columns (confirmed working despite the
-       metadata STRUCT containing ARRAY/VARIANT siblings)
+    2. Add universal string labels (severity, activity_name, type_name) for string
+       predicate pruning — analysts filter by name, not just ID
+    3. Add metadata sub-fields (log_name, log_provider, log_source, product.name,
+       product.vendor_name, reporter.*) for file pruning (confirmed working despite
+       the metadata STRUCT containing ARRAY/VARIANT siblings)
 
 Cluster key constraints (Delta hard limit — no workaround):
   Sub-fields of a STRUCT that contains ARRAY, MAP, or VARIANT at any depth cannot be
@@ -138,9 +140,14 @@ CLUSTER_CONFIG = {
 # used as cluster keys (metadata STRUCT contains ARRAY/VARIANT siblings).
 METADATA_STATS = [
     "dsl_id",
+    "severity",
+    "activity_name",
+    "type_name",
     "metadata.log_name",
     "metadata.log_provider",
     "metadata.log_source",
+    "metadata.product.name",
+    "metadata.product.vendor_name",
     "metadata.reporter.name",
     "metadata.reporter.org.name",
     "metadata.reporter.org.ou_name",
@@ -151,9 +158,11 @@ METADATA_STATS = [
 # MAGIC %md
 # MAGIC ## Step 1 — Set dataSkippingStatsColumns
 # MAGIC
-# MAGIC Sets explicit stats for all 23 tables: cluster keys + metadata filter columns.
-# MAGIC Cluster keys are all flat primitives. Metadata sub-fields are included because
-# MAGIC they support file-level pruning despite sitting in a STRUCT with ARRAY/VARIANT siblings.
+# MAGIC Sets explicit stats for all 23 tables: cluster keys + extended filter columns.
+# MAGIC Cluster keys are all flat primitives. Universal string labels (severity, activity_name,
+# MAGIC type_name) are included so string predicates prune files without requiring analysts to
+# MAGIC filter by ID. Metadata sub-fields support source-based pruning despite sitting in a
+# MAGIC STRUCT with ARRAY/VARIANT siblings.
 
 # COMMAND ----------
 
