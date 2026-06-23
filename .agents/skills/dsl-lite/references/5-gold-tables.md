@@ -125,7 +125,7 @@ Network Activity tables only.
 | `connection_info.tcp_flags` | INT | TCP flags bitmask (e.g. SYN, ACK, FIN, RST) |
 
 ### traffic
-Network Activity tables only.
+Network Activity tables (`dhcp_activity`, `dns_activity`, `http_activity`, `network_activity`, `ssh_activity`).
 
 | Dot-path | Type | Description |
 |----------|------|-------------|
@@ -314,6 +314,8 @@ Core fields same as `network_activity` plus:
 | `auth_type_id` | INT | 0=Unknown, 1=Password, 2=Public Key, 99=Other |
 | `app_name` | STRING | Application name |
 | `protocol_ver` | STRING | SSH protocol version string |
+| `client_hassh` | STRUCT | SSH client HASSH fingerprint: `algorithm` (STRING), `fingerprint.value` (STRING), `fingerprint.algorithm_id` (INT, 20=HASSH) |
+| `server_hassh` | STRUCT | SSH server HASSH fingerprint: `algorithm` (STRING), `fingerprint.value` (STRING), `fingerprint.algorithm_id` (INT, 20=HASSH) |
 
 > Note: ssh_activity uses `auth_type`/`auth_type_id` (not `auth_protocol`). User info is nested under `actor.user.*`.
 

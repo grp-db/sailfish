@@ -200,6 +200,8 @@ _COMMON_COMMENTS = {
     "job":               "The scheduled job details: name, command line, schedule times, run state, and run-as user.",
     "comment":           "A human-readable comment or description associated with the entity management action.",
     "protocol_ver":      "The SSH protocol version (e.g., SSH-2.0).",
+    "client_hassh":      "The HASSH fingerprint of the SSH client: algorithm string (KEx;cipher;mac;compression) and fingerprint hash.",
+    "server_hassh":      "The HASSH fingerprint of the SSH server: algorithm string (KEx;cipher;mac;compression) and fingerprint hash.",
 }
 
 # COMMAND ----------

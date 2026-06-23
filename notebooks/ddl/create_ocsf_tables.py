@@ -379,6 +379,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.data_se
   table STRUCT<name: STRING, uid: STRING, created_time: TIMESTAMP, desc: STRING, groups: ARRAY<STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>>, modified_time: TIMESTAMP, size: BIGINT> COMMENT 'The database table involved in the data security finding',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   type_name STRING COMMENT 'The event type name, formatted as "Data Security Finding: <activity_name>"',
+  type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
   unmapped VARIANT COMMENT 'Vendor-specific fields that do not map to OCSF schema attributes')
 USING delta
 TBLPROPERTIES (
@@ -1249,6 +1250,8 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.ssh_act
   category_uid INT COMMENT 'The OCSF category unique identifier: 4 for Network Activity',
   class_name STRING COMMENT 'The OCSF class name: SSH Activity',
   class_uid INT COMMENT 'The OCSF class unique identifier: 4007 for SSH Activity',
+  client_hassh STRUCT<algorithm: STRING, fingerprint: STRUCT<algorithm: STRING, algorithm_id: INT, value: STRING>> COMMENT 'The HASSH fingerprint of the SSH client: algorithm string (KEx;cipher;mac;compression) and fingerprint hash (algorithm_id=20 for HASSH)',
+  server_hassh STRUCT<algorithm: STRING, fingerprint: STRUCT<algorithm: STRING, algorithm_id: INT, value: STRING>> COMMENT 'The HASSH fingerprint of the SSH server: algorithm string (KEx;cipher;mac;compression) and fingerprint hash (algorithm_id=20 for HASSH)',
   connection_info STRUCT<direction: STRING, direction_id: INT, flag_history: STRING, tcp_flags: INT, protocol_name: STRING, protocol_num: INT, protocol_ver: STRING, protocol_ver_id: INT, uid: STRING> COMMENT 'Connection details: protocol (SSH), direction, connection UID',
   disposition STRING COMMENT 'The disposition name (e.g., Allowed, Denied)',
   disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 99=Other',
@@ -1269,6 +1272,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.ssh_act
   status_detail STRING COMMENT 'Additional details about the SSH event status',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
+  traffic STRUCT<bytes: BIGINT, bytes_in: BIGINT, bytes_missed: BIGINT, bytes_out: BIGINT, chunks: BIGINT, chunks_in: BIGINT, chunks_out: BIGINT, packets: BIGINT, packets_in: BIGINT, packets_out: BIGINT> COMMENT 'SSH session traffic statistics: bytes and packets transferred in both directions',
   type_name STRING COMMENT 'The event type name, formatted as "SSH Activity: <activity_name>"',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
   unmapped VARIANT COMMENT 'Vendor-specific SSH fields that do not map to OCSF schema attributes')
