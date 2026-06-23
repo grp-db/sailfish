@@ -122,6 +122,7 @@ Network Activity tables only.
 | `connection_info.direction` | STRING | Direction name: `Inbound`, `Outbound` |
 | `connection_info.direction_id` | INT | 0=Unknown, 1=Inbound, 2=Outbound, 3=Lateral |
 | `connection_info.flag_history` | STRING | TCP flag history |
+| `connection_info.tcp_flags` | INT | TCP flags bitmask (e.g. SYN, ACK, FIN, RST) |
 
 ### traffic
 Network Activity tables only.

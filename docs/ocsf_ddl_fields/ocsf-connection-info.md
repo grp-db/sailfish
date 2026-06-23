@@ -9,6 +9,7 @@ The **connection_info** top-level field holds protocol and direction details for
 | `direction` | STRING | Direction name (e.g. Inbound, Outbound). |
 | `direction_id` | INT | Direction ID. |
 | `flag_history` | STRING | TCP flag history or similar (e.g. for connection state). |
+| `tcp_flags` | INT | TCP flags bitmask (e.g. SYN=0x02, ACK=0x10, FIN=0x01, RST=0x04). |
 | `protocol_name` | STRING | Protocol name (e.g. TCP, UDP, HTTP, HTTPS). |
 | `protocol_num` | INT | Protocol number (e.g. IANA protocol number). |
 | `protocol_ver` | STRING | Protocol version. |
@@ -22,6 +23,7 @@ STRUCT<
   direction: STRING,
   direction_id: INT,
   flag_history: STRING,
+  tcp_flags: INT,
   protocol_name: STRING,
   protocol_num: INT,
   protocol_ver: STRING,
@@ -35,3 +37,5 @@ STRUCT<
 - **network_activity** – TCP/UDP/ICMP connection direction and protocol.
 - **dns_activity** – DNS over UDP/TCP.
 - **http_activity** – HTTP/HTTPS.
+- **dhcp_activity** – DHCP over UDP.
+- **ssh_activity** – SSH over TCP.
