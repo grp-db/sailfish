@@ -257,12 +257,31 @@ gold:
         expr: COALESCE(pkt_src_addr, src_addr)
       - name: src_endpoint.port
         from: src_port
+      # ENI metadata (interface_id/instance_id/vpc_id) describes the monitored interface.
+      # AWS docs: srcaddr = ENI IP for egress, dstaddr = ENI IP for ingress.
+      # Egress → ENI is the source; ingress → ENI is the destination (see dst_endpoint below).
+      # When flow_direction is NULL (v2/v3/v4 log format) fall back to src_endpoint.
       - name: src_endpoint.interface_uid
-        from: interface_id
+        expr: |
+          CASE
+            WHEN flow_direction = 'egress' THEN interface_id
+            WHEN flow_direction IS NULL    THEN interface_id
+            ELSE NULL
+          END
       - name: src_endpoint.instance_uid
-        from: instance_id
+        expr: |
+          CASE
+            WHEN flow_direction = 'egress' THEN instance_id
+            WHEN flow_direction IS NULL    THEN instance_id
+            ELSE NULL
+          END
       - name: src_endpoint.vpc_uid
-        from: vpc_id
+        expr: |
+          CASE
+            WHEN flow_direction = 'egress' THEN vpc_id
+            WHEN flow_direction IS NULL    THEN vpc_id
+            ELSE NULL
+          END
       - name: src_endpoint.zone
         from: az_id
       - name: src_endpoint.svc_name
@@ -272,6 +291,31 @@ gold:
         expr: COALESCE(pkt_dst_addr, dst_addr)
       - name: dst_endpoint.port
         from: dst_port
+      # Ingress → ENI is the destination; NULL for egress and unknown-direction flows.
+      - name: dst_endpoint.interface_uid
+        expr: |
+          CASE
+            WHEN flow_direction = 'ingress' THEN interface_id
+            ELSE NULL
+          END
+      - name: dst_endpoint.instance_uid
+        expr: |
+          CASE
+            WHEN flow_direction = 'ingress' THEN instance_id
+            ELSE NULL
+          END
+      - name: dst_endpoint.vpc_uid
+        expr: |
+          CASE
+            WHEN flow_direction = 'ingress' THEN vpc_id
+            ELSE NULL
+          END
+      - name: dst_endpoint.subnet_uid
+        expr: |
+          CASE
+            WHEN flow_direction = 'ingress' THEN subnet_id
+            ELSE NULL
+          END
       - name: dst_endpoint.svc_name
         from: pkt_dst_aws_service
       # -------- Connection info --------
