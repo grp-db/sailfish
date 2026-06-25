@@ -41,7 +41,7 @@ USE SCHEMA ocsf;
 
 SELECT
   src_endpoint.ip                                              AS src_ip,
-  REVERSE(SPLIT(REVERSE(query.hostname), '\\.', 3)[2])        AS apex_domain,
+  REVERSE(element_at(SPLIT(REVERSE(query.hostname), '\\.', 3), 3)) AS apex_domain,
   COUNT(*)                                                     AS query_count,
   COUNT(DISTINCT query.hostname)                               AS unique_subdomains,
   MAX(LENGTH(query.hostname))                                  AS max_hostname_length,
@@ -53,7 +53,7 @@ SELECT
 FROM dns_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
   AND query.hostname IS NOT NULL
-GROUP BY src_endpoint.ip, REVERSE(SPLIT(REVERSE(query.hostname), '\\.', 3)[2]), metadata.log_name
+GROUP BY src_endpoint.ip, REVERSE(element_at(SPLIT(REVERSE(query.hostname), '\\.', 3), 3)), metadata.log_name
 HAVING COUNT(DISTINCT query.hostname) >= 20
    OR  MAX(LENGTH(query.hostname)) > 80
 ORDER BY unique_subdomains DESC, query_count DESC
@@ -73,9 +73,9 @@ SELECT
   src_endpoint.ip                         AS src_ip,
   COUNT(*)                                AS nxdomain_count,
   COUNT(DISTINCT query.hostname)          AS unique_domains_queried,
-  COLLECT_LIST(query.hostname)[0]         AS example_domain_1,
-  COLLECT_LIST(query.hostname)[1]         AS example_domain_2,
-  COLLECT_LIST(query.hostname)[2]         AS example_domain_3,
+  element_at(COLLECT_LIST(query.hostname), 1) AS example_domain_1,
+  element_at(COLLECT_LIST(query.hostname), 2) AS example_domain_2,
+  element_at(COLLECT_LIST(query.hostname), 3) AS example_domain_3,
   MIN(time)                               AS first_seen,
   MAX(time)                               AS last_seen,
   metadata.log_name                       AS log_source
@@ -106,7 +106,7 @@ SELECT
   http_response.code                                         AS response_code,
   COUNT(*)                                                   AS request_count,
   COUNT(DISTINCT http_request.url)                           AS unique_urls,
-  COLLECT_LIST(http_request.url)[0]                         AS example_url,
+  element_at(COLLECT_LIST(http_request.url), 1)              AS example_url,
   MIN(time)                                                  AS first_seen,
   MAX(time)                                                  AS last_seen,
   metadata.log_name                                          AS log_source
