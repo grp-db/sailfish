@@ -30,6 +30,7 @@ Each bundle deploys and operates independently — changes to one pipeline never
 - **Unity Catalog** — required for all modes
 - **DBR 16.0+ / Spark 4.1+** — required for SDP mode
 - **dsl_lite available in Databricks Workspace** — the bundle references source files by workspace path (see `repo_path` below); the repo must be accessible in the workspace via Repos or Workspace Files
+- **OCSF gold tables created** — run [`notebooks/ddl/create_ocsf_tables.py`](../../notebooks/ddl/create_ocsf_tables.py) once per environment before deploying any pipeline. Bronze and silver schemas are created automatically by each pipeline on first run.
 
 ---
 
@@ -71,6 +72,7 @@ cd bundles/examples/cisco/ios
 
 # 1. Set repo_path, workspace host, and catalog variables in databricks.yml
 #    repo_path example: /Workspace/Repos/user@domain.com/dsl_lite
+#    Update autoloader.inputs path in preset.yaml to your UC Volume (CHANGE ME)
 
 # 2. Validate
 databricks bundle validate -t dev
