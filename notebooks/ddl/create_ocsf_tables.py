@@ -996,6 +996,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.kernel_
   type_name STRING COMMENT 'The event type name, formatted as "Kernel Extension Activity: <activity_name>"',
   start_time TIMESTAMP COMMENT 'The time the kernel extension load/unload operation started',
   activity_name STRING COMMENT 'The kernel extension activity name (e.g., Load, Unload)',
+  enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel or risk scoring',
   message STRING COMMENT 'Human-readable description of the kernel extension event',
   observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from this event for cross-event correlation',
   osint ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>> COMMENT 'OCSF OSINT indicators associated with this event',

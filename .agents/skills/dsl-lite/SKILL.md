@@ -205,13 +205,15 @@ Every gold table requires:
 - Base classification fields: `category_uid`, `category_name`, `class_uid`, `class_name`, `type_uid`, `type_name`
 - Activity: `activity_id`, `activity_name`
 - Severity: `severity_id`, `severity`
-- Status: `status_id`, `status`
+- Status: `status_id`, `status`, `status_code`
 - Timestamp: `time`, `timezone_offset`
+- Security control (`security_control` profile — universal across all 23 tables): `action`, `action_id`, `disposition`, `disposition_id`
+- Human-readable description: `message`
 - **Metadata block (9 standard — always include all 9):** `metadata.version`, `metadata.product.name`, `metadata.product.vendor_name`, `metadata.log_provider`, `metadata.log_name`, `metadata.log_format`, `metadata.log_version`, `metadata.processed_time`, `metadata.logged_time`
 - **Metadata (optional — only if source has a value to map):** `metadata.correlation_uid`, `metadata.event_code`, `metadata.log_level`, `metadata.log_source`, `metadata.modified_time`, `metadata.original_time`, `metadata.product.version`, `metadata.profiles`, `metadata.sequence`, `metadata.tags`, `metadata.tenant_uid`, `metadata.uid` — see refs 1 and 4 for expressions; `metadata.data_classifications` and `metadata.reporter` via ref 9
 - Data preservation: `raw_data`, `unmapped`
 
-**TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 22 OCSF event classes have ready-made templates.
+**TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 23 OCSF event classes have ready-made templates.
 
 See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for the full OCSF table catalog, required fields, enum values, and common patterns.
 

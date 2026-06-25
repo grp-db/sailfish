@@ -530,6 +530,32 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 ---
 
+### kernel_extension_activity (class_uid: 1003)
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `activity_id` | INT | 1=Load, 2=Unload |
+| `activity_name` | STRING | Activity name (e.g., Load, Unload) |
+| `category_name` | STRING | `"System Activity"` |
+| `category_uid` | INT | `CAST(1 AS INT)` |
+| `class_name` | STRING | `"Kernel Extension Activity"` |
+| `class_uid` | INT | `CAST(1003 AS INT)` |
+| `driver.file.path` | STRING | Kernel module/driver file path |
+| `driver.file.name` | STRING | Kernel module/driver filename |
+| `actor.process.pid` | INT | PID of the process that loaded/unloaded the module |
+| `actor.process.tid` | INT | Thread ID of the loading process |
+| `start_time` | TIMESTAMP | When the module load/unload operation started |
+| `action` | STRING | Action taken (e.g., Allowed, Denied) |
+| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 99=Other |
+| `disposition` | STRING | Disposition name (e.g., Allowed, Blocked) |
+| `disposition_id` | INT | 0=Unknown, 1=Allowed, 2=Blocked, 99=Other |
+| `status_id` | INT | 1=Success, 2=Failure |
+| `status` | STRING | Status name |
+
+> Template: `ocsf/system_activity/kernel_extension_activity.yaml`
+
+---
+
 ## Findings Category (category_uid: 2)
 
 ### vulnerability_finding (class_uid: 2002)

@@ -87,7 +87,7 @@ print(f"Optimize: {run_optimize}")
 # MAGIC | Network (4xxx) | `activity_id` | `src_endpoint.ip` | What + source IP |
 # MAGIC | DNS | `activity_id` | `query.hostname` | What + queried hostname |
 # MAGIC | System Activity (1xxx) | `activity_id` | `status_id` | What + success/failure (all system tables including kernel_extension_activity) |
-# MAGIC | Findings (2xxx) | `disposition_id` | `activity_id` | Detected/Blocked/Remediated |
+# MAGIC | Findings (2xxx) | `activity_id` | `status_id` | What + New/In Progress/Resolved (disposition_id covered via METADATA_STATS) |
 # MAGIC | Application Activity (6xxx) | `activity_id` | `src_endpoint.ip` | What + caller IP |
 
 # COMMAND ----------
@@ -124,9 +124,9 @@ CLUSTER_CONFIG = {
 
     # ── Findings (category_uid: 2) ────────────────────────────────────────────
 
-    "detection_finding":     ["time", "severity_id", "disposition_id", "activity_id"],
-    "data_security_finding": ["time", "severity_id", "disposition_id", "activity_id"],
-    "vulnerability_finding": ["time", "severity_id", "disposition_id", "activity_id"],
+    "detection_finding":     ["time", "severity_id", "activity_id", "status_id"],
+    "data_security_finding": ["time", "severity_id", "activity_id", "status_id"],
+    "vulnerability_finding": ["time", "severity_id", "activity_id", "status_id"],
 
     # ── Application Activity (category_uid: 6) ────────────────────────────────
 
@@ -151,6 +151,10 @@ METADATA_STATS = [
     "type_uid",
     "status",
     "status_id",
+    "action",
+    "action_id",
+    "disposition",
+    "disposition_id",
     "metadata.log_name",
     "metadata.log_provider",
     "metadata.log_source",
