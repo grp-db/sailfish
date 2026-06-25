@@ -274,6 +274,8 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.authori
   time TIMESTAMP COMMENT 'The authorization event time (required field)',
   action STRING COMMENT 'The action taken on the authorization request (e.g., Allowed, Denied)',
   action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
+  disposition STRING COMMENT 'The disposition name (e.g., Allowed, Blocked)',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 99=Other',
   activity_id INT COMMENT 'The authorization activity ID: 0=Unknown, 1=Assign Privileges, 2=Revoke Privileges, 99=Other',
   activity_name STRING COMMENT 'The authorization activity name (e.g., Assign Privileges, Revoke Privileges)',
   actor STRUCT<app_name: STRING, app_uid: STRING, authorizations: ARRAY<STRUCT<decision: STRING>>, idp: STRUCT<domain: STRING, name: STRING, protocol_name: STRING, tenant_uid: STRING, uid: STRING>, process: STRUCT<cmd_line: STRING, cpid: STRING, name: STRING, pid: INT, session: STRUCT<created_time: TIMESTAMP, credential_uid: STRING, expiration_reason: STRING, expiration_time: TIMESTAMP, is_mfa: BOOLEAN, is_remote: BOOLEAN, is_vpn: BOOLEAN, issuer: STRING, terminal: STRING, uid: STRING, uid_alt: STRING, uuid: STRING>, uid: STRING, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>>, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>> COMMENT 'The actor (user or service) requesting authorization',
@@ -994,8 +996,19 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.kernel_
   type_name STRING COMMENT 'The event type name, formatted as "Kernel Extension Activity: <activity_name>"',
   start_time TIMESTAMP COMMENT 'The time the kernel extension load/unload operation started',
   activity_name STRING COMMENT 'The kernel extension activity name (e.g., Load, Unload)',
+  message STRING COMMENT 'Human-readable description of the kernel extension event',
+  observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from this event for cross-event correlation',
   osint ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>> COMMENT 'OCSF OSINT indicators associated with this event',
   raw_data VARIANT COMMENT 'Full raw event payload as VARIANT for complete source fidelity',
+  status STRING COMMENT 'The event status name (e.g., Success, Failure)',
+  status_code STRING COMMENT 'The vendor-specific status or error code',
+  status_detail STRING COMMENT 'Additional details about the event status',
+  status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
+  timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
+  action STRING COMMENT 'The action taken (e.g., Allowed, Denied)',
+  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
+  disposition STRING COMMENT 'The disposition name (e.g., Allowed, Blocked)',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 99=Other',
   unmapped VARIANT COMMENT 'Vendor-specific kernel extension fields that do not map to OCSF schema attributes')
 USING delta
 TBLPROPERTIES (
@@ -1382,6 +1395,7 @@ spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.vulnera
   status_id INT COMMENT 'The finding status ID: 0=Unknown, 1=New, 2=In Progress, 3=Suppressed, 4=Resolved, 99=Other',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   type_name STRING COMMENT 'The event type name, formatted as "Vulnerability Finding: <activity_name>"',
+  type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
   unmapped VARIANT COMMENT 'Vendor-specific vulnerability fields that do not map to OCSF schema attributes',
   vulnerabilities ARRAY<STRUCT<cve: STRUCT<created_time: TIMESTAMP, cvss: ARRAY<STRUCT<base_score: FLOAT, overall_score: FLOAT, severity: STRING, src_url: STRING>>, uid: STRING>, desc: STRING, exploit_last_seen_time: TIMESTAMP, first_seen_time: TIMESTAMP, fix_available: BOOLEAN, is_exploit_available: BOOLEAN, is_fix_available: BOOLEAN>> COMMENT 'CVE details for each vulnerability: CVE ID, CVSS scores, description, exploit and fix availability')
 USING delta

@@ -12,11 +12,11 @@ What this does:
 
   delta.dataSkippingStatsColumns is set explicitly on all 23 tables to:
     1. Ensure cluster keys beyond the default 32-column stats window have stats
-    2. Add universal string labels (severity, activity_name, type_name) for string
-       predicate pruning — analysts filter by name, not just ID
+    2. Add universal string labels (severity, activity_name, type_name, status) for
+       string predicate pruning — analysts filter by name, not just ID
     3. Add metadata sub-fields (log_name, log_provider, log_source, product.name,
-       product.vendor_name, reporter.*) for file pruning (confirmed working despite
-       the metadata STRUCT containing ARRAY/VARIANT siblings)
+       product.vendor_name, reporter.*, event_code) for file pruning (confirmed working
+       despite the metadata STRUCT containing ARRAY/VARIANT siblings)
 
 Cluster key constraints (Delta hard limit — no workaround):
   Sub-fields of a STRUCT that contains ARRAY, MAP, or VARIANT at any depth cannot be
@@ -86,7 +86,7 @@ print(f"Optimize: {run_optimize}")
 # MAGIC | IAM (3xxx) | `activity_id` | `status_id` | What + success/failure |
 # MAGIC | Network (4xxx) | `activity_id` | `src_endpoint.ip` | What + source IP |
 # MAGIC | DNS | `activity_id` | `query.hostname` | What + queried hostname |
-# MAGIC | System Activity (1xxx) | `activity_id` | `status_id` | What + success/failure |
+# MAGIC | System Activity (1xxx) | `activity_id` | `status_id` | What + success/failure (all system tables including kernel_extension_activity) |
 # MAGIC | Findings (2xxx) | `disposition_id` | `activity_id` | Detected/Blocked/Remediated |
 # MAGIC | Application Activity (6xxx) | `activity_id` | `src_endpoint.ip` | What + caller IP |
 
@@ -120,7 +120,7 @@ CLUSTER_CONFIG = {
     "process_activity":          ["time", "severity_id", "activity_id", "status_id"],
     "script_activity":           ["time", "severity_id", "activity_id", "status_id"],
     "scheduled_job_activity":    ["time", "severity_id", "activity_id", "status_id"],
-    "kernel_extension_activity": ["time", "severity_id", "activity_id", "type_uid"],  # no status_id
+    "kernel_extension_activity": ["time", "severity_id", "activity_id", "status_id"],
 
     # ── Findings (category_uid: 2) ────────────────────────────────────────────
 
@@ -139,10 +139,18 @@ CLUSTER_CONFIG = {
 # These metadata sub-fields work for file-level pruning even though they cannot be
 # used as cluster keys (metadata STRUCT contains ARRAY/VARIANT siblings).
 METADATA_STATS = [
+    # ── Universal cluster key columns (explicit for clarity; deduped at runtime) ──
+    "time",
+    "severity_id",
+    "activity_id",
+    # ── Universal scalar labels ───────────────────────────────────────────────────
     "dsl_id",
     "severity",
     "activity_name",
     "type_name",
+    "type_uid",
+    "status",
+    "status_id",
     "metadata.log_name",
     "metadata.log_provider",
     "metadata.log_source",
@@ -151,6 +159,7 @@ METADATA_STATS = [
     "metadata.reporter.name",
     "metadata.reporter.org.name",
     "metadata.reporter.org.ou_name",
+    "metadata.event_code",
 ]
 
 # COMMAND ----------
@@ -169,7 +178,7 @@ METADATA_STATS = [
 print("Setting dataSkippingStatsColumns...\n")
 for table, cluster_cols in CLUSTER_CONFIG.items():
     fq         = f"`{catalog_name}`.`{gold_database}`.{table}"
-    stats_cols = cluster_cols + METADATA_STATS
+    stats_cols = list(dict.fromkeys(cluster_cols + METADATA_STATS))
     stats_list = ",".join(stats_cols)
     try:
         spark.sql(
