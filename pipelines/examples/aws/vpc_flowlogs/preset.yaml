@@ -331,6 +331,8 @@ gold:
             THEN 'Lateral'
             ELSE 'Unknown'
           END
+      - name: connection_info.tcp_flags
+        from: tcp_flags
       - name: connection_info.uid
         expr: |
           SHA2(
@@ -417,7 +419,6 @@ gold:
           to_variant_object(named_struct(
             'interface_id',    interface_id,
             'subnet_id',       subnet_id,
-            'tcp_flags',       tcp_flags,
             'traffic_path',    traffic_path,
             'flow_type',       flow_type,
             'sublocation_type', sublocation_type,
