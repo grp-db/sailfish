@@ -189,8 +189,9 @@ named_struct(
   'uid',      CAST(NULL AS STRING),
   'location', CAST(NULL AS STRUCT<city: STRING, continent: STRING, country: STRING, lat: FLOAT, long: FLOAT, postal_code: STRING>),
   'mac',      CAST(NULL AS STRING),
-  'vpc_uid',  CAST(NULL AS STRING),
-  'zone',     CAST(NULL AS STRING)
+  'subnet_uid', CAST(NULL AS STRING),
+  'vpc_uid',    CAST(NULL AS STRING),
+  'zone',       CAST(NULL AS STRING)
 ) AS src_endpoint
 ```
 

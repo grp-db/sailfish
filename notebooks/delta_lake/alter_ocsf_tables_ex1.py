@@ -103,4 +103,25 @@ _alter("kernel_extension_activity", "disposition_id INT")
 
 # COMMAND ----------
 
+# MAGIC %md
+# MAGIC ## All endpoint tables — src_endpoint.subnet_uid + dst_endpoint.subnet_uid
+
+# COMMAND ----------
+
+# Tables with both src_endpoint and dst_endpoint
+for tbl in [
+    "api_activity", "authentication", "authorize_session",
+    "data_security_finding", "datastore_activity", "dhcp_activity",
+    "dns_activity", "email_activity", "file_hosting_activity",
+    "http_activity", "network_activity", "ssh_activity",
+]:
+    _alter(tbl, "src_endpoint.subnet_uid STRING")
+    _alter(tbl, "dst_endpoint.subnet_uid STRING")
+
+# Tables with src_endpoint only
+for tbl in ["account_change", "detection_finding", "entity_management", "group_management", "user_access"]:
+    _alter(tbl, "src_endpoint.subnet_uid STRING")
+
+# COMMAND ----------
+
 print("✅ OCSF schema upgrade complete.")

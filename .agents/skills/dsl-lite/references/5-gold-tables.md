@@ -69,6 +69,7 @@ Used in Network Activity and IAM tables.
 | `src_endpoint.svc_name` | STRING | Service name (e.g. `dns`, `http`) |
 | `src_endpoint.type` | STRING | Endpoint type name |
 | `src_endpoint.type_id` | INT | Endpoint type ID |
+| `src_endpoint.subnet_uid` | STRING | Subnet ID |
 | `src_endpoint.vpc_uid` | STRING | VPC/network segment ID |
 | `src_endpoint.zone` | STRING | Availability zone |
 | `src_endpoint.location.city` | STRING | City |
