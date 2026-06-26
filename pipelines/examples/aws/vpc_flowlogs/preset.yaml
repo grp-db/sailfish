@@ -290,7 +290,12 @@ gold:
             ELSE NULL
           END
       - name: src_endpoint.zone
-        from: az_id
+        expr: |
+          CASE
+            WHEN flow_direction = 'egress' THEN az_id
+            WHEN flow_direction IS NULL    THEN az_id
+            ELSE NULL
+          END
       - name: src_endpoint.svc_name
         from: pkt_src_aws_service
       # -------- Destination endpoint --------
@@ -321,6 +326,12 @@ gold:
         expr: |
           CASE
             WHEN flow_direction = 'ingress' THEN subnet_id
+            ELSE NULL
+          END
+      - name: dst_endpoint.zone
+        expr: |
+          CASE
+            WHEN flow_direction = 'ingress' THEN az_id
             ELSE NULL
           END
       - name: dst_endpoint.svc_name
@@ -470,6 +481,7 @@ gold:
           to_variant_object(named_struct(
             'version',         version,
             'flow_direction',  flow_direction,
+            'az_id',           az_id,
             'interface_id',    interface_id,
             'instance_id',     instance_id,
             'vpc_id',          vpc_id,

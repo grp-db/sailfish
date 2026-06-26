@@ -131,6 +131,7 @@ print("See the docstring at the top of this notebook for instructions.")
 # MAGIC
 # MAGIC **Two passes:**
 # MAGIC - UPDATE 1 — ingress rows: moves ENI fields from `src_endpoint` to `dst_endpoint`.
+# MAGIC   Moves `interface_uid`, `instance_uid`, `vpc_uid`, `subnet_uid`, and `zone`.
 # MAGIC   Targets rows where raw `flow-direction = ingress`. v2 rows are implicitly excluded
 # MAGIC   because the field is absent (NULL), so NULL = 'ingress' is never TRUE.
 # MAGIC - UPDATE 2 — egress + NULL-direction rows: backfills `src_endpoint.subnet_uid` which
@@ -161,8 +162,16 @@ print("See the docstring at the top of this notebook for instructions.")
 
 fq_network = f"`{catalog_name}`.`{gold_database}`.`network_activity`"
 
+# Pre-v1.1 unmapped fields available for backfill (confirmed via git history):
+#   interface_id, subnet_id — were in old unmapped → safe to use unmapped:*
+#   instance_id, vpc_id, version, flow_direction, az_id — added in v1.1
+#   → NOT in old unmapped for historical rows, must use raw_data:payload instead
+
 # UPDATE 1 — ingress rows
 # Moves ENI metadata from src_endpoint → dst_endpoint for true ingress flows.
+# Covers interface_uid, instance_uid, vpc_uid, subnet_uid, and zone.
+# zone reads from raw_data:payload with NULLIF('-') — az_id was not in old unmapped,
+# so unmapped:az_id is NULL for all historical rows.
 # Filters on raw flow-direction from raw_data:payload (not derived direction_id)
 # to avoid touching IP-heuristic rows (direction_id=1 from IP logic, flow_direction=NULL).
 # v2 rows are implicitly excluded: flow-direction field is absent → try_variant_get = NULL
@@ -175,9 +184,11 @@ try:
           dst_endpoint.instance_uid  = src_endpoint.instance_uid,
           dst_endpoint.vpc_uid       = src_endpoint.vpc_uid,
           dst_endpoint.subnet_uid    = unmapped:subnet_id,
+          dst_endpoint.zone          = NULLIF(try_variant_get(raw_data:payload, '$.az-id', 'string'), '-'),
           src_endpoint.interface_uid = NULL,
           src_endpoint.instance_uid  = NULL,
-          src_endpoint.vpc_uid       = NULL
+          src_endpoint.vpc_uid       = NULL,
+          src_endpoint.zone          = NULL
         WHERE connection_info.direction_id = 1
           AND try_variant_get(raw_data:payload, '$.flow-direction', 'string') = 'ingress'
           AND src_endpoint.interface_uid IS NOT NULL
