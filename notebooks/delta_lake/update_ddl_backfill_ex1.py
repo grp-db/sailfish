@@ -148,15 +148,15 @@ print("See the docstring at the top of this notebook for instructions.")
 # MAGIC **Verify raw_data path before running:**
 # MAGIC ```sql
 # MAGIC SELECT
-# MAGIC   try_variant_get(raw_data:payload, '$.flow-direction', 'string') AS flow_dir,
+# MAGIC   parse_json(raw_data::string):payload['flow-direction']::string AS flow_dir,
 # MAGIC   COUNT(*) AS cnt
 # MAGIC FROM network_activity
 # MAGIC GROUP BY 1
 # MAGIC ORDER BY cnt DESC
 # MAGIC LIMIT 10
 # MAGIC ```
-# MAGIC Expected: ingress, egress, '-', and NULL. If flow_dir is all NULL, raw_data:payload
-# MAGIC path may differ — check raw_data structure before running the UPDATEs.
+# MAGIC Expected: ingress, egress, '-', and NULL. If flow_dir is all NULL,
+# MAGIC check raw_data structure before running the UPDATEs.
 
 # COMMAND ----------
 
@@ -192,7 +192,7 @@ try:
         WHERE metadata.log_provider = 'aws'
           AND metadata.log_name = 'vpc_flowlogs'
           AND connection_info.direction_id = 1
-          AND try_variant_get(raw_data:payload, '$.flow-direction', 'string') = 'ingress'
+          AND parse_json(raw_data::string):payload['flow-direction']::string = 'ingress'
           AND src_endpoint.interface_uid IS NOT NULL
     """)
     print("  ✅ UPDATE 1 complete (ingress rows → dst_endpoint)")
@@ -210,8 +210,8 @@ try:
         SET src_endpoint.subnet_uid = unmapped:subnet_id
         WHERE metadata.log_provider = 'aws'
           AND metadata.log_name = 'vpc_flowlogs'
-          AND (try_variant_get(raw_data:payload, '$.flow-direction', 'string') != 'ingress'
-            OR try_variant_get(raw_data:payload, '$.flow-direction', 'string') IS NULL)
+          AND (parse_json(raw_data::string):payload['flow-direction']::string != 'ingress'
+            OR parse_json(raw_data::string):payload['flow-direction']::string IS NULL)
           AND unmapped:subnet_id IS NOT NULL
           AND src_endpoint.subnet_uid IS NULL
     """)
