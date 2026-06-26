@@ -282,6 +282,13 @@ gold:
             WHEN flow_direction IS NULL    THEN vpc_id
             ELSE NULL
           END
+      - name: src_endpoint.subnet_uid
+        expr: |
+          CASE
+            WHEN flow_direction = 'egress' THEN subnet_id
+            WHEN flow_direction IS NULL    THEN subnet_id
+            ELSE NULL
+          END
       - name: src_endpoint.zone
         from: az_id
       - name: src_endpoint.svc_name
@@ -436,7 +443,7 @@ gold:
       - name: metadata.log_format
         literal: CSV
       - name: metadata.log_version
-        literal: "aws@vpc_flowlogs:version@2.0"
+        literal: "aws@vpc_flowlogs:version@1.1"
       - name: metadata.processed_time
         expr: CURRENT_TIMESTAMP()
       - name: metadata.logged_time
@@ -461,7 +468,11 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
+            'version',         version,
+            'flow_direction',  flow_direction,
             'interface_id',    interface_id,
+            'instance_id',     instance_id,
+            'vpc_id',          vpc_id,
             'subnet_id',       subnet_id,
             'traffic_path',    traffic_path,
             'flow_type',       flow_type,

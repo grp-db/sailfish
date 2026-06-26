@@ -1,19 +1,30 @@
 # Databricks notebook source
 """
-DSL Lite / SAILFISH — TCP Flags Backfill
+DSL Lite / SAILFISH — DDL Backfills
 
-Backfills connection_info.tcp_flags from the unmapped VARIANT column for existing
-rows in network tables. Run this after custom_ocsf_tables_v1.py has added the
-connection_info.tcp_flags column to the schema.
+Applies two historical backfills to existing OCSF gold table rows:
+
+  Step 1 — Backfill connection_info.tcp_flags (all 5 network tables)
+    Extracts tcp_flags from the unmapped VARIANT column into the proper
+    connection_info.tcp_flags column added by the DDL upgrade.
+
+  Step 2 — Backfill VPC flow logs endpoint direction (network_activity only)
+    Corrects ENI metadata placement for v5/v8 rows. AWS VPC Flow Logs fields
+    interface_id/instance_id/vpc_id/subnet_id describe the monitored ENI:
+      egress  → ENI is the source  → belongs in src_endpoint
+      ingress → ENI is the destination → belongs in dst_endpoint
+    Historical rows (processed before preset v1.1) always placed ENI metadata
+    in src_endpoint regardless of direction. This UPDATE moves it to dst_endpoint
+    for true ingress rows (identified via raw_data payload, not derived direction_id).
 
 Full execution order for upgrading an existing customer deployment:
-  1. custom_ocsf_tables_v1.py     — ALTER TABLE: add connection_info.tcp_flags column
+  1. alter_ocsf_tables_ex1.py     — ALTER TABLE: add new DDL columns
   2. comment_ocsf_tables.py       — apply column comments
   3. cluster_ocsf_tables.py       — set dataSkippingStatsColumns + CLUSTER BY
-  4. backfill_tcp_flags.py        — (this notebook) backfill historical rows
+  4. update_ddl_backfill_ex1.py   — (this notebook) backfill historical rows
 
-Safe to re-run — only updates rows where unmapped:tcp_flags IS NOT NULL and
-connection_info.tcp_flags IS NULL, so it will not overwrite already-populated rows.
+Both steps are safe to re-run — idempotency guards in each UPDATE ensure already-populated
+rows are skipped and no data is overwritten.
 
 ────────────────────────────────────────────────────────────────────────────────
 PRESET RE-WIRING (required for new records going forward)
@@ -90,7 +101,7 @@ NETWORK_TABLES = [
 for tbl in NETWORK_TABLES:
     fq = f"`{catalog_name}`.`{gold_database}`.`{tbl}`"
     try:
-        result = spark.sql(f"""
+        spark.sql(f"""
             UPDATE {fq}
             SET connection_info.tcp_flags = TRY_CAST(unmapped:tcp_flags AS INT)
             WHERE unmapped:tcp_flags IS NOT NULL
@@ -105,3 +116,95 @@ for tbl in NETWORK_TABLES:
 print("✅ TCP flags backfill complete.")
 print("Next step: update preset YAML(s) to re-wire tcp_flags → connection_info.tcp_flags going forward.")
 print("See the docstring at the top of this notebook for instructions.")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 2: Backfill VPC Flow Logs Endpoint Direction (network_activity only)
+# MAGIC
+# MAGIC Corrects ENI metadata placement for historical rows in `network_activity`.
+# MAGIC
+# MAGIC **Why:** `interface_id`, `instance_id`, `vpc_id`, `subnet_id` describe the monitored ENI.
+# MAGIC Per AWS docs, `srcaddr` = ENI IP for egress and `dstaddr` = ENI IP for ingress.
+# MAGIC Preset v1.1 introduced direction-aware endpoint mapping. Historical rows (pre-v1.1)
+# MAGIC always placed all ENI metadata in `src_endpoint` regardless of direction.
+# MAGIC
+# MAGIC **Two passes:**
+# MAGIC - UPDATE 1 — ingress rows: moves ENI fields from `src_endpoint` to `dst_endpoint`.
+# MAGIC   Targets rows where raw `flow-direction = ingress`. v2 rows are implicitly excluded
+# MAGIC   because the field is absent (NULL), so NULL = 'ingress' is never TRUE.
+# MAGIC - UPDATE 2 — egress + NULL-direction rows: backfills `src_endpoint.subnet_uid` which
+# MAGIC   was not mapped in the old preset (`interface_uid`/`instance_uid`/`vpc_uid` were already correct)
+# MAGIC
+# MAGIC **Safety:**
+# MAGIC - Delta Lake evaluates all SET expressions against original row values before applying —
+# MAGIC   reading `src_endpoint.*` while nulling it in the same statement is atomic and correct.
+# MAGIC - Both UPDATEs are idempotent: re-running finds 0 matching rows.
+# MAGIC - Uses `flow-direction` from `raw_data:payload` (original bronze field), not the derived
+# MAGIC   `connection_info.direction_id` — eliminates ambiguity with IP-heuristic direction rows.
+# MAGIC - No re-processing from silver required.
+# MAGIC
+# MAGIC **Verify raw_data path before running:**
+# MAGIC ```sql
+# MAGIC SELECT
+# MAGIC   try_variant_get(raw_data:payload, '$.flow-direction', 'string') AS flow_dir,
+# MAGIC   COUNT(*) AS cnt
+# MAGIC FROM network_activity
+# MAGIC GROUP BY 1
+# MAGIC ORDER BY cnt DESC
+# MAGIC LIMIT 10
+# MAGIC ```
+# MAGIC Expected: ingress, egress, '-', and NULL. If flow_dir is all NULL, raw_data:payload
+# MAGIC path may differ — check raw_data structure before running the UPDATEs.
+
+# COMMAND ----------
+
+fq_network = f"`{catalog_name}`.`{gold_database}`.`network_activity`"
+
+# UPDATE 1 — ingress rows
+# Moves ENI metadata from src_endpoint → dst_endpoint for true ingress flows.
+# Filters on raw flow-direction from raw_data:payload (not derived direction_id)
+# to avoid touching IP-heuristic rows (direction_id=1 from IP logic, flow_direction=NULL).
+# v2 rows are implicitly excluded: flow-direction field is absent → try_variant_get = NULL
+# → NULL = 'ingress' is never TRUE.
+try:
+    spark.sql(f"""
+        UPDATE {fq_network}
+        SET
+          dst_endpoint.interface_uid = src_endpoint.interface_uid,
+          dst_endpoint.instance_uid  = src_endpoint.instance_uid,
+          dst_endpoint.vpc_uid       = src_endpoint.vpc_uid,
+          dst_endpoint.subnet_uid    = unmapped:subnet_id,
+          src_endpoint.interface_uid = NULL,
+          src_endpoint.instance_uid  = NULL,
+          src_endpoint.vpc_uid       = NULL
+        WHERE connection_info.direction_id = 1
+          AND try_variant_get(raw_data:payload, '$.flow-direction', 'string') = 'ingress'
+          AND src_endpoint.interface_uid IS NOT NULL
+    """)
+    print("  ✅ UPDATE 1 complete (ingress rows → dst_endpoint)")
+except Exception as e:
+    print(f"  ⚠️  UPDATE 1 failed: {e}")
+
+# COMMAND ----------
+
+# UPDATE 2 — egress + NULL-direction rows
+# Backfills src_endpoint.subnet_uid, which was not mapped in preset < v1.1.
+# interface_uid/instance_uid/vpc_uid were already correct in src_endpoint for these rows.
+try:
+    spark.sql(f"""
+        UPDATE {fq_network}
+        SET src_endpoint.subnet_uid = unmapped:subnet_id
+        WHERE (try_variant_get(raw_data:payload, '$.flow-direction', 'string') != 'ingress'
+            OR try_variant_get(raw_data:payload, '$.flow-direction', 'string') IS NULL)
+          AND unmapped:subnet_id IS NOT NULL
+          AND src_endpoint.subnet_uid IS NULL
+    """)
+    print("  ✅ UPDATE 2 complete (egress/NULL rows → src_endpoint.subnet_uid)")
+except Exception as e:
+    print(f"  ⚠️  UPDATE 2 failed: {e}")
+
+# COMMAND ----------
+
+print("✅ Endpoint direction backfill complete.")
+print("New rows processed by preset v1.1+ will have correct ENI placement automatically.")
