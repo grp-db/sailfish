@@ -32,6 +32,16 @@ These commands run in a **Databricks cluster terminal**.
 
 > **Cluster terminals are ephemeral** — local clones and `git config` settings are lost when a cluster restarts or terminates. Re-run the full setup block after any restart.
 
+### Fix: "fatal: detected dubious ownership in repository"
+
+Databricks cluster terminals run as a different user than the one that owns the cloned repo, which causes git to refuse to operate. Run this alias first — it bypasses the ownership check for all git commands in the current session:
+
+```bash
+alias git='git -c safe.directory=*'
+```
+
+This must be re-run each time you open a new terminal session (it is not persisted). Add it as step 0 in your setup block so it is never forgotten.
+
 ```bash
 # 1. Clone dsl_lite — this becomes your upstream source
 git clone https://github.com/grp-db/dsl_lite.git
