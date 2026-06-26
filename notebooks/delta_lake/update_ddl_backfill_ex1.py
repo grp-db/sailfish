@@ -170,8 +170,8 @@ fq_network = f"`{catalog_name}`.`{gold_database}`.`network_activity`"
 # UPDATE 1 — ingress rows
 # Moves ENI metadata from src_endpoint → dst_endpoint for true ingress flows.
 # Covers interface_uid, instance_uid, vpc_uid, subnet_uid, and zone.
-# zone reads from raw_data:payload with NULLIF('-') — az_id was not in old unmapped,
-# so unmapped:az_id is NULL for all historical rows.
+# zone copies from src_endpoint.zone — old preset unconditionally mapped az_id there,
+# so the silver-processed value (NULLIF already applied) is available directly.
 # Filters on raw flow-direction from raw_data:payload (not derived direction_id)
 # to avoid touching IP-heuristic rows (direction_id=1 from IP logic, flow_direction=NULL).
 # v2 rows are implicitly excluded: flow-direction field is absent → try_variant_get = NULL
@@ -184,7 +184,7 @@ try:
           dst_endpoint.instance_uid  = src_endpoint.instance_uid,
           dst_endpoint.vpc_uid       = src_endpoint.vpc_uid,
           dst_endpoint.subnet_uid    = unmapped:subnet_id,
-          dst_endpoint.zone          = NULLIF(try_variant_get(raw_data:payload, '$.az-id', 'string'), '-'),
+          dst_endpoint.zone          = src_endpoint.zone,
           src_endpoint.interface_uid = NULL,
           src_endpoint.instance_uid  = NULL,
           src_endpoint.vpc_uid       = NULL,
