@@ -189,7 +189,9 @@ try:
           src_endpoint.instance_uid  = NULL,
           src_endpoint.vpc_uid       = NULL,
           src_endpoint.zone          = NULL
-        WHERE connection_info.direction_id = 1
+        WHERE metadata.log_provider = 'aws'
+          AND metadata.log_name = 'vpc_flowlogs'
+          AND connection_info.direction_id = 1
           AND try_variant_get(raw_data:payload, '$.flow-direction', 'string') = 'ingress'
           AND src_endpoint.interface_uid IS NOT NULL
     """)
@@ -206,7 +208,9 @@ try:
     spark.sql(f"""
         UPDATE {fq_network}
         SET src_endpoint.subnet_uid = unmapped:subnet_id
-        WHERE (try_variant_get(raw_data:payload, '$.flow-direction', 'string') != 'ingress'
+        WHERE metadata.log_provider = 'aws'
+          AND metadata.log_name = 'vpc_flowlogs'
+          AND (try_variant_get(raw_data:payload, '$.flow-direction', 'string') != 'ingress'
             OR try_variant_get(raw_data:payload, '$.flow-direction', 'string') IS NULL)
           AND unmapped:subnet_id IS NOT NULL
           AND src_endpoint.subnet_uid IS NULL
