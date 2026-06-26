@@ -104,7 +104,7 @@ for tbl in NETWORK_TABLES:
         spark.sql(f"""
             UPDATE {fq}
             SET connection_info.tcp_flags = TRY_CAST(unmapped:tcp_flags AS INT)
-            WHERE unmapped:tcp_flags IS NOT NULL
+            WHERE TRY_CAST(unmapped:tcp_flags AS INT) IS NOT NULL
               AND connection_info.tcp_flags IS NULL
         """)
         print(f"  ✅ {tbl}")
@@ -183,7 +183,7 @@ try:
           dst_endpoint.interface_uid = src_endpoint.interface_uid,
           dst_endpoint.instance_uid  = src_endpoint.instance_uid,
           dst_endpoint.vpc_uid       = src_endpoint.vpc_uid,
-          dst_endpoint.subnet_uid    = unmapped:subnet_id,
+          dst_endpoint.subnet_uid    = TRY_CAST(unmapped:subnet_id AS STRING),
           dst_endpoint.zone          = src_endpoint.zone,
           src_endpoint.interface_uid = NULL,
           src_endpoint.instance_uid  = NULL,
@@ -207,12 +207,12 @@ except Exception as e:
 try:
     spark.sql(f"""
         UPDATE {fq_network}
-        SET src_endpoint.subnet_uid = unmapped:subnet_id
+        SET src_endpoint.subnet_uid = TRY_CAST(unmapped:subnet_id AS STRING)
         WHERE metadata.log_provider = 'aws'
           AND metadata.log_name = 'vpc_flowlogs'
           AND (parse_json(raw_data::string):payload['flow-direction']::string != 'ingress'
             OR parse_json(raw_data::string):payload['flow-direction']::string IS NULL)
-          AND unmapped:subnet_id IS NOT NULL
+          AND TRY_CAST(unmapped:subnet_id AS STRING) IS NOT NULL
           AND src_endpoint.subnet_uid IS NULL
     """)
     print("  ✅ UPDATE 2 complete (egress/NULL rows → src_endpoint.subnet_uid)")
