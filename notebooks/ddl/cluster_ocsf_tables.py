@@ -27,12 +27,8 @@ Cluster key constraints (Delta hard limit — no workaround):
                   (metadata sub-fields CAN be in dataSkippingStatsColumns for pruning)
     device.*    — blocked by: groups: ARRAY<STRUCT<name, privileges, type, uid>>
 
-  user.name is NOT a cluster key — the user STRUCT sits at position 35-43 in IAM
-  tables, beyond the first-32 stats window, with no reliable path to bootstrap stats.
-  status_id is used as the 4th key for IAM tables instead.
-
-  src_endpoint.ip and query.hostname ARE cluster keys — their parent STRUCTs fall
-  within the first 32 columns in every table that uses them.
+  user.name, src_endpoint.ip, and query.hostname ARE cluster keys — their parent
+  STRUCTs fall within the first 32 columns in every table that uses them.
 
 OPTIMIZE:
   Set run_optimize=YES on the first run to rewrite files and bootstrap stats before
@@ -135,7 +131,7 @@ CLUSTER_CONFIG = {
 METADATA_STATS = [
     # ── Universal cluster key ─────────────────────────────────────────────────────
     "time",
-    # ── Common filter columns (stats for pruning across all tables) ───────────────
+    # ── Common filter columns present in all 23 tables ───────────────────────────
     "severity_id",
     "severity",
     "activity_id",
@@ -149,15 +145,6 @@ METADATA_STATS = [
     "action_id",
     "disposition",
     "disposition_id",
-    # ── Table-specific cluster keys (stats on all tables, cluster keys on some) ───
-    "src_endpoint.ip",
-    "dst_endpoint.ip",
-    "query.hostname",
-    "user.name",
-    "file.path",
-    "process.name",
-    "job.name",
-    "driver.file.path",
     # ── Metadata sub-fields (stats only — metadata STRUCT has ARRAY/VARIANT) ──────
     "metadata.log_name",
     "metadata.log_provider",
