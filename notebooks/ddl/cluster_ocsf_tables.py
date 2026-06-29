@@ -61,11 +61,7 @@ print(f"Optimize: {run_optimize}")
 # MAGIC %md
 # MAGIC ## Clustering Configuration
 # MAGIC
-# MAGIC All tables share 2 common keys, then add 2 table-specific keys (max 4 total).
-# MAGIC
-# MAGIC **Why not `user.name`?**
-# MAGIC The `user` STRUCT sits at position 35–43 in IAM tables, beyond the default first-32
-# MAGIC stats window. `status_id` is used as the 4th key instead.
+# MAGIC All tables cluster on `time`. Tables with endpoint IPs add those as additional keys (max 4 total).
 # MAGIC
 # MAGIC **Why not `metadata.*` as cluster keys?**
 # MAGIC Delta cannot cluster on sub-fields of a STRUCT containing `ARRAY` or `VARIANT`.
@@ -73,88 +69,96 @@ print(f"Optimize: {run_optimize}")
 # MAGIC `metadata.log_name`, `metadata.log_provider`, and `metadata.reporter.name` CAN be
 # MAGIC added to `dataSkippingStatsColumns` for file-level pruning.
 # MAGIC
-# MAGIC **Why `src_endpoint.ip` and `query.hostname`?**
-# MAGIC Their parent STRUCTs are within the first 32 columns in every table that uses them.
-# MAGIC
-# MAGIC | Common keys (all 23 tables) | Rationale |
-# MAGIC |-----------------------------|-----------|
-# MAGIC | `time` | Every security query filters by time |
-# MAGIC | `severity_id` | Triage filter — universal across all OCSF classes |
-# MAGIC
-# MAGIC | Category | Key 3 | Key 4 | Rationale |
-# MAGIC |----------|-------|-------|-----------|
-# MAGIC | IAM (3xxx) | `activity_id` | `status_id` | What + success/failure |
-# MAGIC | Network (4xxx) | `activity_id` | `src_endpoint.ip` | What + source IP |
-# MAGIC | DNS | `activity_id` | `query.hostname` | What + queried hostname |
-# MAGIC | System Activity (1xxx) | `activity_id` | `status_id` | What + success/failure (all system tables including kernel_extension_activity) |
-# MAGIC | Findings (2xxx) | `activity_id` | `status_id` | What + New/In Progress/Resolved (disposition_id covered via METADATA_STATS) |
-# MAGIC | Application Activity (6xxx) | `activity_id` | `src_endpoint.ip` | What + caller IP |
+# MAGIC | Group | Cluster keys |
+# MAGIC |-------|-------------|
+# MAGIC | Tables with src + dst endpoint + user (authentication, authorize_session) | `time`, `src_endpoint.ip`, `dst_endpoint.ip`, `user.name` |
+# MAGIC | IAM tables with src endpoint + user (account_change, group_management, user_access) | `time`, `src_endpoint.ip`, `user.name` |
+# MAGIC | entity_management | `time`, `src_endpoint.ip` |
+# MAGIC | Network tables with src + dst endpoint | `time`, `src_endpoint.ip`, `dst_endpoint.ip` |
+# MAGIC | dns_activity | `time`, `src_endpoint.ip`, `dst_endpoint.ip`, `query.hostname` |
+# MAGIC | file_activity | `time`, `file.path` |
+# MAGIC | process_activity | `time`, `process.name` |
+# MAGIC | scheduled_job_activity | `time`, `job.name` |
+# MAGIC | kernel_extension_activity | `time`, `driver.file.path` |
+# MAGIC | script_activity, vulnerability_finding | `time` |
 
 # COMMAND ----------
 
 CLUSTER_CONFIG = {
 
     # ── Identity & Access Management (category_uid: 3) ───────────────────────
-    # user STRUCT is at pos 35-43 — beyond first-32 stats window; use status_id
+    # authentication/authorize_session have both src + dst endpoint
+    # account_change/entity_management/group_management/user_access: src only
 
-    "account_change":    ["time", "severity_id", "activity_id", "status_id"],
-    "authentication":    ["time", "severity_id", "activity_id", "status_id"],
-    "authorize_session": ["time", "severity_id", "activity_id", "status_id"],
-    "entity_management": ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@30
-    "group_management":  ["time", "severity_id", "activity_id", "status_id"],
-    "user_access":       ["time", "severity_id", "activity_id", "status_id"],
+    "account_change":    ["time", "src_endpoint.ip", "user.name"],
+    "authentication":    ["time", "src_endpoint.ip", "dst_endpoint.ip", "user.name"],
+    "authorize_session": ["time", "src_endpoint.ip", "dst_endpoint.ip", "user.name"],
+    "entity_management": ["time", "src_endpoint.ip"],
+    "group_management":  ["time", "src_endpoint.ip", "user.name"],
+    "user_access":       ["time", "src_endpoint.ip", "user.name"],
 
     # ── Network Activity (category_uid: 4) ────────────────────────────────────
-    # src_endpoint parent STRUCT is within first 32 in all network tables
 
-    "network_activity":  ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@27
-    "http_activity":     ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@31
-    "dns_activity":      ["time", "severity_id", "activity_id", "query.hostname"],   # query@23
-    "dhcp_activity":     ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@28
-    "ssh_activity":      ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@28
-    "email_activity":    ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@28
+    "network_activity":  ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+    "http_activity":     ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+    "dns_activity":      ["time", "src_endpoint.ip", "dst_endpoint.ip", "query.hostname"],
+    "dhcp_activity":     ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+    "ssh_activity":      ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+    "email_activity":    ["time", "src_endpoint.ip", "dst_endpoint.ip"],
 
     # ── System Activity (category_uid: 1) ─────────────────────────────────────
+    # No endpoint fields
 
-    "file_activity":             ["time", "severity_id", "activity_id", "status_id"],
-    "process_activity":          ["time", "severity_id", "activity_id", "status_id"],
-    "script_activity":           ["time", "severity_id", "activity_id", "status_id"],
-    "scheduled_job_activity":    ["time", "severity_id", "activity_id", "status_id"],
-    "kernel_extension_activity": ["time", "severity_id", "activity_id", "status_id"],
+    "file_activity":             ["time", "file.path"],
+    "process_activity":          ["time", "process.name"],
+    "script_activity":           ["time"],
+    "scheduled_job_activity":    ["time", "job.name"],
+    "kernel_extension_activity": ["time", "driver.file.path"],
 
     # ── Findings (category_uid: 2) ────────────────────────────────────────────
+    # detection_finding: src only; data_security_finding: src + dst; vulnerability_finding: no endpoint
 
-    "detection_finding":     ["time", "severity_id", "activity_id", "status_id"],
-    "data_security_finding": ["time", "severity_id", "activity_id", "status_id"],
-    "vulnerability_finding": ["time", "severity_id", "activity_id", "status_id"],
+    "detection_finding":     ["time", "src_endpoint.ip"],
+    "data_security_finding": ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+    "vulnerability_finding": ["time"],
 
     # ── Application Activity (category_uid: 6) ────────────────────────────────
 
-    "api_activity":          ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@28
-    "datastore_activity":    ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@30
-    "file_hosting_activity": ["time", "severity_id", "activity_id", "src_endpoint.ip"],  # src_endpoint@25
+    "api_activity":          ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+    "datastore_activity":    ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+    "file_hosting_activity": ["time", "src_endpoint.ip", "dst_endpoint.ip"],
 }
 
 # Added to every table's dataSkippingStatsColumns alongside the cluster keys.
 # These metadata sub-fields work for file-level pruning even though they cannot be
 # used as cluster keys (metadata STRUCT contains ARRAY/VARIANT siblings).
 METADATA_STATS = [
-    # ── Universal cluster key columns (explicit for clarity; deduped at runtime) ──
+    # ── Universal cluster key ─────────────────────────────────────────────────────
     "time",
+    # ── Common filter columns (stats for pruning across all tables) ───────────────
     "severity_id",
-    "activity_id",
-    # ── Universal scalar labels ───────────────────────────────────────────────────
-    "dsl_id",
     "severity",
+    "activity_id",
     "activity_name",
-    "type_name",
+    "dsl_id",
     "type_uid",
+    "type_name",
     "status",
     "status_id",
     "action",
     "action_id",
     "disposition",
     "disposition_id",
+    # ── Table-specific cluster keys (stats on all tables, cluster keys on some) ───
+    "src_endpoint.ip",
+    "dst_endpoint.ip",
+    "query.hostname",
+    "user.name",
+    "file.path",
+    "process.name",
+    "job.name",
+    "driver.file.path",
+    # ── Metadata sub-fields (stats only — metadata STRUCT has ARRAY/VARIANT) ──────
     "metadata.log_name",
     "metadata.log_provider",
     "metadata.log_source",
