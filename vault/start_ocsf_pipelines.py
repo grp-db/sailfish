@@ -11,12 +11,20 @@ pipelines before maintenance.
 
 # COMMAND ----------
 
+dbutils.widgets.text("catalog_name",  "dsl_lite", "Catalog")
+dbutils.widgets.text("gold_database", "ocsf",     "Gold Database")
+
+# COMMAND ----------
+
 from databricks.sdk import WorkspaceClient
 
 w = WorkspaceClient()
 
-CATALOG = "dsl_lite"
-SCHEMA  = "ocsf"
+CATALOG = dbutils.widgets.get("catalog_name").strip()
+SCHEMA  = dbutils.widgets.get("gold_database").strip()
+
+print(f"Catalog:  {CATALOG}")
+print(f"Database: {SCHEMA}")
 
 GOLD_TABLES = [
     "account_change",

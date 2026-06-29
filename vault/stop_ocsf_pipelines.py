@@ -11,13 +11,21 @@ Delta transaction conflicts. Use start_ocsf_pipelines.py to resume afterward.
 
 # COMMAND ----------
 
+dbutils.widgets.text("catalog_name",  "dsl_lite", "Catalog")
+dbutils.widgets.text("gold_database", "ocsf",     "Gold Database")
+
+# COMMAND ----------
+
 from databricks.sdk import WorkspaceClient
 import time
 
 w = WorkspaceClient()
 
-CATALOG = "dsl_lite"
-SCHEMA  = "ocsf"
+CATALOG = dbutils.widgets.get("catalog_name").strip()
+SCHEMA  = dbutils.widgets.get("gold_database").strip()
+
+print(f"Catalog:  {CATALOG}")
+print(f"Database: {SCHEMA}")
 
 GOLD_TABLES = [
     "account_change",
