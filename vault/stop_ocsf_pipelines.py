@@ -11,8 +11,9 @@ Delta transaction conflicts. Use start_ocsf_pipelines.py to resume afterward.
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name",    "dsl_lite",  "Catalog")
-dbutils.widgets.text("pipeline_filter", "DSL Lite",  "Pipeline Name Filter")
+dbutils.widgets.text("catalog_name",      "dsl_lite", "Catalog")
+dbutils.widgets.text("pipeline_filter",   "DSL Lite", "Pipeline Name Filter")
+dbutils.widgets.text("creator_user_name", "",         "Creator User/SP (blank = all)")
 dbutils.widgets.dropdown("dry_run", "NO", ["YES", "NO"], "Dry Run (YES = preview only)")
 
 # COMMAND ----------
@@ -22,12 +23,14 @@ import time
 
 w = WorkspaceClient()
 
-CATALOG         = dbutils.widgets.get("catalog_name").strip()
-pipeline_filter = dbutils.widgets.get("pipeline_filter").strip()
-dry_run         = dbutils.widgets.get("dry_run") == "YES"
+CATALOG            = dbutils.widgets.get("catalog_name").strip()
+pipeline_filter    = dbutils.widgets.get("pipeline_filter").strip()
+creator_user_name  = dbutils.widgets.get("creator_user_name").strip()
+dry_run            = dbutils.widgets.get("dry_run") == "YES"
 
 print(f"Catalog:  {CATALOG}")
 print(f"Filter:   '{pipeline_filter}'")
+print(f"Creator:  {creator_user_name or '(all)'}")
 print(f"Dry run:  {dry_run}")
 
 # COMMAND ----------
@@ -39,9 +42,12 @@ pipelines = []
 for p in all_pipelines:
     if pipeline_filter.lower() not in (p.name or "").lower():
         continue
-    spec = w.pipelines.get(pipeline_id=p.pipeline_id).spec
-    if spec and spec.catalog == CATALOG:
-        pipelines.append(p)
+    detail = w.pipelines.get(pipeline_id=p.pipeline_id)
+    if not (detail.spec and detail.spec.catalog == CATALOG):
+        continue
+    if creator_user_name and detail.creator_user_name != creator_user_name:
+        continue
+    pipelines.append(p)
 
 print(f"\n{len(pipelines)} pipeline(s) matching '{pipeline_filter}' in catalog '{CATALOG}':")
 for p in pipelines:
