@@ -13,6 +13,7 @@ pipelines before maintenance.
 
 dbutils.widgets.text("catalog_name",  "dsl_lite", "Catalog")
 dbutils.widgets.text("gold_database", "ocsf",     "Gold Database")
+dbutils.widgets.dropdown("dry_run", "NO", ["YES", "NO"], "Dry Run (YES = preview only)")
 
 # COMMAND ----------
 
@@ -20,11 +21,13 @@ from databricks.sdk import WorkspaceClient
 
 w = WorkspaceClient()
 
-CATALOG = dbutils.widgets.get("catalog_name").strip()
-SCHEMA  = dbutils.widgets.get("gold_database").strip()
+CATALOG  = dbutils.widgets.get("catalog_name").strip()
+SCHEMA   = dbutils.widgets.get("gold_database").strip()
+dry_run  = dbutils.widgets.get("dry_run") == "YES"
 
 print(f"Catalog:  {CATALOG}")
 print(f"Database: {SCHEMA}")
+print(f"Dry run:  {dry_run}")
 
 GOLD_TABLES = [
     "account_change",
@@ -88,8 +91,11 @@ for p in pipelines:
 # ── 3. Resume all ─────────────────────────────────────────────────────────────
 
 for p in pipelines:
-    try:
-        w.pipelines.start_update(pipeline_id=p.pipeline_id, full_refresh=False)
-        print(f"  resumed: {p.name}")
-    except Exception as e:
-        print(f"  ⚠️  {p.name}: {e}")
+    if dry_run:
+        print(f"[DRY RUN] would resume: {p.name}")
+    else:
+        try:
+            w.pipelines.start_update(pipeline_id=p.pipeline_id, full_refresh=False)
+            print(f"  resumed: {p.name}")
+        except Exception as e:
+            print(f"  ⚠️  {p.name}: {e}")

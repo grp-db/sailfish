@@ -13,6 +13,7 @@ Delta transaction conflicts. Use start_ocsf_pipelines.py to resume afterward.
 
 dbutils.widgets.text("catalog_name",  "dsl_lite", "Catalog")
 dbutils.widgets.text("gold_database", "ocsf",     "Gold Database")
+dbutils.widgets.dropdown("dry_run", "NO", ["YES", "NO"], "Dry Run (YES = preview only)")
 
 # COMMAND ----------
 
@@ -21,11 +22,13 @@ import time
 
 w = WorkspaceClient()
 
-CATALOG = dbutils.widgets.get("catalog_name").strip()
-SCHEMA  = dbutils.widgets.get("gold_database").strip()
+CATALOG  = dbutils.widgets.get("catalog_name").strip()
+SCHEMA   = dbutils.widgets.get("gold_database").strip()
+dry_run  = dbutils.widgets.get("dry_run") == "YES"
 
 print(f"Catalog:  {CATALOG}")
 print(f"Database: {SCHEMA}")
+print(f"Dry run:  {dry_run}")
 
 GOLD_TABLES = [
     "account_change",
@@ -86,9 +89,7 @@ for p in pipelines:
 
 # COMMAND ----------
 
-# ── 3. Stop all (set dry_run=False when ready) ────────────────────────────────
-
-dry_run = True
+# ── 3. Stop all ───────────────────────────────────────────────────────────────
 
 for p in pipelines:
     if dry_run:
@@ -108,7 +109,7 @@ def wait_for_all_stopped(pipeline_ids, timeout_sec=300):
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
         states = {pid: w.pipelines.get(pipeline_id=pid).state for pid in pipeline_ids}
-        running = {pid: s for pid, s in states.items() if s not in ("IDLE", "FAILED", "DELETED")}
+        running = {pid: s for pid, s in states.items() if s.value not in ("IDLE", "FAILED", "DELETED")}
         if not running:
             print("✅ All pipelines stopped")
             return
