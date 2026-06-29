@@ -1,3 +1,4 @@
+# Databricks notebook source
 """
 DSL Lite / SAILFISH — Start OCSF Gold Pipelines
 
@@ -7,6 +8,8 @@ history and resumes them after a maintenance window.
 Run this after DDL upgrades are complete. Use stop_ocsf_pipelines.py to stop
 pipelines before maintenance.
 """
+
+# COMMAND ----------
 
 from databricks.sdk import WorkspaceClient
 
@@ -41,6 +44,8 @@ GOLD_TABLES = [
     "vulnerability_finding",
 ]
 
+# COMMAND ----------
+
 # ── 1. Find pipeline IDs that have actually written to OCSF gold ──────────────
 
 active_pipeline_ids = set()
@@ -59,6 +64,8 @@ for tbl in GOLD_TABLES:
 
 print(f"\nUnique pipeline IDs writing to OCSF gold: {active_pipeline_ids}")
 
+# COMMAND ----------
+
 # ── 2. Match pipeline IDs to pipeline objects ─────────────────────────────────
 
 all_pipelines = list(w.pipelines.list_pipelines())
@@ -67,6 +74,8 @@ pipelines = [p for p in all_pipelines if p.pipeline_id in active_pipeline_ids]
 print(f"\n{len(pipelines)} pipeline(s) confirmed writing to OCSF gold:")
 for p in pipelines:
     print(f"  {p.pipeline_id}  {p.name}  [{p.state}]")
+
+# COMMAND ----------
 
 # ── 3. Resume all ─────────────────────────────────────────────────────────────
 

@@ -1,3 +1,4 @@
+# Databricks notebook source
 """
 DSL Lite / SAILFISH — Stop OCSF Gold Pipelines
 
@@ -7,6 +8,8 @@ history, stops them, and polls until all reach IDLE/FAILED/DELETED state.
 Run this before DDL upgrades (alter → comment → cluster → backfill) to avoid
 Delta transaction conflicts. Use start_ocsf_pipelines.py to resume afterward.
 """
+
+# COMMAND ----------
 
 from databricks.sdk import WorkspaceClient
 import time
@@ -42,6 +45,8 @@ GOLD_TABLES = [
     "vulnerability_finding",
 ]
 
+# COMMAND ----------
+
 # ── 1. Find pipeline IDs that have actually written to OCSF gold ──────────────
 
 active_pipeline_ids = set()
@@ -60,6 +65,8 @@ for tbl in GOLD_TABLES:
 
 print(f"\nUnique pipeline IDs writing to OCSF gold: {active_pipeline_ids}")
 
+# COMMAND ----------
+
 # ── 2. Match pipeline IDs to pipeline objects ─────────────────────────────────
 
 all_pipelines = list(w.pipelines.list_pipelines())
@@ -68,6 +75,8 @@ pipelines = [p for p in all_pipelines if p.pipeline_id in active_pipeline_ids]
 print(f"\n{len(pipelines)} pipeline(s) confirmed writing to OCSF gold:")
 for p in pipelines:
     print(f"  {p.pipeline_id}  {p.name}  [{p.state}]")
+
+# COMMAND ----------
 
 # ── 3. Stop all (set dry_run=False when ready) ────────────────────────────────
 
@@ -82,6 +91,8 @@ for p in pipelines:
             print(f"  stop requested: {p.name}")
         except Exception as e:
             print(f"  ⚠️  {p.name}: {e}")
+
+# COMMAND ----------
 
 # ── 4. Poll until all stopped ─────────────────────────────────────────────────
 
