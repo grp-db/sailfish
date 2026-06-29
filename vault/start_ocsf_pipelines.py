@@ -12,7 +12,6 @@ pipelines before maintenance.
 # COMMAND ----------
 
 dbutils.widgets.text("catalog_name",    "dsl_lite",  "Catalog")
-dbutils.widgets.text("gold_database",   "ocsf",      "Gold Database")
 dbutils.widgets.text("pipeline_filter", "DSL Lite",  "Pipeline Name Filter")
 dbutils.widgets.dropdown("dry_run", "NO", ["YES", "NO"], "Dry Run (YES = preview only)")
 
@@ -23,12 +22,10 @@ from databricks.sdk import WorkspaceClient
 w = WorkspaceClient()
 
 CATALOG         = dbutils.widgets.get("catalog_name").strip()
-SCHEMA          = dbutils.widgets.get("gold_database").strip()
 pipeline_filter = dbutils.widgets.get("pipeline_filter").strip()
 dry_run         = dbutils.widgets.get("dry_run") == "YES"
 
 print(f"Catalog:  {CATALOG}")
-print(f"Schema:   {SCHEMA}")
 print(f"Filter:   '{pipeline_filter}'")
 print(f"Dry run:  {dry_run}")
 
@@ -42,18 +39,22 @@ for p in all_pipelines:
     if pipeline_filter.lower() not in (p.name or "").lower():
         continue
     spec = w.pipelines.get(pipeline_id=p.pipeline_id).spec
-    if spec and spec.catalog == CATALOG and spec.target == SCHEMA:
+    if spec and spec.catalog == CATALOG:
         pipelines.append(p)
 
-print(f"\n{len(pipelines)} pipeline(s) matching '{pipeline_filter}' writing to {CATALOG}.{SCHEMA}:")
+print(f"\n{len(pipelines)} pipeline(s) matching '{pipeline_filter}' in catalog '{CATALOG}':")
 for p in pipelines:
     print(f"  [{p.state}]  {p.name}  ({p.pipeline_id})")
 
 # COMMAND ----------
 
-# ── 2. Resume all ─────────────────────────────────────────────────────────────
+# ── 2. Resume IDLE pipelines ──────────────────────────────────────────────────
 
 for p in pipelines:
+    state_val = p.state.value if p.state else None
+    if state_val != "IDLE":
+        print(f"  skipping ({p.state}): {p.name}")
+        continue
     if dry_run:
         print(f"[DRY RUN] would resume: {p.name}")
     else:
