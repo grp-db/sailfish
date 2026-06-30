@@ -312,6 +312,7 @@ spark.sql(f"""
       FROM `{catalog_name}`.`{gold_database}`.network_activity
       WHERE metadata.log_provider = 'aws'
         AND metadata.log_name = 'vpc_flowlogs'
+        AND time >= current_timestamp() - INTERVAL 7 DAYS
         AND parse_json(raw_data::string):payload['flow-direction']::string = 'ingress'
       LIMIT 5
     )
@@ -327,6 +328,7 @@ spark.sql(f"""
       FROM `{catalog_name}`.`{gold_database}`.network_activity
       WHERE metadata.log_provider = 'aws'
         AND metadata.log_name = 'vpc_flowlogs'
+        AND time >= current_timestamp() - INTERVAL 7 DAYS
         AND parse_json(raw_data::string):payload['flow-direction']::string = 'egress'
       LIMIT 5
     )
