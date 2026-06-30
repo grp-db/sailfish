@@ -223,3 +223,91 @@ except Exception as e:
 
 print("✅ Endpoint direction backfill complete.")
 print("New rows processed by preset v1.1+ will have correct ENI placement automatically.")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Verification Queries
+# MAGIC
+# MAGIC Run these after both backfills to confirm correctness. All `remaining` counts should be 0.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### tcp_flags — rows still needing backfill (expect 0 for all tables)
+
+# COMMAND ----------
+
+spark.sql(f"""
+    SELECT 'dhcp_activity'    AS tbl, COUNT(*) AS remaining FROM `{catalog_name}`.`{gold_database}`.dhcp_activity    WHERE TRY_CAST(unmapped:tcp_flags AS INT) IS NOT NULL AND connection_info.tcp_flags IS NULL
+    UNION ALL
+    SELECT 'dns_activity',           COUNT(*) FROM `{catalog_name}`.`{gold_database}`.dns_activity     WHERE TRY_CAST(unmapped:tcp_flags AS INT) IS NOT NULL AND connection_info.tcp_flags IS NULL
+    UNION ALL
+    SELECT 'http_activity',          COUNT(*) FROM `{catalog_name}`.`{gold_database}`.http_activity    WHERE TRY_CAST(unmapped:tcp_flags AS INT) IS NOT NULL AND connection_info.tcp_flags IS NULL
+    UNION ALL
+    SELECT 'network_activity',       COUNT(*) FROM `{catalog_name}`.`{gold_database}`.network_activity WHERE TRY_CAST(unmapped:tcp_flags AS INT) IS NOT NULL AND connection_info.tcp_flags IS NULL
+    UNION ALL
+    SELECT 'ssh_activity',           COUNT(*) FROM `{catalog_name}`.`{gold_database}`.ssh_activity     WHERE TRY_CAST(unmapped:tcp_flags AS INT) IS NOT NULL AND connection_info.tcp_flags IS NULL
+""").display()
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### Ingress — ENI in dst_endpoint, cleared from src_endpoint (src_interface_uid_remaining expects 0)
+
+# COMMAND ----------
+
+spark.sql(f"""
+    SELECT
+      parse_json(raw_data::string):payload['flow-direction']::string AS flow_dir,
+      COUNT(*)                          AS total,
+      COUNT(dst_endpoint.interface_uid) AS dst_interface_uid_populated,
+      COUNT(dst_endpoint.subnet_uid)    AS dst_subnet_uid_populated,
+      COUNT(src_endpoint.interface_uid) AS src_interface_uid_remaining
+    FROM `{catalog_name}`.`{gold_database}`.network_activity
+    WHERE metadata.log_provider = 'aws'
+      AND metadata.log_name = 'vpc_flowlogs'
+      AND parse_json(raw_data::string):payload['flow-direction']::string = 'ingress'
+    GROUP BY 1
+""").display()
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### Egress — ENI in src_endpoint, subnet_uid backfilled (dst_interface_uid_remaining expects 0)
+
+# COMMAND ----------
+
+spark.sql(f"""
+    SELECT
+      parse_json(raw_data::string):payload['flow-direction']::string AS flow_dir,
+      COUNT(*)                          AS total,
+      COUNT(src_endpoint.interface_uid) AS src_interface_uid_populated,
+      COUNT(src_endpoint.subnet_uid)    AS src_subnet_uid_populated,
+      COUNT(dst_endpoint.interface_uid) AS dst_interface_uid_remaining
+    FROM `{catalog_name}`.`{gold_database}`.network_activity
+    WHERE metadata.log_provider = 'aws'
+      AND metadata.log_name = 'vpc_flowlogs'
+      AND parse_json(raw_data::string):payload['flow-direction']::string != 'ingress'
+    GROUP BY 1
+""").display()
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### Spot check — sample ingress rows
+
+# COMMAND ----------
+
+spark.sql(f"""
+    SELECT
+      src_endpoint.ip,            src_endpoint.interface_uid, src_endpoint.subnet_uid,
+      dst_endpoint.ip,            dst_endpoint.interface_uid, dst_endpoint.subnet_uid,
+      connection_info.direction_id,
+      parse_json(raw_data::string):payload['flow-direction']::string AS flow_dir
+    FROM `{catalog_name}`.`{gold_database}`.network_activity
+    WHERE metadata.log_provider = 'aws'
+      AND metadata.log_name = 'vpc_flowlogs'
+      AND parse_json(raw_data::string):payload['flow-direction']::string = 'ingress'
+    LIMIT 5
+""").display()
