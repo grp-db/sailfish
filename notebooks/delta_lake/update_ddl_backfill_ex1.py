@@ -303,27 +303,31 @@ spark.sql(f"""
 # COMMAND ----------
 
 spark.sql(f"""
-    SELECT 'ingress' AS direction,
-      src_endpoint.ip, src_endpoint.interface_uid, src_endpoint.subnet_uid,
-      dst_endpoint.ip, dst_endpoint.interface_uid, dst_endpoint.subnet_uid,
-      connection_info.direction_id,
-      parse_json(raw_data::string):payload['flow-direction']::string AS flow_dir
-    FROM `{catalog_name}`.`{gold_database}`.network_activity
-    WHERE metadata.log_provider = 'aws'
-      AND metadata.log_name = 'vpc_flowlogs'
-      AND parse_json(raw_data::string):payload['flow-direction']::string = 'ingress'
-    LIMIT 5
+    SELECT * FROM (
+      SELECT 'ingress' AS direction,
+        src_endpoint.ip, src_endpoint.interface_uid, src_endpoint.subnet_uid,
+        dst_endpoint.ip, dst_endpoint.interface_uid, dst_endpoint.subnet_uid,
+        connection_info.direction_id,
+        parse_json(raw_data::string):payload['flow-direction']::string AS flow_dir
+      FROM `{catalog_name}`.`{gold_database}`.network_activity
+      WHERE metadata.log_provider = 'aws'
+        AND metadata.log_name = 'vpc_flowlogs'
+        AND parse_json(raw_data::string):payload['flow-direction']::string = 'ingress'
+      LIMIT 5
+    )
 
     UNION ALL
 
-    SELECT 'egress',
-      src_endpoint.ip, src_endpoint.interface_uid, src_endpoint.subnet_uid,
-      dst_endpoint.ip, dst_endpoint.interface_uid, dst_endpoint.subnet_uid,
-      connection_info.direction_id,
-      parse_json(raw_data::string):payload['flow-direction']::string
-    FROM `{catalog_name}`.`{gold_database}`.network_activity
-    WHERE metadata.log_provider = 'aws'
-      AND metadata.log_name = 'vpc_flowlogs'
-      AND parse_json(raw_data::string):payload['flow-direction']::string = 'egress'
-    LIMIT 5
+    SELECT * FROM (
+      SELECT 'egress',
+        src_endpoint.ip, src_endpoint.interface_uid, src_endpoint.subnet_uid,
+        dst_endpoint.ip, dst_endpoint.interface_uid, dst_endpoint.subnet_uid,
+        connection_info.direction_id,
+        parse_json(raw_data::string):payload['flow-direction']::string
+      FROM `{catalog_name}`.`{gold_database}`.network_activity
+      WHERE metadata.log_provider = 'aws'
+        AND metadata.log_name = 'vpc_flowlogs'
+        AND parse_json(raw_data::string):payload['flow-direction']::string = 'egress'
+      LIMIT 5
+    )
 """).display()
