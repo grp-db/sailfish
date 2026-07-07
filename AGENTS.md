@@ -11,7 +11,7 @@ DSL Lite *(Databricks Security Lakehouse — Lite · a.k.a. SAILFISH: Security A
 - `pipelines/starters/` — Ready-to-use starter presets for common log sources; copy one as the base for a new customer preset
 - `pipelines/templates/preset.yaml` — Annotated scaffold for new presets
 - `bundles/` — Declarative Automation Bundle definitions for deployment
-- `ocsf/` — Ready-made OCSF field lists for all 23 event classes; `extensions/` subfolder for customer DDL extensions
+- `ocsf/` — Ready-made OCSF field lists for all 25 event classes; `extensions/` subfolder for customer DDL extensions
 - `docs/dsl_lite_features/` — Architecture overview and advanced deployment configuration
 - `docs/ocsf_ddl_fields/` — DDL and field reference for common OCSF structs (metadata, endpoint, ids, cloud, connection_info, traffic, enrichments, IAM)
 - `notebooks/explorer/` — Interactive preset development and testing (`preset_explorer.py`)

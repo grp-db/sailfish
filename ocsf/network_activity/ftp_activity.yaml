@@ -1,0 +1,107 @@
+# OCSF Gold Mapping Template: ftp_activity
+# Class UID: 4008 | Category: Network Activity
+#
+# FTP Activity events capture FTP/SFTP file transfer operations and server responses.
+
+gold:
+  - name: ftp_activity
+    input: <YOUR_SILVER_TABLE_NAME>
+    fields:
+      - name: activity_id
+        expr: # 0=Unknown, 1=Put, 2=Get, 3=Poll, 4=Delete, 5=Rename, 6=List, 99=Other
+      - name: activity_name
+        expr: # e.g. CASE activity_id WHEN 1 THEN 'Put' WHEN 2 THEN 'Get' ... END
+      # Category & Class
+      - name: category_name
+        literal: Network Activity
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: class_name
+        literal: FTP Activity
+      - name: class_uid
+        expr: CAST(4008 AS INT)
+
+      - name: severity_id
+        expr:
+      - name: time
+        from:
+      - name: type_uid
+        expr: # class_uid * 100 + activity_id
+      - name: type_name
+        expr:
+
+      # FTP-specific fields
+      - name: codes
+        expr: # ARRAY(CAST(response_code AS INT)) — FTP return codes from the server
+      - name: command
+        expr: # FTP command: STOR, RETR, DELE, LIST, RNFR, RNTO, etc.
+      - name: command_responses
+        expr: # ARRAY(response_message)
+      - name: file.name
+        expr:
+      - name: file.path
+        expr:
+      - name: file.size
+        expr:
+      - name: name
+        expr: # name of the data affiliated with the FTP command
+      - name: port
+        expr: # dynamic data channel port
+      - name: type
+        expr: # 'active' or 'passive'
+
+      # Endpoints
+      - name: src_endpoint.ip
+        expr:
+      - name: src_endpoint.port
+        expr:
+      - name: dst_endpoint.ip
+        expr:
+      - name: dst_endpoint.port
+        expr: # usually 21
+      - name: dst_endpoint.hostname
+        expr:
+
+      # Connection
+      - name: connection_info.protocol_name
+        literal: tcp
+      - name: connection_info.protocol_num
+        literal: 6  # TCP
+
+      # Actor
+      - name: actor.user.name
+        expr:
+
+      # Status
+      - name: status_id
+        expr: # 1=Success, 2=Failure
+      - name: status
+        expr:
+      - name: status_code
+        expr:
+
+      # Metadata (9 standard — always include all 9)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr:
+      - name: metadata.product.vendor_name
+        expr:
+      - name: metadata.log_provider
+        expr:
+      - name: metadata.log_name
+        expr:
+      - name: metadata.log_format
+        expr:
+      - name: metadata.log_version
+        expr:
+      - name: metadata.processed_time
+        from: processed_time
+      - name: metadata.logged_time
+        expr:
+
+      # Data preservation
+      - name: raw_data
+        from: value
+      - name: unmapped
+        expr: # MAP() of fields not mapped above

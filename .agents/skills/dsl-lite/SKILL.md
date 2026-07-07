@@ -39,7 +39,7 @@ Pipelines (SDP) — no Python changes required.
 
 1. **Existing presets** in `pipelines/` — study similar data sources for patterns
 2. **Sample data** in `raw_logs/<source>/<source_type>/` — understand the raw format
-3. **OCSF templates** in `ocsf/` — ready-made field lists for all 23 event classes
+3. **OCSF templates** in `ocsf/` — ready-made field lists for all 25 event classes
 4. **Preset template** at `pipelines/templates/preset.yaml` — annotated starter template
 5. **Architecture doc** at `docs/dsl_lite_features/architecture.md` — layer schemas, data flow
 6. **Reference files** bundled with this skill (see below)
@@ -207,13 +207,13 @@ Every gold table requires:
 - Severity: `severity_id`, `severity`
 - Status: `status_id`, `status`, `status_code`
 - Timestamp: `time`, `timezone_offset`
-- Security control (`security_control` profile — universal across all 23 tables): `action`, `action_id`, `disposition`, `disposition_id`
+- Security control (`security_control` profile — universal across all 25 tables): `action`, `action_id`, `disposition`, `disposition_id`
 - Human-readable description: `message`
 - **Metadata block (9 standard — always include all 9):** `metadata.version`, `metadata.product.name`, `metadata.product.vendor_name`, `metadata.log_provider`, `metadata.log_name`, `metadata.log_format`, `metadata.log_version`, `metadata.processed_time`, `metadata.logged_time`
 - **Metadata (optional — only if source has a value to map):** `metadata.correlation_uid`, `metadata.event_code`, `metadata.log_level`, `metadata.log_source`, `metadata.modified_time`, `metadata.original_time`, `metadata.product.version`, `metadata.profiles`, `metadata.sequence`, `metadata.tags`, `metadata.tenant_uid`, `metadata.uid` — see refs 1 and 4 for expressions; `metadata.data_classifications` and `metadata.reporter` via ref 9
 - Data preservation: `raw_data`, `unmapped`
 
-**TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 23 OCSF event classes have ready-made templates.
+**TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 25 OCSF event classes have ready-made templates.
 
 See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for the full OCSF table catalog, required fields, enum values, and common patterns.
 
@@ -251,7 +251,7 @@ See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full co
 | [references/2-bronze-patterns.md](references/2-bronze-patterns.md) | Timestamp patterns, multi-pass preTransform, lookup order of ops |
 | [references/3-silver-patterns.md](references/3-silver-patterns.md) | try_variant_get, REGEXP_EXTRACT, TRY_CAST rules, multiple transforms |
 | [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) | OCSF table catalog, required fields, enum values, endpoint patterns |
-| [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 23 OCSF tables |
+| [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 25 OCSF tables |
 | [references/6-gold-expressions.md](references/6-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
 | [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/8-preset-patterns.md](references/8-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |

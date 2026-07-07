@@ -81,8 +81,8 @@ _OCSF_BASE_TABLES = {
     'account_change', 'api_activity', 'authentication', 'authorize_session',
     'data_security_finding', 'datastore_activity', 'detection_finding',
     'dhcp_activity', 'dns_activity', 'email_activity', 'entity_management',
-    'file_activity', 'file_hosting_activity', 'group_management', 'http_activity',
-    'kernel_extension_activity', 'network_activity', 'process_activity',
+    'file_activity', 'file_hosting_activity', 'ftp_activity', 'group_management', 'http_activity',
+    'incident_finding', 'kernel_extension_activity', 'network_activity', 'process_activity',
     'scheduled_job_activity', 'script_activity', 'ssh_activity',
     'user_access', 'vulnerability_finding',
 }

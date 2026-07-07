@@ -1,0 +1,133 @@
+# OCSF Gold Mapping Template: incident_finding
+# Class UID: 2005 | Category: Findings
+#
+# Incident Finding events report security incident lifecycle — creation, updates, and closure —
+# aggregating associated detection findings and alerts with verdict, priority, and assignee.
+
+gold:
+  - name: incident_finding
+    input: <YOUR_SILVER_TABLE_NAME>
+    fields:
+      - name: activity_id
+        expr: # 1=Create, 2=Update, 3=Close, 99=Other
+      - name: activity_name
+        expr: # CASE activity_id WHEN 1 THEN 'Create' WHEN 2 THEN 'Update' WHEN 3 THEN 'Close' END
+      # Category & Class
+      - name: category_name
+        literal: Findings
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: class_name
+        literal: Incident Finding
+      - name: class_uid
+        expr: CAST(2005 AS INT)
+
+      - name: severity_id
+        expr: # 1=Info, 2=Low, 3=Medium, 4=High, 5=Critical
+      - name: severity
+        expr:
+      - name: time
+        from:
+      - name: type_uid
+        expr: # class_uid * 100 + activity_id
+      - name: type_name
+        expr:
+
+      # Incident-specific fields
+      - name: desc
+        expr: # brief incident summary
+      - name: priority
+        expr: # 'Low', 'Medium', 'High', 'Critical'
+      - name: priority_id
+        expr: # 0=Unknown, 1=Low, 2=Medium, 3=High, 4=Critical, 99=Other
+      - name: verdict
+        expr: # 'True Positive', 'False Positive', etc.
+      - name: verdict_id
+        expr: # 0=Unknown, 1=False Positive, 2=True Positive, ..., 10=Duplicate, 99=Other
+
+      # Assignee
+      - name: assignee.full_name
+        expr:
+      - name: assignee.name
+        expr:
+      - name: assignee.uid
+        expr:
+      - name: assignee_group.name
+        expr:
+      - name: assignee_group.uid
+        expr:
+
+      # Finding info
+      - name: finding_info.title
+        expr:
+      - name: finding_info.uid
+        expr:
+      - name: finding_info.desc
+        expr:
+      - name: finding_info.created_time
+        expr:
+      - name: finding_info.first_seen_time
+        expr:
+      - name: finding_info.last_seen_time
+        expr:
+      - name: finding_info.src_url
+        expr:
+
+      # Confidence / impact / risk
+      - name: confidence
+        expr:
+      - name: confidence_id
+        expr: # 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other
+      - name: impact
+        expr:
+      - name: impact_id
+        expr: # 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other
+
+      # Status
+      # NOTE: incident_finding uses the Findings lifecycle for status_id:
+      #   0=Unknown, 1=New, 2=In Progress, 3=On Hold, 4=Resolved, 5=Closed, 99=Other
+      # This is different from the Network Activity status_id (1=Success, 2=Failure)
+      - name: status_id
+        expr: # 0=Unknown, 1=New, 2=In Progress, 3=On Hold, 4=Resolved, 5=Closed, 99=Other
+      - name: status
+        expr:
+      - name: status_code
+        expr:
+
+      # Optional endpoint / actor / cloud context
+      - name: src_endpoint.ip
+        expr:
+      - name: actor.user.name
+        expr:
+      - name: cloud.provider
+        expr:
+      - name: start_time
+        expr:
+      - name: end_time
+        expr:
+
+      # Metadata (9 standard — always include all 9)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        expr:
+      - name: metadata.product.vendor_name
+        expr:
+      - name: metadata.log_provider
+        expr:
+      - name: metadata.log_name
+        expr:
+      - name: metadata.log_format
+        expr:
+      - name: metadata.log_version
+        expr:
+      - name: metadata.processed_time
+        from: processed_time
+      - name: metadata.logged_time
+        expr:
+
+      # Data preservation
+      - name: raw_data
+        from: value
+      - name: unmapped
+        expr: # MAP() of fields not mapped above

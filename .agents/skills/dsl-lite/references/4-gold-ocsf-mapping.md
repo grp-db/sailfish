@@ -10,6 +10,7 @@
 | `http_activity` | 4002 | 4 | Network Activity |
 | `dns_activity` | 4003 | 4 | Network Activity |
 | `dhcp_activity` | 4004 | 4 | Network Activity |
+| `ftp_activity` | 4008 | 4 | Network Activity |
 | `ssh_activity` | 4007 | 4 | Network Activity |
 | `email_activity` | 4009 | 4 | Network Activity |
 | `authentication` | 3002 | 3 | Identity & Access Management |
@@ -19,12 +20,13 @@
 | `group_management` | 3006 | 3 | Identity & Access Management |
 | `entity_management` | 3004 | 3 | Identity & Access Management |
 | `file_activity` | 1001 | 1 | System Activity |
-| `kernel_extension_activity` | 1003 | 1 | System Activity |
+| `kernel_extension_activity` | 1002 | 1 | System Activity |
 | `scheduled_job_activity` | 1006 | 1 | System Activity |
 | `process_activity` | 1007 | 1 | System Activity |
-| `script_activity` | 1008 | 1 | System Activity |
+| `script_activity` | 1009 | 1 | System Activity |
 | `vulnerability_finding` | 2002 | 2 | Findings |
 | `detection_finding` | 2004 | 2 | Findings |
+| `incident_finding` | 2005 | 2 | Findings |
 | `data_security_finding` | 2006 | 2 | Findings |
 | `api_activity` | 6003 | 6 | Application Activity |
 | `datastore_activity` | 6005 | 6 | Application Activity |

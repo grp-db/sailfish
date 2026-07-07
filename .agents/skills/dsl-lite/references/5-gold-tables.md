@@ -32,6 +32,7 @@ source; use this file for quick field lookup and struct schema reference.
 | `dhcp_activity` | 4004 | 4 | Network Activity |
 | `email_activity` | 4009 | 4 | Network Activity |
 | `ssh_activity` | 4007 | 4 | Network Activity |
+| `ftp_activity` | 4008 | 4 | Network Activity |
 | `authentication` | 3002 | 3 | Identity & Access Management |
 | `authorize_session` | 3003 | 3 | Identity & Access Management |
 | `user_access` | 3005 | 3 | Identity & Access Management |
@@ -40,12 +41,13 @@ source; use this file for quick field lookup and struct schema reference.
 | `entity_management` | 3004 | 3 | Identity & Access Management |
 | `process_activity` | 1007 | 1 | System Activity |
 | `file_activity` | 1001 | 1 | System Activity |
-| `script_activity` | 1008 | 1 | System Activity |
-| `kernel_extension_activity` | 1003 | 1 | System Activity |
+| `script_activity` | 1009 | 1 | System Activity |
+| `kernel_extension_activity` | 1002 | 1 | System Activity |
 | `scheduled_job_activity` | 1006 | 1 | System Activity |
 | `vulnerability_finding` | 2002 | 2 | Findings |
 | `data_security_finding` | 2006 | 2 | Findings |
 | `detection_finding` | 2004 | 2 | Findings |
+| `incident_finding` | 2005 | 2 | Findings |
 | `api_activity` | 6003 | 6 | Application Activity |
 | `datastore_activity` | 6005 | 6 | Application Activity |
 | `file_hosting_activity` | 6006 | 6 | Application Activity |
@@ -342,6 +344,41 @@ Core fields same as `network_activity` plus:
 
 ---
 
+### ftp_activity (class_uid: 4008)
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `activity_id` | INT | 0=Unknown, 1=Put, 2=Get, 3=Poll, 4=Delete, 5=Rename, 6=List, 99=Other |
+| `activity_name` | STRING | Activity name (e.g., `Put`, `Get`, `Delete`) |
+| `category_name` | STRING | `"Network Activity"` |
+| `category_uid` | INT | `CAST(4 AS INT)` |
+| `class_name` | STRING | `"FTP Activity"` |
+| `class_uid` | INT | `CAST(4008 AS INT)` |
+| `codes` | ARRAY<INT> | FTP return codes from the server (e.g., 200, 226, 550) |
+| `command` | STRING | FTP command issued (e.g., STOR, RETR, DELE, LIST) |
+| `command_responses` | ARRAY<STRING> | Server responses to the FTP command |
+| `file.name` | STRING | Filename affiliated with the FTP command |
+| `file.path` | STRING | File path on the server |
+| `file.size` | BIGINT | File size in bytes |
+| `file.type` | STRING | File type name |
+| `file.type_id` | INT | File type ID |
+| `name` | STRING | Name of the data affiliated with the FTP command |
+| `port` | INT | Dynamic data transfer port for the FTP data channel |
+| `type` | STRING | FTP connection type: `active` or `passive` |
+| `src_endpoint.ip` | STRING | Client IP |
+| `src_endpoint.port` | INT | Client port |
+| `dst_endpoint.ip` | STRING | FTP server IP |
+| `dst_endpoint.port` | INT | FTP control port (usually 21) |
+| `dst_endpoint.hostname` | STRING | FTP server hostname |
+| `connection_info.protocol_name` | STRING | `tcp` |
+| `actor.user.name` | STRING | Authenticated FTP user |
+| `status_id` | INT | 1=Success, 2=Failure |
+| `status` | STRING | Status name |
+
+> Template: `ocsf/network_activity/ftp_activity.yaml`
+
+---
+
 ## Identity & Access Management Category (category_uid: 3)
 
 ### authentication (class_uid: 3002)
@@ -506,7 +543,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 ---
 
-### script_activity (class_uid: 1008)
+### script_activity (class_uid: 1009)
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -514,7 +551,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `category_name` | STRING | `"System Activity"` |
 | `category_uid` | INT | `CAST(1 AS INT)` |
 | `class_name` | STRING | `"Script Activity"` |
-| `class_uid` | INT | `CAST(1008 AS INT)` |
+| `class_uid` | INT | `CAST(1009 AS INT)` |
 | `script.name` | STRING | Script name |
 | `script.uid` | STRING | Script unique ID |
 | `script.type` | STRING | Script type name |
@@ -531,7 +568,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 ---
 
-### kernel_extension_activity (class_uid: 1003)
+### kernel_extension_activity (class_uid: 1002)
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -540,7 +577,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `category_name` | STRING | `"System Activity"` |
 | `category_uid` | INT | `CAST(1 AS INT)` |
 | `class_name` | STRING | `"Kernel Extension Activity"` |
-| `class_uid` | INT | `CAST(1003 AS INT)` |
+| `class_uid` | INT | `CAST(1002 AS INT)` |
 | `driver.file.path` | STRING | Kernel module/driver file path |
 | `driver.file.name` | STRING | Kernel module/driver filename |
 | `actor.process.pid` | INT | PID of the process that loaded/unloaded the module |
@@ -663,6 +700,55 @@ that have triggered an alert (e.g. GitHub Dependabot alerts, CrowdStrike detecti
 Plus: `metadata.*`, `enrichments`, `observables`, `cloud.*`, `unmapped`.
 
 > No template yet — copy fields from `ocsf/findings/data_security_finding.yaml` and adjust class_uid/class_name.
+
+---
+
+### incident_finding (class_uid: 2005)
+
+Used for security incident tracking platforms (SIEMs, SOAR, ticketing systems) that aggregate
+multiple detection findings into a single incident record.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `activity_id` | INT | 1=Create, 2=Update, 3=Close, 99=Other |
+| `category_name` | STRING | `"Findings"` |
+| `category_uid` | INT | `CAST(2 AS INT)` |
+| `class_name` | STRING | `"Incident Finding"` |
+| `class_uid` | INT | `CAST(2005 AS INT)` |
+| `desc` | STRING | Brief summary or description of the security incident |
+| `priority` | STRING | Priority name (e.g., `High`, `Critical`) |
+| `priority_id` | INT | 0=Unknown, 1=Low, 2=Medium, 3=High, 4=Critical, 99=Other |
+| `verdict` | STRING | Verdict name (e.g., `True Positive`, `False Positive`) |
+| `verdict_id` | INT | 0=Unknown, 1=False Positive, 2=True Positive, 3=Disregard, 4=Suspicious, 5=Benign, 6=Test, 7=Insufficient Data, 8=Security Risk, 9=Managed Externally, 10=Duplicate, 99=Other |
+| `assignee.full_name` | STRING | Full name of the incident assignee |
+| `assignee.name` | STRING | Username of the assignee |
+| `assignee.uid` | STRING | User ID of the assignee |
+| `assignee_group.name` | STRING | Assignee group name |
+| `assignee_group.uid` | STRING | Assignee group ID |
+| `finding_info.title` | STRING | Title of the aggregated finding |
+| `finding_info.uid` | STRING | Finding unique ID |
+| `finding_info.desc` | STRING | Finding description |
+| `finding_info.created_time` | TIMESTAMP | When the incident was created |
+| `finding_info.first_seen_time` | TIMESTAMP | When the incident was first observed |
+| `finding_info.last_seen_time` | TIMESTAMP | When the incident was last observed |
+| `finding_info.src_url` | STRING | URL to the incident in the source system |
+| `confidence` | STRING | Confidence name |
+| `confidence_id` | INT | 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other |
+| `impact` | STRING | Impact name |
+| `impact_id` | INT | 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other |
+| `severity_id` | INT | 1=Info through 5=Critical |
+| `severity` | STRING | Severity name |
+| `status_id` | INT | 0=Unknown, 1=New, 2=In Progress, 3=On Hold, 4=Resolved, 5=Closed, 99=Other |
+| `status` | STRING | Status name |
+| `src_endpoint.ip` | STRING | Source endpoint IP |
+| `actor.user.name` | STRING | User associated with the incident |
+| `cloud.provider` | STRING | Cloud provider |
+| `start_time` | TIMESTAMP | Incident start time |
+| `end_time` | TIMESTAMP | Incident end time |
+
+Plus: `metadata.*`, `observables`, `enrichments`, `resources`, `remediations`, `unmapped`.
+
+> Template: `ocsf/findings/incident_finding.yaml`
 
 ---
 
@@ -825,6 +911,9 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 **dhcp_activity / ssh_activity**:
 1=Open, 2=Close, 3=Send, 4=Receive, 99=Other
 
+**ftp_activity**:
+0=Unknown, 1=Put, 2=Get, 3=Poll, 4=Delete, 5=Rename, 6=List, 99=Other
+
 **authentication**:
 1=Logon, 2=Logoff, 3=Authentication Ticket, 4=Service Ticket Request, 99=Other
 
@@ -849,7 +938,7 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 **file_hosting_activity**:
 1=Upload, 2=Download, 3=Update Access, 4=Delete, 5=Rename, 6=Copy, 7=Move, 8=Restore, 99=Other
 
-**vulnerability_finding / data_security_finding / detection_finding**:
+**vulnerability_finding / data_security_finding / detection_finding / incident_finding**:
 1=Create, 2=Update, 3=Close, 99=Other
 
 ### auth_protocol_id (authentication table)

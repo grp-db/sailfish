@@ -10,7 +10,7 @@ What this does:
   making multi-predicate queries (time + severity + activity) fast at scale.
   Max 4 columns recommended — more degrades Hilbert curve resolution.
 
-  delta.dataSkippingStatsColumns is set explicitly on all 23 tables to:
+  delta.dataSkippingStatsColumns is set explicitly on all 25 tables to:
     1. Ensure cluster keys beyond the default 32-column stats window have stats
     2. Add universal string labels (severity, activity_name, type_name, status) for
        string predicate pruning — analysts filter by name, not just ID
@@ -99,6 +99,7 @@ CLUSTER_CONFIG = {
     "http_activity":     ["time", "src_endpoint.ip", "dst_endpoint.ip"],
     "dns_activity":      ["time", "src_endpoint.ip", "dst_endpoint.ip", "query.hostname"],
     "dhcp_activity":     ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+    "ftp_activity":      ["time", "src_endpoint.ip", "dst_endpoint.ip"],
     "ssh_activity":      ["time", "src_endpoint.ip", "dst_endpoint.ip"],
     "email_activity":    ["time", "src_endpoint.ip", "dst_endpoint.ip"],
 
@@ -115,6 +116,7 @@ CLUSTER_CONFIG = {
     # detection_finding: src only; data_security_finding: src + dst; vulnerability_finding: no endpoint
 
     "detection_finding":     ["time", "src_endpoint.ip"],
+    "incident_finding":      ["time", "src_endpoint.ip"],
     "data_security_finding": ["time", "src_endpoint.ip", "dst_endpoint.ip"],
     "vulnerability_finding": ["time"],
 
@@ -131,7 +133,7 @@ CLUSTER_CONFIG = {
 METADATA_STATS = [
     # ── Universal cluster key ─────────────────────────────────────────────────────
     "time",
-    # ── Common filter columns present in all 23 tables ───────────────────────────
+    # ── Common filter columns present in all 25 tables ───────────────────────────
     "severity_id",
     "severity",
     "activity_id",
@@ -162,7 +164,7 @@ METADATA_STATS = [
 # MAGIC %md
 # MAGIC ## Step 1 — Set dataSkippingStatsColumns
 # MAGIC
-# MAGIC Sets explicit stats for all 23 tables: cluster keys + extended filter columns.
+# MAGIC Sets explicit stats for all 25 tables: cluster keys + extended filter columns.
 # MAGIC Cluster keys are all flat primitives. Universal string labels (severity, activity_name,
 # MAGIC type_name) are included so string predicates prune files without requiring analysts to
 # MAGIC filter by ID. Metadata sub-fields support source-based pruning despite sitting in a
