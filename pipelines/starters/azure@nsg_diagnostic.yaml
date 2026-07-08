@@ -98,7 +98,7 @@ gold:
   # ==========================================================================
   - name: network_activity
     input: azure_nsg_diagnostic_silver
-    filter: category = 'NetworkSecurityGroupEvent'
+    filter: LOWER(category) = 'networksecuritygroupevent'
     fields:
       - name: time
         from: time
@@ -192,19 +192,19 @@ gold:
       - name: src_endpoint.ip
         expr: |
           CASE
-            WHEN LOWER(properties_direction) = 'outbound' THEN properties_primaryIPv4Address
+            WHEN LOWER(properties_direction) = 'out' THEN properties_primaryIPv4Address
             ELSE properties_conditions_sourceIP
           END
       - name: src_endpoint.mac
         expr: |
           CASE
-            WHEN LOWER(properties_direction) = 'outbound' THEN properties_macAddress
+            WHEN LOWER(properties_direction) = 'out' THEN properties_macAddress
             ELSE NULL
           END
       - name: dst_endpoint.ip
         expr: |
           CASE
-            WHEN LOWER(properties_direction) = 'inbound' THEN properties_primaryIPv4Address
+            WHEN LOWER(properties_direction) = 'in' THEN properties_primaryIPv4Address
             ELSE properties_conditions_destinationIP
           END
       - name: dst_endpoint.port
@@ -212,7 +212,7 @@ gold:
       - name: dst_endpoint.mac
         expr: |
           CASE
-            WHEN LOWER(properties_direction) = 'inbound' THEN properties_macAddress
+            WHEN LOWER(properties_direction) = 'in' THEN properties_macAddress
             ELSE NULL
           END
       # ------------ Connection info ------------
@@ -228,15 +228,15 @@ gold:
       - name: connection_info.direction_id
         expr: |
           CAST(CASE
-            WHEN LOWER(properties_direction) = 'inbound' THEN 1
-            WHEN LOWER(properties_direction) = 'outbound' THEN 2
+            WHEN LOWER(properties_direction) = 'in' THEN 1
+            WHEN LOWER(properties_direction) = 'out' THEN 2
             ELSE 0
           END AS INT)
       - name: connection_info.direction
         expr: |
           CASE
-            WHEN LOWER(properties_direction) = 'inbound' THEN 'Inbound'
-            WHEN LOWER(properties_direction) = 'outbound' THEN 'Outbound'
+            WHEN LOWER(properties_direction) = 'in' THEN 'Inbound'
+            WHEN LOWER(properties_direction) = 'out' THEN 'Outbound'
             ELSE 'Unknown'
           END
       # ------------ Policy (NSG rule) ------------
@@ -275,15 +275,15 @@ gold:
         expr: |
           filter(array(
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value',
-              CASE WHEN LOWER(properties_direction) = 'outbound' THEN properties_primaryIPv4Address
+              CASE WHEN LOWER(properties_direction) = 'out' THEN properties_primaryIPv4Address
                    ELSE properties_conditions_sourceIP END),
             named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value',
-              CASE WHEN LOWER(properties_direction) = 'inbound' THEN properties_primaryIPv4Address
+              CASE WHEN LOWER(properties_direction) = 'in' THEN properties_primaryIPv4Address
                    ELSE properties_conditions_destinationIP END),
             named_struct('name', 'src_endpoint.mac', 'type', 'MAC Address', 'value',
-              CASE WHEN LOWER(properties_direction) = 'outbound' THEN properties_macAddress ELSE NULL END),
+              CASE WHEN LOWER(properties_direction) = 'out' THEN properties_macAddress ELSE NULL END),
             named_struct('name', 'dst_endpoint.mac', 'type', 'MAC Address', 'value',
-              CASE WHEN LOWER(properties_direction) = 'inbound' THEN properties_macAddress ELSE NULL END),
+              CASE WHEN LOWER(properties_direction) = 'in' THEN properties_macAddress ELSE NULL END),
             named_struct('name', 'policy.name', 'type', 'Resource UID', 'value', properties_ruleName)
           ), x -> x.value IS NOT NULL)
       - name: raw_data
