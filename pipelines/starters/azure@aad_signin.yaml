@@ -1,5 +1,5 @@
 # Azure AD Sign-in Logs → OCSF Authentication
-# Format: Avro (Azure Event Hubs Avro capture); JSON payload in binary Body field
+# Format: JSON (normalized from Event Hub, Log Analytics, or Azure Monitor storage export)
 # Covers all 4 Azure AD sign-in log types (discriminated by category field):
 #   SignInLogs                    — interactive user sign-ins (browser, desktop)
 #   NonInteractiveUserSignInLogs  — silent user sign-ins (token refresh, background)
@@ -10,19 +10,18 @@
 # Documentation: https://learn.microsoft.com/en-us/azure/active-directory/reports-monitoring/concept-sign-ins
 name: azure_aad_signin
 title: "Azure AD Sign-in Logs"
-description: "Azure Active Directory sign-in logs (all 4 types) delivered via Avro (Event Hubs capture)"
+description: "Azure Active Directory sign-in logs (all 4 types) exported from Azure Monitor diagnostic settings to a storage account"
 author: "Databricks Community"
 
 autoloader:
   inputs:
     - /Volumes/<catalog>/<schema>/raw/azure/aad_signin/   # CHANGE ME
-  format: avro
+  format: json
 
 bronze:
   name: azure_aad_signin_bronze
+  loadAsSingleVariant: true
   clusterBy: [time]
-  # loadAsSingleVariant: true   # NOT used — bodyField: Body handles the Avro payload instead
-  bodyField: Body
   eventId: "try_variant_get(data, '$.properties.id', 'STRING')"
   preTransform:
     -
@@ -226,11 +225,11 @@ gold:
       # ---------------- Logon type ----------------
       - name: logon_type_id
         expr: |
-          CAST(CASE category
-            WHEN 'SignInLogs' THEN 2
-            WHEN 'NonInteractiveUserSignInLogs' THEN 3
-            WHEN 'ServicePrincipalSignInLogs' THEN 5
-            WHEN 'ManagedIdentitySignInLogs' THEN 5
+          CAST(CASE LOWER(category)
+            WHEN 'signinlogs' THEN 2
+            WHEN 'noninteractiveusersigninlogs' THEN 3
+            WHEN 'serviceprincipalsigninlogs' THEN 5
+            WHEN 'managedidentitysigninlogs' THEN 5
             ELSE 0
           END AS INT)
       - name: logon_type
@@ -260,11 +259,11 @@ gold:
         from: properties_userDisplayName
       - name: actor.user.type
         expr: |
-          CASE category
-            WHEN 'SignInLogs' THEN 'User'
-            WHEN 'NonInteractiveUserSignInLogs' THEN 'User'
-            WHEN 'ServicePrincipalSignInLogs' THEN 'Service Account'
-            WHEN 'ManagedIdentitySignInLogs' THEN 'Service Account'
+          CASE LOWER(category)
+            WHEN 'signinlogs' THEN 'User'
+            WHEN 'noninteractiveusersigninlogs' THEN 'User'
+            WHEN 'serviceprincipalsigninlogs' THEN 'Service Account'
+            WHEN 'managedidentitysigninlogs' THEN 'Service Account'
             ELSE 'Unknown'
           END
       # ---------------- Top-level user (mirrors actor.user) ----------------
@@ -276,11 +275,11 @@ gold:
         from: properties_userDisplayName
       - name: user.type
         expr: |
-          CASE category
-            WHEN 'SignInLogs' THEN 'User'
-            WHEN 'NonInteractiveUserSignInLogs' THEN 'User'
-            WHEN 'ServicePrincipalSignInLogs' THEN 'Service Account'
-            WHEN 'ManagedIdentitySignInLogs' THEN 'Service Account'
+          CASE LOWER(category)
+            WHEN 'signinlogs' THEN 'User'
+            WHEN 'noninteractiveusersigninlogs' THEN 'User'
+            WHEN 'serviceprincipalsigninlogs' THEN 'Service Account'
+            WHEN 'managedidentitysigninlogs' THEN 'Service Account'
             ELSE 'Unknown'
           END
       # ---------------- Service (resource being authenticated to) ----------------
@@ -338,7 +337,7 @@ gold:
       - name: metadata.log_provider
         literal: azure
       - name: metadata.log_format
-        literal: AVRO
+        literal: JSON
       - name: metadata.log_version
         literal: "azure@aad_signin:version@1.0"
       - name: metadata.log_level
