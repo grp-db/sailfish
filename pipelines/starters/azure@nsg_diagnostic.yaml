@@ -261,7 +261,7 @@ gold:
       - name: metadata.log_name
         literal: nsg_diagnostic
       - name: metadata.log_format
-        literal: Avro
+        literal: AVRO
       - name: metadata.log_version
         literal: "azure@nsg_diagnostic:version@1.0"
       - name: metadata.event_code
