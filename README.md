@@ -48,7 +48,7 @@ DSL Lite implements a **Bronze** (ingest & amend) → **Silver** (parse & curate
 dsl_lite/
 ├── src/              # Python engine (DSL core, SDP + SSS entry points)
 ├── pipelines/        # Preset YAML configurations
-│   ├── starters/     #   ready-to-use presets for customer deployments
+│   ├── starters/     #   21 ready-to-use presets — AWS, Azure, GCP, Cloudflare, Microsoft Defender, Zscaler ZIA
 │   ├── examples/     #   reference presets (Cisco, Zeek, Cloudflare, GitHub, Okta, AWS)
 │   ├── customers/    #   customer-private presets
 │   └── templates/    #   scaffold for new presets
@@ -60,7 +60,10 @@ dsl_lite/
 │   ├── ddl/          #   OCSF gold table creation + customer DDL extensions
 │   ├── explorer/     #   interactive preset development
 │   ├── agent/        #   agentic preset authoring
-│   └── profiler/     #   schema diff, data profile, OCSF coverage
+│   ├── profiler/     #   schema diff, data profile, OCSF coverage
+│   ├── delta_lake/   #   Delta Lake maintenance utilities (ALTER TABLE, DDL backfill)
+│   ├── sql_queries/  #   OCSF detection & hunting queries (auth, network, IAM, findings, threat)
+│   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes
 ├── ocsf/             # OCSF field templates (23 event classes + extensions)
 ├── docs/             # Architecture and advanced configuration guides
 ├── vault/            # Operational scripts and guides
@@ -90,6 +93,9 @@ databricks bundle run cisco_ios_sdp -t dev
 - **[Preset Agent](notebooks/agent/preset_agent.py)** — generates a first-draft `preset.yaml` from a UC table or raw log samples via the Databricks Foundation Model API; useful when raw data cannot leave the customer environment.
 - **[Preset Explorer](notebooks/explorer/preset_explorer.py)** — run bronze, silver, and gold transforms in batch against sample data, preview outputs, and iterate on YAML before production deployment.
 - **[Pipeline Profiler](notebooks/profiler/pipeline_profiler.py)** — schema diff, null-rate profile, E2E sample run, and OCSF coverage check. Outputs a timestamped Markdown report to a Volume path.
+- **[SQL Queries](notebooks/sql_queries/)** — ready-to-run detection and threat hunting queries across OCSF event classes: authentication, network, IAM, endpoint, findings, and correlation.
+- **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); import directly into any Databricks workspace.
+- **[Delta Lake Utilities](notebooks/delta_lake/)** — ALTER TABLE scripts for schema evolution and DDL backfill helpers for existing OCSF gold tables.
 
 > All notebooks require PyYAML — available in serverless environment **v2+**. If you see `ModuleNotFoundError: No module named 'yaml'`, switch to the latest environment version in the notebook's Environment panel.
 
