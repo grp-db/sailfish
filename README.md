@@ -5,7 +5,7 @@
 >
 > Built by Databricks Forward Deployed Engineering
 >
-> **Builder & Author:** Garrett R Peternel, FDE | *Cybersecurity Data Engineering & Agentic AI @ Databricks*
+> **Builder & Author:** Garrett R Peternel, Sr FDE | *Cybersecurity Data Engineering & Agentic AI @ Databricks*
 
 ## Overview
 
