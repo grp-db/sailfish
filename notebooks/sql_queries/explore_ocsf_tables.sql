@@ -26,7 +26,7 @@ USE SCHEMA ocsf;
 -- MAGIC %md
 -- MAGIC ## 1. Which Tables Have Data?
 -- MAGIC
--- MAGIC Quick row count across all 23 OCSF gold tables. Zero-row tables either have no
+-- MAGIC Quick row count across all 25 OCSF gold tables. Zero-row tables either have no
 -- MAGIC pipeline writing to them yet, or the pipeline is broken.
 
 -- COMMAND ----------
@@ -47,11 +47,13 @@ SELECT ocsf_table, row_count, category FROM (
   UNION ALL SELECT 'detection_finding',       COUNT(*), 'Findings'                     FROM detection_finding
   UNION ALL SELECT 'vulnerability_finding',   COUNT(*), 'Findings'                     FROM vulnerability_finding
   UNION ALL SELECT 'data_security_finding',   COUNT(*), 'Findings'                     FROM data_security_finding
+  UNION ALL SELECT 'incident_finding',        COUNT(*), 'Findings'                     FROM incident_finding
   UNION ALL SELECT 'file_activity',           COUNT(*), 'System Activity'              FROM file_activity
   UNION ALL SELECT 'process_activity',        COUNT(*), 'System Activity'              FROM process_activity
   UNION ALL SELECT 'script_activity',         COUNT(*), 'System Activity'              FROM script_activity
   UNION ALL SELECT 'scheduled_job_activity',  COUNT(*), 'System Activity'              FROM scheduled_job_activity
   UNION ALL SELECT 'kernel_extension_activity',COUNT(*), 'System Activity'             FROM kernel_extension_activity
+  UNION ALL SELECT 'ftp_activity',            COUNT(*), 'Network Activity'             FROM ftp_activity
   UNION ALL SELECT 'api_activity',            COUNT(*), 'Application Activity'         FROM api_activity
   UNION ALL SELECT 'datastore_activity',      COUNT(*), 'Application Activity'         FROM datastore_activity
   UNION ALL SELECT 'file_hosting_activity',   COUNT(*), 'Application Activity'         FROM file_hosting_activity

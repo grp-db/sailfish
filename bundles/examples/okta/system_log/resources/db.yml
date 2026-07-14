@@ -1,0 +1,7 @@
+resources:
+  schemas:
+    okta_system_log_db:
+      catalog_name: ${var.bronze_catalog}
+      name: ${var.bronze_database}
+      lifecycle:
+        prevent_destroy: true

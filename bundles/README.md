@@ -30,7 +30,7 @@ Each bundle deploys and operates independently — changes to one pipeline never
 - **Unity Catalog** — required for all modes
 - **DBR 16.0+ / Spark 4.1+** — required for SDP mode
 - **dsl_lite available in Databricks Workspace** — the bundle references source files by workspace path (see `repo_path` below); the repo must be accessible in the workspace via Repos or Workspace Files
-- **OCSF gold tables created** — run [`notebooks/ddl/create_ocsf_tables.py`](../../notebooks/ddl/create_ocsf_tables.py) once per environment before deploying any pipeline. Bronze and silver schemas are created automatically by each pipeline on first run.
+- **OCSF gold tables created** — run [`notebooks/ddl/create_ocsf_tables.py`](../../notebooks/ddl/create_ocsf_tables.py) once per environment before deploying any pipeline. Bronze/silver schemas are not created automatically — either run `CREATE DATABASE IF NOT EXISTS` yourself, or enable `resources/db.yml` (see [Creating the vendor schema](#creating-the-vendor-schema-optional) below) to have the bundle create it on deploy.
 
 ---
 
@@ -44,22 +44,26 @@ bundles/<collection>/<source>/<source_type>/
   resources/
     sdp.yml               ← SDP pipeline resource (Lakeflow, serverless)
     sss.yml               ← SSS job resource (classic compute, Bronze→Silver→Gold)
+    db.yml                ← optional: creates the bronze/silver vendor schema
 ```
 
 Where `<collection>` is `examples` (reference presets) or `customers` (private customer presets). The `collection` variable in `databricks.yml` selects the matching `pipelines/<collection>/...` path at deploy time.
 
 ### Execution mode
 
-Each `databricks.yml` has an `include` block that selects the execution mode. Edit it to switch between SDP and SSS:
+Each `databricks.yml` has an `include` block that selects the execution mode, plus an optional third line for schema creation. Edit it to switch between SDP and SSS, and uncomment `db.yml` if you want it:
 
 ```yaml
 # Option 1: SDP — Lakeflow Spark Declarative Pipeline (recommended, serverless)
+# Option 2: SSS — Spark Structured Streaming, classic compute (swap the line below)
+# Option 3: db.yml — optional. Has this bundle create the bronze/silver vendor
+#   schema (bronze_catalog/bronze_database) on deploy, instead of running
+#   `CREATE DATABASE IF NOT EXISTS` manually. Requires bronze_catalog to be set
+#   to a real Unity Catalog catalog (not left blank).
 include:
   - resources/sdp.yml
-
-# Option 2: SSS — Spark Structured Streaming, classic compute
-# include:
-#   - resources/sss.yml
+  # - resources/sss.yml
+  # - resources/db.yml
 ```
 
 ---
@@ -207,6 +211,25 @@ variables:
   gold_database:   "cyber_lakehouse.ocsf"
 ```
 
+### Creating the vendor schema (optional)
+
+Bronze and silver tables for a pipeline share a single schema — the "vendor db" (e.g. `cisco`, `github`). By default this schema is not created for you; either run `CREATE DATABASE IF NOT EXISTS` yourself, or uncomment `resources/db.yml` in the `include` block to have the bundle create it on deploy:
+
+```yaml
+resources:
+  schemas:
+    cisco_ios_db:
+      catalog_name: ${var.bronze_catalog}
+      name: ${var.bronze_database}
+      lifecycle:
+        prevent_destroy: true
+```
+
+Notes:
+- `catalog_name` requires `bronze_catalog` to be set to a real Unity Catalog catalog — it cannot be left blank like the SDP-only default.
+- This resource only creates the bronze/silver schema, not the gold (`ocsf`) schema, which is shared across every pipeline and created once via [`notebooks/ddl/create_ocsf_tables.py`](../../notebooks/ddl/create_ocsf_tables.py).
+- `lifecycle.prevent_destroy: true` stops `databricks bundle destroy` from dropping the schema (and the data in it) when you tear down a pipeline.
+
 ---
 
 ## Targets
@@ -281,9 +304,9 @@ Then set `sss_checkpoints_base` in `databricks.yml` to point to it.
 
 The fastest way to scaffold a new preset + bundle is the **[New Preset Bundle notebook](../../vault/new_preset_bundle.py)**. Run it in your workspace with `SOURCE`, `SOURCE_TYPE`, `VENDOR`, and `LOG_TYPE` set — it creates the full directory structure and fills in all placeholders automatically.
 
-For a manual step-by-step walkthrough see **[CONTRIBUTING.md](../../CONTRIBUTING.md#step-3--add-a-bundle)**.
+For a manual step-by-step walkthrough see **[CONTRIBUTING.md](../../CONTRIBUTING.md#adding-a-new-pipeline)**.
 
-Templates for all three bundle files also live in `bundles/templates/` if you prefer to copy and edit directly.
+Templates for all four bundle files (`databricks.yml`, `sdp.yml`, `sss.yml`, `db.yml`) also live in `bundles/templates/` if you prefer to copy and edit directly.
 
 ---
 

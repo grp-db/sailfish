@@ -1,0 +1,7 @@
+resources:
+  schemas:
+    aws_vpc_flowlogs_db:
+      catalog_name: ${var.bronze_catalog}
+      name: ${var.bronze_database}
+      lifecycle:
+        prevent_destroy: true

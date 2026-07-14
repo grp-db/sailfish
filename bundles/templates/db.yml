@@ -1,0 +1,7 @@
+resources:
+  schemas:
+    <source>_<source_type>_db:
+      catalog_name: ${var.bronze_catalog}
+      name: ${var.bronze_database}
+      lifecycle:
+        prevent_destroy: true

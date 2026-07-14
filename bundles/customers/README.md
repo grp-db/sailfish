@@ -14,6 +14,7 @@ bundles/customers/<source>/<source_type>/
   resources/
     sdp.yml
     sss.yml
+    db.yml      ← optional: creates the bronze/silver vendor schema
 ```
 
 ## How to start a new customer bundle
@@ -25,6 +26,7 @@ bundles/customers/<source>/<source_type>/
      (the matching preset lives at `pipelines/customers/<source>/<source_type>/preset.yaml`)
    - Update `bundle.name` if you want it to differ from the example
    - Update `bronze_database` / `silver_database` defaults to match the customer's catalog scheme
+   - If `bronze_catalog` is set to a real catalog (not left blank), you can uncomment `resources/db.yml` in the `include` block so the bundle creates the vendor schema on deploy instead of running `CREATE DATABASE IF NOT EXISTS` manually
 4. The corresponding preset must live at `pipelines/customers/<source>/<source_type>/preset.yaml`
    — see [pipelines/customers/README.md](../../pipelines/customers/README.md) for that side
 

@@ -17,12 +17,15 @@ bundle:
 
 # ── Execution mode ─────────────────────────────────────────────────────────────
 # Option 1: SDP — Lakeflow Spark Declarative Pipeline (recommended, serverless)
+# Option 2: SSS — Spark Structured Streaming, classic compute (swap the line below)
+# Option 3: db.yml — optional. Has this bundle create the bronze/silver vendor
+#   schema (bronze_catalog/bronze_database) on deploy, instead of running
+#   `CREATE DATABASE IF NOT EXISTS` manually. Requires bronze_catalog to be set
+#   to a real Unity Catalog catalog (not left blank).
 include:
   - resources/sdp.yml
-#
-# Option 2: SSS — Spark Structured Streaming, classic compute
-# include:
-#   - resources/sss.yml
+  # - resources/sss.yml
+  # - resources/db.yml
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── File sync ──────────────────────────────────────────────────────────────────
