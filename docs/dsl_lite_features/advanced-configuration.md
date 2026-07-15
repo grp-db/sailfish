@@ -315,6 +315,48 @@ gold:
 
 ---
 
+## Moving Tables Between Pipelines
+
+Lakeflow supports reassigning a streaming table or materialized view from one SDP pipeline to another without recreating the table or losing existing data — useful when splitting a pipeline into smaller ones, merging pipelines, or reusing an existing Silver table after its Bronze source changes.
+
+> **Reference**: [Move tables between Lakeflow Declarative Pipelines](https://docs.databricks.com/aws/en/dlt/move-table)
+
+### Requirements
+
+- Databricks Runtime 16.3+ (17.2+ for cross-workspace moves)
+- You must be the run-as user and owner of **both** the source and destination pipelines
+- Both pipelines must share a metastore
+- The destination pipeline must use default (Unity Catalog) publishing mode
+
+### Procedure
+
+1. **Stop the source pipeline** and wait for it to fully stop.
+2. **Remove the table's definition** from the source pipeline's code (keep a copy for reference).
+3. **Reassign ownership** by running `ALTER TABLE ... SET TBLPROPERTIES` against the table. There's no dedicated CLI subcommand for this — use the generic API passthrough against the SQL Statement Execution API:
+
+```bash
+databricks api post /api/2.0/sql/statements --json '{
+  "warehouse_id": "<warehouse-id>",
+  "wait_timeout": "30s",
+  "statement": "ALTER STREAMING TABLE <catalog>.<schema>.<table> SET TBLPROPERTIES(\"pipelines.pipelineId\"=\"<destination-pipeline-id>\")"
+}'
+```
+
+4. **Add the table's definition** to the destination pipeline's code, pointed at its new source if applicable.
+5. **Run the destination pipeline.**
+
+### After Moving: Checkpoint Mismatch
+
+If the destination pipeline reads from a genuinely different upstream source than the one this table's flow originally used (e.g. a new Bronze table replacing an old one), the update will likely fail with:
+
+```
+DIFFERENT_DELTA_TABLE_READ_BY_STREAMING_SOURCE
+```
+
+This is expected — the flow's checkpoint still remembers the old source table's ID. **Do not run a Full Refresh**, which truncates the table and discards the data you just migrated. Instead, follow [Checkpoint Resets in SDP](#checkpoint-resets-in-sdp-spark-declarative-pipeline) below to clear just that flow's checkpoint while preserving the table's existing rows.
+
+---
+
 ## Checkpoint Resets in SDP (Spark Declarative Pipeline)
 
 When schema changes or OCSF mapping updates require reprocessing data through a gold table, you may need to reset the checkpoint for specific streaming flows in SDP. Databricks supports **selective checkpoint resets** via the pipeline update API, allowing you to clear checkpoints for individual flows without restarting the entire pipeline.
