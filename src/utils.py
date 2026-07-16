@@ -54,7 +54,7 @@ def sanitize_string_for_flow_name(s: str) -> str:
     Returns:
         str: The sanitized string.
     """
-    return re.sub(r"[^a-zA-Z0-9]+", "_", s)[-20:].strip("_")
+    return re.sub(r"[^a-zA-Z0-9]+", "_", s)[-64:].strip("_")
 
 
 def get_normalized_table_name(name: str, catalog: Optional[str] = None, database: Optional[str] = None, 
