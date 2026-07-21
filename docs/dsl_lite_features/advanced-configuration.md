@@ -400,7 +400,7 @@ unset DATABRICKS_TOKEN
 export DATABRICKS_HOST=https://<your-workspace-url>
 export DATABRICKS_CLIENT_ID=<service-principal-client-id>
 export DATABRICKS_CLIENT_SECRET=<service-principal-oauth-secret>
-databricks pipelines start-update <pipeline-id> --json '{"reset_checkpoint_selection": ["<catalog>.<schema>.<table>"]}'
+databricks pipelines start-update --profile <env> <pipeline-id> --json '{"reset_checkpoint_selection": ["<catalog>.<schema>.<table>"]}'
 ```
 
 `unset DATABRICKS_TOKEN` first avoids a stale personal-token env var taking precedence over the OAuth client credentials. The service principal needs an OAuth secret already generated and must already be assigned to the workspace — see [Authorize service principal access to Databricks with OAuth](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m).
