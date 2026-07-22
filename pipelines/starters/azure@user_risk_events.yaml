@@ -70,9 +70,11 @@ silver:
           expr: COALESCE(try_variant_get(data, '$.properties.id', 'string'), try_variant_get(data, '$.Id', 'string'))
         - name: correlationId
           expr: COALESCE(try_variant_get(data, '$.correlationId', 'string'), try_variant_get(data, '$.CorrelationId', 'string'))
-        # Diagnostic only: real Entra tenant. LA's TenantId is the workspace id (not coalesced).
+        # Diagnostic $.tenantId (real Entra tenant) OR Log Analytics $.TenantId
         - name: tenantId
-          expr: try_variant_get(data, '$.tenantId', 'string')
+          expr: COALESCE(try_variant_get(data, '$.tenantId', 'string'), try_variant_get(data, '$.TenantId', 'string'))
+        - name: sourceSystem
+          expr: try_variant_get(data, '$.SourceSystem', 'string')
         - name: operationName
           expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
         # Diagnostic only — absent from the AADUserRiskEvents LA table
@@ -389,6 +391,7 @@ gold:
             'detectedDateTime', CAST(detectedDateTime AS STRING),
             'homeTenantId', homeTenantId,
             'log_variant', log_variant,
+            'sourceSystem', sourceSystem,
             'operationName', operationName,
             'requestId', requestId,
             'resourceId', resourceId,
@@ -600,6 +603,7 @@ gold:
             'homeTenantId', homeTenantId,
             'location_state', location_state,
             'log_variant', log_variant,
+            'sourceSystem', sourceSystem,
             'mitreTechniqueId', mitreTechniqueId,
             'requestId', requestId,
             'resourceId', resourceId,
@@ -755,6 +759,7 @@ gold:
           to_variant_object(named_struct(
             'activity', activity,
             'log_variant', log_variant,
+            'sourceSystem', sourceSystem,
             'riskDetail', riskDetail,
             'riskEventType', riskEventType,
             'riskLevel', riskLevel,

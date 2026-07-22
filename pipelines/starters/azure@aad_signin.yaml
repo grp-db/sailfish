@@ -81,6 +81,8 @@ silver:
         # cloud.account.uid).
         - name: tenantId
           expr: COALESCE(try_variant_get(data, '$.tenantId', 'string'), try_variant_get(data, '$.AADTenantId', 'string'))
+        - name: sourceSystem
+          expr: try_variant_get(data, '$.SourceSystem', 'string')
         - name: operationName
           expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
         # Normalizes the log type to one of: SignInLogs | NonInteractiveUserSignInLogs |
@@ -460,6 +462,7 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'category', category,
+            'sourceSystem', sourceSystem,
             'operationName', operationName,
             'location', location,
             'createdDateTime', createdDateTime,

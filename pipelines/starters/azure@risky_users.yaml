@@ -66,10 +66,11 @@ silver:
           expr: COALESCE(try_variant_get(data, '$.properties.id', 'string'), try_variant_get(data, '$.Id', 'string'))
         - name: correlationId
           expr: COALESCE(try_variant_get(data, '$.correlationId', 'string'), try_variant_get(data, '$.CorrelationId', 'string'))
-        # Diagnostic only: real Entra tenant. LA's TenantId is the workspace id, so it is
-        # intentionally NOT coalesced here (see header note).
+        # Diagnostic $.tenantId (real Entra tenant) OR Log Analytics $.TenantId
         - name: tenantId
-          expr: try_variant_get(data, '$.tenantId', 'string')
+          expr: COALESCE(try_variant_get(data, '$.tenantId', 'string'), try_variant_get(data, '$.TenantId', 'string'))
+        - name: sourceSystem
+          expr: try_variant_get(data, '$.SourceSystem', 'string')
         - name: operationName
           expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
         # Diagnostic only — absent from the AADRiskyUsers LA table
@@ -301,6 +302,7 @@ gold:
             'isDeleted', CAST(isDeleted AS STRING),
             'isProcessing', CAST(isProcessing AS STRING),
             'log_variant', log_variant,
+            'sourceSystem', sourceSystem,
             'operationName', operationName,
             'resourceId', resourceId,
             'location', location,
@@ -432,6 +434,7 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'log_variant', log_variant,
+            'sourceSystem', sourceSystem,
             'riskDetail', riskDetail,
             'riskLevel', riskLevel,
             'riskState', riskState,

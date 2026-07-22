@@ -96,6 +96,8 @@ silver:
           expr: COALESCE(try_variant_get(data, '$.tenantId', 'string'), try_variant_get(data, '$.AADTenantId', 'string'))
         - name: operationName
           expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
+        - name: sourceSystem
+          expr: try_variant_get(data, '$.SourceSystem', 'string')
         - name: resourceId
           expr: COALESCE(try_variant_get(data, '$.resourceId', 'string'), try_variant_get(data, '$.ResourceId', 'string'))
         - name: resultSignature
@@ -400,6 +402,7 @@ gold:
             'auditCategory', category,
             'operationType', operationType,
             'loggedByService', loggedByService,
+            'sourceSystem', sourceSystem,
             'initiatedByAppId', initiatedBy_app_appId,
             'initiatedByAppName', initiatedBy_app_displayName,
             'userAgent', userAgent,
@@ -594,6 +597,7 @@ gold:
             'auditCategory', category,
             'operationType', operationType,
             'loggedByService', loggedByService,
+            'sourceSystem', sourceSystem,
             'initiatedByUserUpn', initiatedBy_user_userPrincipalName,
             'initiatedByUserIp', initiatedBy_user_ipAddress,
             'userAgent', userAgent,
@@ -773,6 +777,7 @@ gold:
             'auditCategory', category,
             'operationType', operationType,
             'loggedByService', loggedByService,
+            'sourceSystem', sourceSystem,
             'targetType', target0_type,
             'initiatedByAppName', initiatedBy_app_displayName,
             'userAgent', userAgent,
@@ -954,6 +959,7 @@ gold:
             'auditCategory', category,
             'operationType', operationType,
             'loggedByService', loggedByService,
+            'sourceSystem', sourceSystem,
             'initiatedByUserUpn', initiatedBy_user_userPrincipalName,
             'userAgent', userAgent,
             'resultDescription', resultDescription,
