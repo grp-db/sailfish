@@ -8,7 +8,7 @@
 #   GroupManagement                          → group_management (3006)
 #   RoleManagement                           → user_access (3005) — directory role assignments
 #   ApplicationManagement + ResourceManagement → entity_management (3004) — app / SP / resource objects
-# Other categories (Directory, PolicyManagement) remain in the silver table but are not routed.
+# Other categories (DirectoryManagement, PolicyManagement) remain in the silver table but are not routed.
 #
 # Handles BOTH Azure export schemas — they differ in layout, not just discriminator:
 #   1. Diagnostic setting → Storage/Event Hub  ($.category = 'AuditLogs')
