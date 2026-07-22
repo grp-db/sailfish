@@ -34,12 +34,15 @@ bronze:
   name: azure_user_risk_events_bronze
   loadAsSingleVariant: true
   clusterBy: [time]
-  eventId: "try_variant_get(data, '$.properties.id', 'STRING')"
+  eventId: "COALESCE(try_variant_get(data, '$.properties.id', 'STRING'), try_variant_get(data, '$.Id', 'STRING'))"
   preTransform:
     -
       - CAST('azure' AS STRING) AS source
       - CAST('user_risk_events' AS STRING) AS sourcetype
-      - TRY_TO_TIMESTAMP(try_variant_get(data, '$.time', 'string'), "M/d/yyyy h:mm:ss a") AS time
+      # Diagnostic ($.time, custom format) OR Log Analytics ($.TimeGenerated, ISO 8601)
+      - COALESCE(
+          TRY_TO_TIMESTAMP(try_variant_get(data, '$.time', 'string'), "M/d/yyyy h:mm:ss a"),
+          TRY_CAST(try_variant_get(data, '$.TimeGenerated', 'string') AS TIMESTAMP)) AS time
       - "data"
 
 # --------------------------------------------------------------------------- #
@@ -55,8 +58,8 @@ silver:
       # (Log Analytics, 'AADUserRiskEvents'). Excludes the other log types sharing the feed.
       filter: |
         data is not null and (
-          try_variant_get(data, '$.category', 'string') = 'UserRiskEvents'
-          OR try_variant_get(data, '$.Type', 'string') = 'AADUserRiskEvents'
+          LOWER(try_variant_get(data, '$.category', 'string')) = 'userriskevents'
+          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'aaduserriskevents'
         )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.

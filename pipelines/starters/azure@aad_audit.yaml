@@ -78,8 +78,8 @@ silver:
       #   - Log Analytics:  $.Type     = 'AuditLogs'   (sub-category in $.Category)
       filter: |
         data is not null and (
-          try_variant_get(data, '$.category', 'string') = 'AuditLogs'
-          OR try_variant_get(data, '$.Type', 'string') = 'AuditLogs'
+          LOWER(try_variant_get(data, '$.category', 'string')) = 'auditlogs'
+          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'auditlogs'
         )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
@@ -308,6 +308,8 @@ gold:
           CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
       - name: status_detail
         from: resultReason
+      - name: status_code
+        from: resultSignature
       - name: message
         expr: |
           concat(
@@ -324,10 +326,6 @@ gold:
         expr: CAST(1 AS INT)
       - name: user.type
         literal: User
-      - name: user.account.uid
-        from: target0_id
-      - name: user.account.name
-        expr: COALESCE(target0_upn, target0_display_name)
       # Actor (who performed the change)
       - name: actor.user.uid
         from: initiatedBy_user_id
@@ -341,8 +339,6 @@ gold:
         from: initiatedBy_app_displayName
       - name: actor.app_uid
         expr: COALESCE(initiatedBy_app_appId, initiatedBy_app_servicePrincipalId)
-      - name: actor.session.uid
-        from: correlationId
       # Cloud
       - name: cloud.provider
         literal: Azure
@@ -472,6 +468,8 @@ gold:
         expr: CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
       - name: status_detail
         from: resultReason
+      - name: status_code
+        from: resultSignature
       - name: message
         expr: |
           concat(
@@ -643,6 +641,8 @@ gold:
         expr: CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
       - name: status_detail
         from: resultReason
+      - name: status_code
+        from: resultSignature
       - name: message
         expr: |
           concat(
@@ -654,6 +654,8 @@ gold:
       - name: privileges
         expr: |
           filter(array(COALESCE(role_display_name, target1_display_name)), x -> x IS NOT NULL)
+      - name: api.operation
+        from: operationName
       # Member (who received/lost the role)
       - name: user.uid
         from: target0_id
@@ -829,6 +831,8 @@ gold:
         expr: CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
       - name: status_detail
         from: resultReason
+      - name: status_code
+        from: resultSignature
       - name: message
         expr: |
           concat(
@@ -863,6 +867,9 @@ gold:
         from: initiatedBy_app_displayName
       - name: actor.app_uid
         expr: COALESCE(initiatedBy_app_appId, initiatedBy_app_servicePrincipalId)
+      # Source endpoint (actor IP) — mirrors the other three gold tables
+      - name: src_endpoint.ip
+        from: initiatedBy_user_ipAddress
       # Cloud
       - name: cloud.provider
         literal: Azure

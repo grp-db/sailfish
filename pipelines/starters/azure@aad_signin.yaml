@@ -60,15 +60,16 @@ silver:
       # the 4 with 'AAD'; SigninLogs is not. List every form. Excludes other log types in the feed.
       filter: |
         data is not null and (
-          try_variant_get(data, '$.category', 'string') IN (
-            'SignInLogs', 'NonInteractiveUserSignInLogs',
-            'ServicePrincipalSignInLogs', 'ManagedIdentitySignInLogs')
-          OR try_variant_get(data, '$.Category', 'string') IN (
-            'SignInLogs', 'NonInteractiveUserSignInLogs',
-            'ServicePrincipalSignInLogs', 'ManagedIdentitySignInLogs')
-          OR try_variant_get(data, '$.Type', 'string') IN (
-            'SigninLogs', 'AADNonInteractiveUserSignInLogs',
-            'AADServicePrincipalSignInLogs', 'AADManagedIdentitySignInLogs')
+          LOWER(COALESCE(
+            try_variant_get(data, '$.category', 'string'),
+            try_variant_get(data, '$.Category', 'string'),
+            try_variant_get(data, '$.Type', 'string')
+          )) IN (
+            'signinlogs', 'noninteractiveusersigninlogs',
+            'serviceprincipalsigninlogs', 'managedidentitysigninlogs',
+            'aadnoninteractiveusersigninlogs',
+            'aadserviceprincipalsigninlogs', 'aadmanagedidentitysigninlogs'
+          )
         )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
@@ -150,7 +151,14 @@ silver:
           expr: COALESCE(try_variant_get(data, '$.properties.status.failureReason', 'string'), try_variant_get(data, '$.Status.failureReason', 'string'))
         - name: status_additionalDetails
           expr: COALESCE(try_variant_get(data, '$.properties.status.additionalDetails', 'string'), try_variant_get(data, '$.Status.additionalDetails', 'string'))
-        # ---------------- MFA (SignInLogs only; MfaDetail deprecated in LA but mapped if present) ----------------
+        # ---------------- MFA ----------------
+        # authenticationRequirement is the reliable MFA signal in both exports
+        # ('singleFactorAuthentication' | 'multiFactorAuthentication'); MfaDetail is deprecated in
+        # Log Analytics, so it is only a fallback. authenticationMethodsUsed lists the actual factors.
+        - name: authenticationRequirement
+          expr: COALESCE(try_variant_get(data, '$.properties.authenticationRequirement', 'string'), try_variant_get(data, '$.AuthenticationRequirement', 'string'))
+        - name: authenticationMethodsUsed
+          expr: COALESCE(try_variant_get(data, '$.properties.authenticationMethodsUsed', 'variant'), try_variant_get(data, '$.AuthenticationMethodsUsed', 'variant'))
         - name: mfaDetail_authMethod
           expr: COALESCE(try_variant_get(data, '$.properties.mfaDetail.authMethod', 'string'), try_variant_get(data, '$.MfaDetail.authMethod', 'string'))
         - name: mfaDetail_authDetail
@@ -266,9 +274,25 @@ gold:
         expr: CAST(status_errorCode AS STRING)
       - name: status_detail
         expr: COALESCE(status_failureReason, status_additionalDetails, resultDescription)
+      # Reliable in both exports via authenticationRequirement; fall back to authenticationMethodsUsed
+      # (non-empty) and finally the deprecated mfaDetail (diagnostic only). NULL when no signal exists.
       - name: is_mfa
         expr: |
-          CAST(mfaDetail_authMethod IS NOT NULL AS BOOLEAN)
+          CASE
+            WHEN LOWER(authenticationRequirement) = 'multifactorauthentication' THEN TRUE
+            WHEN LOWER(authenticationRequirement) = 'singlefactorauthentication' THEN FALSE
+            WHEN authenticationMethodsUsed IS NOT NULL
+                 AND CARDINALITY(TRY_CAST(authenticationMethodsUsed AS ARRAY<STRING>)) > 0 THEN TRUE
+            WHEN mfaDetail_authMethod IS NOT NULL THEN TRUE
+            ELSE NULL
+          END
+      # auth_factors from the AuthenticationMethodsUsed array (factor_type_id left 0/Unknown —
+      # OCSF has no stable id mapping for Entra method names). Null when the source array is absent.
+      - name: auth_factors
+        expr: |
+          TRANSFORM(
+            TRY_CAST(authenticationMethodsUsed AS ARRAY<STRING>),
+            x -> named_struct('factor_type', x, 'factor_type_id', CAST(0 AS INT)))
       # ---------------- Auth protocol ----------------
       - name: auth_protocol_id
         expr: CAST(6 AS INT)
@@ -370,6 +394,8 @@ gold:
       - name: cloud.account.uid
         from: tenantId
       # ---------------- Metadata ----------------
+      - name: metadata.version
+        literal: "1.7.0"
       - name: metadata.product.name
         literal: Azure AD Sign-in Logs
       - name: metadata.product.vendor_name
@@ -431,6 +457,8 @@ gold:
             'deviceDetail_isCompliant', deviceDetail_isCompliant,
             'deviceDetail_isManaged', deviceDetail_isManaged,
             'deviceDetail_trustType', deviceDetail_trustType,
+            'authenticationRequirement', authenticationRequirement,
+            'authenticationMethodsUsed', CAST(authenticationMethodsUsed AS STRING),
             'mfaDetail_authMethod', mfaDetail_authMethod,
             'mfaDetail_authDetail', mfaDetail_authDetail,
             'managedIdentityType', managedIdentityType,

@@ -55,8 +55,8 @@ silver:
       # Analytics, 'AADRiskyUsers'). Excludes the other log types sharing the feed.
       filter: |
         data is not null and (
-          try_variant_get(data, '$.category', 'string') = 'RiskyUsers'
-          OR try_variant_get(data, '$.Type', 'string') = 'AADRiskyUsers'
+          LOWER(try_variant_get(data, '$.category', 'string')) = 'riskyusers'
+          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'aadriskyusers'
         )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
@@ -435,5 +435,11 @@ gold:
             'riskDetail', riskDetail,
             'riskLevel', riskLevel,
             'riskState', riskState,
+            'riskLastUpdatedDateTime', CAST(riskLastUpdatedDateTime AS STRING),
+            'operationName', operationName,
+            'resourceId', resourceId,
+            'location', location,
+            'isDeleted', CAST(isDeleted AS STRING),
+            'isProcessing', CAST(isProcessing AS STRING),
             'userDisplayName', userDisplayName
           ))
