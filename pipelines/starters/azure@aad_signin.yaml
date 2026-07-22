@@ -102,6 +102,8 @@ silver:
           expr: COALESCE(try_variant_get(data, '$.resultDescription', 'string'), try_variant_get(data, '$.ResultDescription', 'string'))
         - name: correlationId
           expr: COALESCE(try_variant_get(data, '$.correlationId', 'string'), try_variant_get(data, '$.CorrelationId', 'string'))
+        - name: sessionId
+          expr: COALESCE(try_variant_get(data, '$.properties.sessionId', 'string'), try_variant_get(data, '$.SessionId', 'string'))
         - name: level
           expr: COALESCE(try_variant_get(data, '$.level', 'string'), try_variant_get(data, '$.Level', 'string'))
         - name: location
@@ -121,6 +123,8 @@ silver:
           expr: COALESCE(try_variant_get(data, '$.properties.userPrincipalName', 'string'), try_variant_get(data, '$.UserPrincipalName', 'string'))
         - name: userDisplayName
           expr: COALESCE(try_variant_get(data, '$.properties.userDisplayName', 'string'), try_variant_get(data, '$.UserDisplayName', 'string'))
+        - name: userType
+          expr: COALESCE(try_variant_get(data, '$.properties.userType', 'string'), try_variant_get(data, '$.UserType', 'string'))
         - name: isInteractive
           expr: TRY_CAST(COALESCE(try_variant_get(data, '$.properties.isInteractive', 'string'), try_variant_get(data, '$.IsInteractive', 'string')) AS BOOLEAN)
         # ---------------- Service principal / managed identity ----------------
@@ -335,11 +339,10 @@ gold:
         from: userDisplayName
       - name: actor.user.type
         expr: |
-          CASE LOWER(category)
-            WHEN 'signinlogs' THEN 'User'
-            WHEN 'noninteractiveusersigninlogs' THEN 'User'
-            WHEN 'serviceprincipalsigninlogs' THEN 'Service Account'
-            WHEN 'managedidentitysigninlogs' THEN 'Service Account'
+          CASE
+            WHEN LOWER(category) IN ('serviceprincipalsigninlogs', 'managedidentitysigninlogs') THEN 'Service Account'
+            WHEN LOWER(userType) = 'guest' THEN 'Guest'
+            WHEN LOWER(category) IN ('signinlogs', 'noninteractiveusersigninlogs') THEN 'User'
             ELSE 'Unknown'
           END
       # ---------------- Top-level user (mirrors actor.user) ----------------
@@ -351,11 +354,10 @@ gold:
         from: userDisplayName
       - name: user.type
         expr: |
-          CASE LOWER(category)
-            WHEN 'signinlogs' THEN 'User'
-            WHEN 'noninteractiveusersigninlogs' THEN 'User'
-            WHEN 'serviceprincipalsigninlogs' THEN 'Service Account'
-            WHEN 'managedidentitysigninlogs' THEN 'Service Account'
+          CASE
+            WHEN LOWER(category) IN ('serviceprincipalsigninlogs', 'managedidentitysigninlogs') THEN 'Service Account'
+            WHEN LOWER(userType) = 'guest' THEN 'Guest'
+            WHEN LOWER(category) IN ('signinlogs', 'noninteractiveusersigninlogs') THEN 'User'
             ELSE 'Unknown'
           END
       # ---------------- Service (resource being authenticated to) ----------------
@@ -386,8 +388,9 @@ gold:
       - name: dst_endpoint.domain
         literal: microsoftonline.com
       # ---------------- Session ----------------
+      # Prefer the real SessionId; fall back to correlationId when absent
       - name: session.uid
-        from: correlationId
+        expr: COALESCE(sessionId, correlationId)
       # ---------------- Cloud ----------------
       - name: cloud.provider
         literal: Azure
@@ -443,6 +446,7 @@ gold:
             'category', category,
             'resultType', resultType,
             'resultDescription', resultDescription,
+            'userType', userType,
             'clientAppUsed', clientAppUsed,
             'conditionalAccessStatus', conditionalAccessStatus,
             'riskLevel', riskLevel,
