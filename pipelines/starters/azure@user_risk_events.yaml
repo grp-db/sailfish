@@ -2,22 +2,28 @@
 # Format: JSON (normalized from Event Hub, Log Analytics, or Azure Monitor storage export)
 # Documentation: https://learn.microsoft.com/en-us/entra/id-protection/howto-identity-protection-investigate-risk
 #
-# Storage account export format: envelope fields at top level, risk-specific
-# fields inside the `properties` object with camelCase keys.
-# Time format: M/d/yyyy h:mm:ss a (e.g. "3/25/2026 10:59:52 AM")
-#
-# Covers both category naming conventions (discriminated by category or type field):
-#   UserRiskEvents    — newer Entra ID diagnostic setting (value in $.category)
-#   AADUserRiskEvents — legacy Azure AD diagnostic setting (value in $.type)
+# Handles BOTH Azure export schemas — the two differ in layout, not just discriminator:
+#   1. Diagnostic setting → Storage/Event Hub  ($.category = 'UserRiskEvents')
+#        envelope at top level; payload nested under $.properties with camelCase keys
+#        (e.g. $.properties.riskLevel); event time in $.time.
+#   2. Log Analytics (LA) → Storage export      ($.type = 'AADUserRiskEvents')
+#        columns FLAT at top level in PascalCase (e.g. $.RiskLevel); time in $.TimeGenerated.
+#        LA schema ref: https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aaduserriskevents
+# Every silver field COALESCEs the two layouts so a single preset ingests either export.
+# NOTE: the LA table's TenantId is the Log Analytics WORKSPACE id, not the Entra directory
+# tenant — AADUserRiskEvents has no real tenant column, so tenant fields are left null for LA
+# records. LA also omits: resourceId, homeTenantId, resourceTenantId, crossTenantAccessType,
+# riskType, userType, mitreTechniqueId — these stay null for LA records.
+# Time format (diagnostic): M/d/yyyy h:mm:ss a (e.g. "3/25/2026 10:59:52 AM"); LA is ISO 8601.
 #
 # Gold tables:
-#   All events                     → detection_finding (risk detections)
-#   properties_activity = 'signin' → authentication (sign-in risk events with IP/location context)
-#   RiskDetail password values     → account_change (credential change events)
+#   All events               → detection_finding (risk detections)
+#   activity = 'signin'      → authentication (sign-in risk events with IP/location context)
+#   RiskDetail password vals → account_change (credential change events)
 name: azure_user_risk_events
 title: "Azure AD User Risk Events"
 description: "Azure AD / Entra ID Identity Protection user risk detection events exported from Azure Monitor to a storage account. Covers both UserRiskEvents (Entra ID) and AADUserRiskEvents (legacy AAD) category variants."
-author: "Databricks Field Engineering"
+author: "Databricks Community"
 
 autoloader:
   inputs:
@@ -50,81 +56,96 @@ silver:
         data is not null and (
           LOWER(try_variant_get(data, '$.category', 'string')) = 'userriskevents'
           OR LOWER(try_variant_get(data, '$.type', 'string')) = 'aaduserriskevents'
+          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'aaduserriskevents'
         )
+      # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
+      # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
+      # In LA, nested location fields live under a top-level dynamic column ($.Location.city).
       fields:
         # --- Envelope fields ---
-        - name: properties_id
-          expr: try_variant_get(data, '$.properties.id', 'string')
+        - name: id
+          expr: COALESCE(try_variant_get(data, '$.properties.id', 'string'), try_variant_get(data, '$.Id', 'string'))
         - name: correlationId
-          expr: try_variant_get(data, '$.correlationId', 'string')
+          expr: COALESCE(try_variant_get(data, '$.correlationId', 'string'), try_variant_get(data, '$.CorrelationId', 'string'))
+        # Diagnostic only: real Entra tenant. LA's TenantId is the workspace id (not coalesced).
         - name: tenantId
           expr: try_variant_get(data, '$.tenantId', 'string')
         - name: operationName
-          expr: try_variant_get(data, '$.operationName', 'string')
+          expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
+        # Diagnostic only — absent from the AADUserRiskEvents LA table
         - name: resourceId
           expr: try_variant_get(data, '$.resourceId', 'string')
+        # Diagnostic envelope $.location (datacenter string); LA has no equivalent envelope field
         - name: location
           expr: try_variant_get(data, '$.location', 'string')
         - name: callerIpAddress
-          expr: NULLIF(try_variant_get(data, '$.callerIpAddress', 'string'), '')
+          expr: COALESCE(NULLIF(try_variant_get(data, '$.callerIpAddress', 'string'), ''), NULLIF(try_variant_get(data, '$.IpAddress', 'string'), ''))
         # Derived: normalizes UserRiskEvents vs AADUserRiskEvents for metadata.event_code
         - name: log_variant
-          expr: "COALESCE(try_variant_get(data, '$.category', 'string'), try_variant_get(data, '$.type', 'string'))"
-        # --- Risk fields (inside properties) ---
-        - name: properties_riskEventType
-          expr: try_variant_get(data, '$.properties.riskEventType', 'string')
-        - name: properties_riskLevel
-          expr: try_variant_get(data, '$.properties.riskLevel', 'string')
-        - name: properties_riskState
-          expr: try_variant_get(data, '$.properties.riskState', 'string')
-        - name: properties_source
-          expr: try_variant_get(data, '$.properties.source', 'string')
-        - name: properties_riskDetail
-          expr: try_variant_get(data, '$.properties.riskDetail', 'string')
-        - name: properties_detectionTimingType
-          expr: try_variant_get(data, '$.properties.detectionTimingType', 'string')
-        - name: properties_detectedDateTime
-          expr: TRY_TO_TIMESTAMP(try_variant_get(data, '$.properties.detectedDateTime', 'string'))
-        - name: properties_lastUpdatedDateTime
-          expr: TRY_TO_TIMESTAMP(try_variant_get(data, '$.properties.lastUpdatedDateTime', 'string'))
-        - name: properties_location_city
-          expr: try_variant_get(data, '$.properties.location.city', 'string')
-        - name: properties_location_countryOrRegion
-          expr: try_variant_get(data, '$.properties.location.countryOrRegion', 'string')
-        - name: properties_location_state
-          expr: try_variant_get(data, '$.properties.location.state', 'string')
-        - name: properties_location_geoCoordinates_latitude
-          expr: TRY_CAST(try_variant_get(data, '$.properties.location.geoCoordinates.latitude', 'double') AS FLOAT)
-        - name: properties_location_geoCoordinates_longitude
-          expr: TRY_CAST(try_variant_get(data, '$.properties.location.geoCoordinates.longitude', 'double') AS FLOAT)
-        - name: properties_userId
-          expr: try_variant_get(data, '$.properties.userId', 'string')
-        - name: properties_userDisplayName
-          expr: try_variant_get(data, '$.properties.userDisplayName', 'string')
-        - name: properties_userPrincipalName
-          expr: try_variant_get(data, '$.properties.userPrincipalName', 'string')
-        - name: properties_requestId
-          expr: try_variant_get(data, '$.properties.requestId', 'string')
-        - name: properties_tokenIssuerType
-          expr: try_variant_get(data, '$.properties.tokenIssuerType', 'string')
-        # properties_activity: signin | user | unknownFutureValue — routes signin events to authentication gold
-        - name: properties_activity
-          expr: try_variant_get(data, '$.properties.activity', 'string')
-        - name: properties_activityDateTime
-          expr: TRY_TO_TIMESTAMP(try_variant_get(data, '$.properties.activityDateTime', 'string'))
-        - name: properties_additionalInfo
-          expr: try_variant_get(data, '$.properties.additionalInfo', 'string')
-        - name: properties_mitreTechniqueId
+          expr: "COALESCE(try_variant_get(data, '$.category', 'string'), try_variant_get(data, '$.type', 'string'), try_variant_get(data, '$.Type', 'string'))"
+        # --- Risk fields (properties.* in diagnostic; flat in Log Analytics) ---
+        - name: riskEventType
+          expr: COALESCE(try_variant_get(data, '$.properties.riskEventType', 'string'), try_variant_get(data, '$.RiskEventType', 'string'))
+        - name: riskLevel
+          expr: COALESCE(try_variant_get(data, '$.properties.riskLevel', 'string'), try_variant_get(data, '$.RiskLevel', 'string'))
+        - name: riskState
+          expr: COALESCE(try_variant_get(data, '$.properties.riskState', 'string'), try_variant_get(data, '$.RiskState', 'string'))
+        # Named riskSource (not source) to avoid collision with the bronze `source` column
+        - name: riskSource
+          expr: COALESCE(try_variant_get(data, '$.properties.source', 'string'), try_variant_get(data, '$.Source', 'string'))
+        - name: riskDetail
+          expr: COALESCE(try_variant_get(data, '$.properties.riskDetail', 'string'), try_variant_get(data, '$.RiskDetail', 'string'))
+        - name: detectionTimingType
+          expr: COALESCE(try_variant_get(data, '$.properties.detectionTimingType', 'string'), try_variant_get(data, '$.DetectionTimingType', 'string'))
+        - name: detectedDateTime
+          expr: COALESCE(
+                  TRY_TO_TIMESTAMP(try_variant_get(data, '$.properties.detectedDateTime', 'string')),
+                  TRY_CAST(try_variant_get(data, '$.DetectedDateTime', 'string') AS TIMESTAMP))
+        - name: lastUpdatedDateTime
+          expr: COALESCE(
+                  TRY_TO_TIMESTAMP(try_variant_get(data, '$.properties.lastUpdatedDateTime', 'string')),
+                  TRY_CAST(try_variant_get(data, '$.LastUpdatedDateTime', 'string') AS TIMESTAMP))
+        - name: location_city
+          expr: COALESCE(try_variant_get(data, '$.properties.location.city', 'string'), try_variant_get(data, '$.Location.city', 'string'))
+        - name: location_countryOrRegion
+          expr: COALESCE(try_variant_get(data, '$.properties.location.countryOrRegion', 'string'), try_variant_get(data, '$.Location.countryOrRegion', 'string'))
+        - name: location_state
+          expr: COALESCE(try_variant_get(data, '$.properties.location.state', 'string'), try_variant_get(data, '$.Location.state', 'string'))
+        - name: location_geoCoordinates_latitude
+          expr: TRY_CAST(COALESCE(try_variant_get(data, '$.properties.location.geoCoordinates.latitude', 'double'), try_variant_get(data, '$.Location.geoCoordinates.latitude', 'double')) AS FLOAT)
+        - name: location_geoCoordinates_longitude
+          expr: TRY_CAST(COALESCE(try_variant_get(data, '$.properties.location.geoCoordinates.longitude', 'double'), try_variant_get(data, '$.Location.geoCoordinates.longitude', 'double')) AS FLOAT)
+        - name: userId
+          expr: COALESCE(try_variant_get(data, '$.properties.userId', 'string'), try_variant_get(data, '$.UserId', 'string'))
+        - name: userDisplayName
+          expr: COALESCE(try_variant_get(data, '$.properties.userDisplayName', 'string'), try_variant_get(data, '$.UserDisplayName', 'string'))
+        - name: userPrincipalName
+          expr: COALESCE(try_variant_get(data, '$.properties.userPrincipalName', 'string'), try_variant_get(data, '$.UserPrincipalName', 'string'))
+        - name: requestId
+          expr: COALESCE(try_variant_get(data, '$.properties.requestId', 'string'), try_variant_get(data, '$.RequestId', 'string'))
+        - name: tokenIssuerType
+          expr: COALESCE(try_variant_get(data, '$.properties.tokenIssuerType', 'string'), try_variant_get(data, '$.TokenIssuerType', 'string'))
+        # activity: signin | user | unknownFutureValue — routes signin events to authentication gold
+        - name: activity
+          expr: COALESCE(try_variant_get(data, '$.properties.activity', 'string'), try_variant_get(data, '$.Activity', 'string'))
+        - name: activityDateTime
+          expr: COALESCE(
+                  TRY_TO_TIMESTAMP(try_variant_get(data, '$.properties.activityDateTime', 'string')),
+                  TRY_CAST(try_variant_get(data, '$.ActivityDateTime', 'string') AS TIMESTAMP))
+        - name: additionalInfo
+          expr: COALESCE(try_variant_get(data, '$.properties.additionalInfo', 'string'), try_variant_get(data, '$.AdditionalInfo', 'string'))
+        # --- Diagnostic-only fields (no column in the AADUserRiskEvents LA table) ---
+        - name: mitreTechniqueId
           expr: try_variant_get(data, '$.properties.mitreTechniqueId', 'string')
-        - name: properties_riskType
+        - name: riskType
           expr: try_variant_get(data, '$.properties.riskType', 'string')
-        - name: properties_userType
+        - name: userType
           expr: try_variant_get(data, '$.properties.userType', 'string')
-        - name: properties_homeTenantId
+        - name: homeTenantId
           expr: try_variant_get(data, '$.properties.homeTenantId', 'string')
-        - name: properties_resourceTenantId
+        - name: resourceTenantId
           expr: try_variant_get(data, '$.properties.resourceTenantId', 'string')
-        - name: properties_crossTenantAccessType
+        - name: crossTenantAccessType
           expr: try_variant_get(data, '$.properties.crossTenantAccessType', 'string')
       utils:
         unreferencedColumns:
@@ -144,9 +165,9 @@ gold:
       - name: time
         from: time
       - name: start_time
-        from: properties_activityDateTime
+        from: activityDateTime
       - name: end_time
-        from: properties_lastUpdatedDateTime
+        from: lastUpdatedDateTime
       - name: activity_id
         expr: CAST(1 AS INT)
       - name: activity_name
@@ -165,7 +186,7 @@ gold:
         expr: "concat(class_name, ': ', activity_name)"
       - name: severity_id
         expr: |
-          CAST(CASE LOWER(properties_riskLevel)
+          CAST(CASE LOWER(riskLevel)
             WHEN 'low' THEN 2
             WHEN 'medium' THEN 3
             WHEN 'high' THEN 4
@@ -185,7 +206,7 @@ gold:
           END
       - name: risk_level_id
         expr: |
-          CAST(CASE LOWER(properties_riskLevel)
+          CAST(CASE LOWER(riskLevel)
             WHEN 'low' THEN 1
             WHEN 'medium' THEN 2
             WHEN 'high' THEN 3
@@ -204,7 +225,7 @@ gold:
       # realtime/nearRealtime detections = High confidence; offline = Medium
       - name: confidence_id
         expr: |
-          CAST(CASE LOWER(properties_detectionTimingType)
+          CAST(CASE LOWER(detectionTimingType)
             WHEN 'realtime' THEN 3
             WHEN 'nearrealtime' THEN 3
             WHEN 'offline' THEN 2
@@ -220,16 +241,16 @@ gold:
       - name: disposition_id
         expr: |
           CAST(CASE
-            WHEN LOWER(properties_riskState) = 'atrisk' THEN 10
-            WHEN LOWER(properties_riskState) = 'confirmedcompromised' THEN 10
-            WHEN LOWER(properties_riskState) = 'confirmedsafe' THEN 1
-            WHEN LOWER(properties_riskState) = 'remediated' THEN 99
-            WHEN LOWER(properties_riskState) = 'dismissed' THEN 0
-            WHEN properties_riskDetail = 'adminConfirmedSigninCompromised' THEN 10
-            WHEN properties_riskDetail = 'adminConfirmedUserCompromised' THEN 10
-            WHEN properties_riskDetail = 'adminConfirmedSigninSafe' THEN 1
-            WHEN properties_riskDetail = 'aiConfirmedSigninSafe' THEN 1
-            WHEN properties_riskDetail = 'adminDismissedAllRiskForUser' THEN 0
+            WHEN LOWER(riskState) = 'atrisk' THEN 10
+            WHEN LOWER(riskState) = 'confirmedcompromised' THEN 10
+            WHEN LOWER(riskState) = 'confirmedsafe' THEN 1
+            WHEN LOWER(riskState) = 'remediated' THEN 99
+            WHEN LOWER(riskState) = 'dismissed' THEN 0
+            WHEN riskDetail = 'adminConfirmedSigninCompromised' THEN 10
+            WHEN riskDetail = 'adminConfirmedUserCompromised' THEN 10
+            WHEN riskDetail = 'adminConfirmedSigninSafe' THEN 1
+            WHEN riskDetail = 'aiConfirmedSigninSafe' THEN 1
+            WHEN riskDetail = 'adminDismissedAllRiskForUser' THEN 0
             ELSE 0
           END AS INT)
       - name: disposition
@@ -246,7 +267,7 @@ gold:
         literal: Success
       - name: status_detail
         expr: |
-          CASE properties_riskDetail
+          CASE riskDetail
             WHEN 'adminGeneratedTemporaryPassword' THEN 'Admin generated temporary password'
             WHEN 'userPerformedSecuredPasswordChange' THEN 'User performed secured password change'
             WHEN 'userPerformedSecuredPasswordReset' THEN 'User performed secured password reset'
@@ -259,30 +280,30 @@ gold:
             WHEN 'adminConfirmedUserCompromised' THEN 'Admin confirmed user compromised'
             WHEN 'none' THEN NULL
             WHEN 'unknownFutureValue' THEN NULL
-            ELSE properties_riskDetail
+            ELSE riskDetail
           END
       - name: is_alert
         expr: TRUE
       - name: risk_details
-        from: properties_riskDetail
+        from: riskDetail
       - name: message
         expr: |
           concat(
             'AAD Identity Protection: ',
-            COALESCE(properties_riskEventType, 'Risk Event'),
-            ' for user ', COALESCE(properties_userPrincipalName, properties_userDisplayName, 'Unknown'),
-            ' - Risk Level: ', COALESCE(properties_riskLevel, 'Unknown'),
-            ', State: ', COALESCE(properties_riskState, 'unknown'))
+            COALESCE(riskEventType, 'Risk Event'),
+            ' for user ', COALESCE(userPrincipalName, userDisplayName, 'Unknown'),
+            ' - Risk Level: ', COALESCE(riskLevel, 'Unknown'),
+            ', State: ', COALESCE(riskState, 'unknown'))
       # ------------ Finding info ------------
       - name: finding_info.uid
-        from: properties_id
+        from: id
       - name: finding_info.title
         expr: |
           concat(
-            COALESCE(properties_riskEventType, 'Risk Event'),
-            ' - ', COALESCE(properties_riskLevel, 'Unknown'), ' Risk')
+            COALESCE(riskEventType, 'Risk Event'),
+            ' - ', COALESCE(riskLevel, 'Unknown'), ' Risk')
       - name: finding_info.desc
-        from: properties_riskDetail
+        from: riskDetail
       - name: finding_info.analytic.name
         literal: Azure AD Identity Protection
       - name: finding_info.analytic.type
@@ -291,7 +312,7 @@ gold:
         expr: CAST(1 AS INT)
       - name: finding_info.analytic.category
         expr: |
-          CASE properties_riskEventType
+          CASE riskEventType
             WHEN 'signInRisk' THEN 'Sign-in Risk'
             WHEN 'userRisk' THEN 'User Risk'
             ELSE 'Identity Risk'
@@ -299,10 +320,10 @@ gold:
       # ------------ MITRE ATT&CK (when mitreTechniqueId is present) ------------
       - name: finding_info.attacks
         expr: |
-          CASE WHEN properties_mitreTechniqueId IS NOT NULL THEN
+          CASE WHEN mitreTechniqueId IS NOT NULL THEN
             array(named_struct(
               'technique', named_struct(
-                'uid', properties_mitreTechniqueId,
+                'uid', mitreTechniqueId,
                 'name', CAST(NULL AS STRING),
                 'src_url', CAST(NULL AS STRING)),
               'tactic', CAST(NULL AS STRUCT<name: STRING, uid: STRING, src_url: STRING>),
@@ -336,57 +357,57 @@ gold:
         from: time
       # ------------ Metadata (optional extras) ------------
       - name: metadata.uid
-        from: properties_id
+        from: id
       - name: metadata.correlation_uid
         from: correlationId
       - name: metadata.tenant_uid
         from: tenantId
       - name: metadata.event_code
-        from: properties_riskEventType
+        from: riskEventType
       # ------------ Observables ------------
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'user.uid', 'type', 'User Object: uid', 'value', properties_userId),
-            named_struct('name', 'user.name', 'type', 'User Name', 'value', properties_userPrincipalName),
+            named_struct('name', 'user.uid', 'type', 'User Object: uid', 'value', userId),
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', userPrincipalName),
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', callerIpAddress),
             named_struct('name', 'cloud.account.uid', 'type', 'Account Object: name', 'value', tenantId),
-            named_struct('name', 'finding_info.uid', 'type', 'Resource UID', 'value', properties_id)
+            named_struct('name', 'finding_info.uid', 'type', 'Resource UID', 'value', id)
           ), x -> x.value IS NOT NULL)
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'properties_activity', properties_activity,
-            'properties_additionalInfo', properties_additionalInfo,
-            'properties_crossTenantAccessType', properties_crossTenantAccessType,
-            'properties_detectionTimingType', properties_detectionTimingType,
-            'properties_detectedDateTime', CAST(properties_detectedDateTime AS STRING),
-            'properties_homeTenantId', properties_homeTenantId,
+            'activity', activity,
+            'additionalInfo', additionalInfo,
+            'crossTenantAccessType', crossTenantAccessType,
+            'detectionTimingType', detectionTimingType,
+            'detectedDateTime', CAST(detectedDateTime AS STRING),
+            'homeTenantId', homeTenantId,
             'log_variant', log_variant,
             'operationName', operationName,
-            'properties_requestId', properties_requestId,
+            'requestId', requestId,
             'resourceId', resourceId,
-            'properties_resourceTenantId', properties_resourceTenantId,
-            'properties_riskType', properties_riskType,
+            'resourceTenantId', resourceTenantId,
+            'riskType', riskType,
             'location', location,
-            'properties_source', properties_source,
-            'properties_tokenIssuerType', properties_tokenIssuerType,
-            'properties_userDisplayName', properties_userDisplayName,
-            'properties_userId', properties_userId,
-            'properties_userType', properties_userType,
-            'properties_location_city', properties_location_city,
-            'properties_location_countryOrRegion', properties_location_countryOrRegion,
-            'properties_location_state', properties_location_state
+            'riskSource', riskSource,
+            'tokenIssuerType', tokenIssuerType,
+            'userDisplayName', userDisplayName,
+            'userId', userId,
+            'userType', userType,
+            'location_city', location_city,
+            'location_countryOrRegion', location_countryOrRegion,
+            'location_state', location_state
           ))
 
   # ==========================================================================
-  # AUTHENTICATION — sign-in risk events (properties_activity = 'signin') (OCSF 3002)
+  # AUTHENTICATION — sign-in risk events (activity = 'signin') (OCSF 3002)
   # ==========================================================================
   - name: authentication
     input: azure_user_risk_events_silver
-    filter: LOWER(properties_activity) = 'signin'
+    filter: LOWER(activity) = 'signin'
     fields:
       - name: time
         from: time
@@ -408,7 +429,7 @@ gold:
         expr: "concat(class_name, ': ', activity_name)"
       - name: severity_id
         expr: |
-          CAST(CASE LOWER(properties_riskLevel)
+          CAST(CASE LOWER(riskLevel)
             WHEN 'low' THEN 2
             WHEN 'medium' THEN 3
             WHEN 'high' THEN 4
@@ -427,13 +448,13 @@ gold:
       - name: status_id
         expr: |
           CAST(CASE
-            WHEN LOWER(properties_riskState) = 'confirmedsafe' THEN 1
-            WHEN LOWER(properties_riskState) = 'confirmedcompromised' THEN 2
-            WHEN properties_riskDetail = 'adminConfirmedSigninSafe' THEN 1
-            WHEN properties_riskDetail = 'aiConfirmedSigninSafe' THEN 1
-            WHEN properties_riskDetail = 'adminConfirmedSigninCompromised' THEN 2
-            WHEN properties_riskDetail = 'adminConfirmedUserCompromised' THEN 2
-            WHEN LOWER(properties_riskState) = 'atrisk' THEN 99
+            WHEN LOWER(riskState) = 'confirmedsafe' THEN 1
+            WHEN LOWER(riskState) = 'confirmedcompromised' THEN 2
+            WHEN riskDetail = 'adminConfirmedSigninSafe' THEN 1
+            WHEN riskDetail = 'aiConfirmedSigninSafe' THEN 1
+            WHEN riskDetail = 'adminConfirmedSigninCompromised' THEN 2
+            WHEN riskDetail = 'adminConfirmedUserCompromised' THEN 2
+            WHEN LOWER(riskState) = 'atrisk' THEN 99
             ELSE 0
           END AS INT)
       - name: status
@@ -446,7 +467,7 @@ gold:
           END
       - name: status_detail
         expr: |
-          CASE properties_riskDetail
+          CASE riskDetail
             WHEN 'adminConfirmedSigninSafe' THEN 'Admin confirmed sign-in safe'
             WHEN 'aiConfirmedSigninSafe' THEN 'AI confirmed sign-in safe'
             WHEN 'adminConfirmedSigninCompromised' THEN 'Admin confirmed sign-in compromised'
@@ -456,54 +477,54 @@ gold:
             WHEN 'hidden' THEN 'Risk details hidden'
             WHEN 'none' THEN NULL
             WHEN 'unknownFutureValue' THEN NULL
-            ELSE properties_riskDetail
+            ELSE riskDetail
           END
       - name: is_mfa
-        expr: CASE WHEN properties_riskDetail = 'userPassedMFADrivenByRiskBasedPolicy' THEN TRUE END
+        expr: CASE WHEN riskDetail = 'userPassedMFADrivenByRiskBasedPolicy' THEN TRUE END
       - name: message
         expr: |
           concat(
             'Risky sign-in: ',
-            COALESCE(properties_userPrincipalName, properties_userDisplayName, 'Unknown'),
+            COALESCE(userPrincipalName, userDisplayName, 'Unknown'),
             ' from ', COALESCE(callerIpAddress, 'unknown IP'),
-            ' - Risk Level: ', COALESCE(properties_riskLevel, 'unknown'),
-            ', State: ', COALESCE(properties_riskState, 'unknown'))
+            ' - Risk Level: ', COALESCE(riskLevel, 'unknown'),
+            ', State: ', COALESCE(riskState, 'unknown'))
       # ------------ User ------------
       - name: user.uid
-        from: properties_userId
+        from: userId
       - name: user.name
-        from: properties_userPrincipalName
+        from: userPrincipalName
       - name: user.type_id
         expr: |
-          CAST(CASE LOWER(properties_userType)
+          CAST(CASE LOWER(userType)
             WHEN 'member' THEN 1
             WHEN 'guest' THEN 5
             ELSE 0
           END AS INT)
       - name: user.type
         expr: |
-          CASE LOWER(properties_userType)
+          CASE LOWER(userType)
             WHEN 'member' THEN 'User'
             WHEN 'guest' THEN 'Guest'
             ELSE 'Unknown'
           END
       - name: user.has_mfa
-        expr: CASE WHEN properties_riskDetail = 'userPassedMFADrivenByRiskBasedPolicy' THEN TRUE END
+        expr: CASE WHEN riskDetail = 'userPassedMFADrivenByRiskBasedPolicy' THEN TRUE END
       # ------------ Source endpoint ------------
       - name: src_endpoint.ip
         from: callerIpAddress
       - name: src_endpoint.location.city
-        from: properties_location_city
+        from: location_city
       - name: src_endpoint.location.country
-        from: properties_location_countryOrRegion
+        from: location_countryOrRegion
       - name: src_endpoint.location.lat
-        from: properties_location_geoCoordinates_latitude
+        from: location_geoCoordinates_latitude
       - name: src_endpoint.location.long
-        from: properties_location_geoCoordinates_longitude
+        from: location_geoCoordinates_longitude
       # ------------ Auth protocol from tokenIssuerType ------------
       - name: auth_protocol_id
         expr: |
-          CAST(CASE properties_tokenIssuerType
+          CAST(CASE tokenIssuerType
             WHEN 'AzureAD' THEN 6
             WHEN 'ADFederationServices' THEN 5
             ELSE 0
@@ -546,45 +567,45 @@ gold:
         from: time
       # ------------ Metadata (optional extras) ------------
       - name: metadata.uid
-        from: properties_id
+        from: id
       - name: metadata.correlation_uid
         from: correlationId
       - name: metadata.tenant_uid
         from: tenantId
       - name: metadata.event_code
-        from: properties_riskEventType
+        from: riskEventType
       # ------------ Observables ------------
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'user.uid', 'type', 'User Object: uid', 'value', properties_userId),
-            named_struct('name', 'user.name', 'type', 'User Name', 'value', properties_userPrincipalName),
+            named_struct('name', 'user.uid', 'type', 'User Object: uid', 'value', userId),
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', userPrincipalName),
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', callerIpAddress),
-            named_struct('name', 'src_endpoint.location.city', 'type', 'City', 'value', properties_location_city),
-            named_struct('name', 'src_endpoint.location.country', 'type', 'Country', 'value', properties_location_countryOrRegion)
+            named_struct('name', 'src_endpoint.location.city', 'type', 'City', 'value', location_city),
+            named_struct('name', 'src_endpoint.location.country', 'type', 'Country', 'value', location_countryOrRegion)
           ), x -> x.value IS NOT NULL)
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'properties_additionalInfo', properties_additionalInfo,
-            'properties_crossTenantAccessType', properties_crossTenantAccessType,
-            'properties_detectionTimingType', properties_detectionTimingType,
-            'properties_homeTenantId', properties_homeTenantId,
-            'properties_location_state', properties_location_state,
+            'additionalInfo', additionalInfo,
+            'crossTenantAccessType', crossTenantAccessType,
+            'detectionTimingType', detectionTimingType,
+            'homeTenantId', homeTenantId,
+            'location_state', location_state,
             'log_variant', log_variant,
-            'properties_mitreTechniqueId', properties_mitreTechniqueId,
-            'properties_requestId', properties_requestId,
+            'mitreTechniqueId', mitreTechniqueId,
+            'requestId', requestId,
             'resourceId', resourceId,
-            'properties_resourceTenantId', properties_resourceTenantId,
-            'properties_riskType', properties_riskType,
+            'resourceTenantId', resourceTenantId,
+            'riskType', riskType,
             'location', location,
-            'properties_riskDetail', properties_riskDetail,
-            'properties_riskEventType', properties_riskEventType,
-            'properties_riskLevel', properties_riskLevel,
-            'properties_riskState', properties_riskState,
-            'properties_source', properties_source
+            'riskDetail', riskDetail,
+            'riskEventType', riskEventType,
+            'riskLevel', riskLevel,
+            'riskState', riskState,
+            'riskSource', riskSource
           ))
 
   # ==========================================================================
@@ -593,13 +614,13 @@ gold:
   # ==========================================================================
   - name: account_change
     input: azure_user_risk_events_silver
-    filter: properties_riskDetail IN ('adminGeneratedTemporaryPassword', 'userPerformedSecuredPasswordChange', 'userPerformedSecuredPasswordReset')
+    filter: riskDetail IN ('adminGeneratedTemporaryPassword', 'userPerformedSecuredPasswordChange', 'userPerformedSecuredPasswordReset')
     fields:
       - name: time
         from: time
       - name: activity_id
         expr: |
-          CAST(CASE properties_riskDetail
+          CAST(CASE riskDetail
             WHEN 'userPerformedSecuredPasswordChange' THEN 3
             ELSE 7
           END AS INT)
@@ -631,27 +652,27 @@ gold:
         literal: Success
       - name: status_detail
         expr: |
-          CASE properties_riskDetail
+          CASE riskDetail
             WHEN 'adminGeneratedTemporaryPassword' THEN 'Admin generated temporary password'
             WHEN 'userPerformedSecuredPasswordChange' THEN 'User performed secured password change'
             WHEN 'userPerformedSecuredPasswordReset' THEN 'User performed secured password reset'
-            ELSE properties_riskDetail
+            ELSE riskDetail
           END
       - name: message
         expr: |
           concat(
-            CASE properties_riskDetail
+            CASE riskDetail
               WHEN 'adminGeneratedTemporaryPassword' THEN 'Admin generated temporary password for '
               WHEN 'userPerformedSecuredPasswordChange' THEN 'User performed secured password change for '
               WHEN 'userPerformedSecuredPasswordReset' THEN 'User performed secured password reset for '
               ELSE 'Password change for '
             END,
-            COALESCE(properties_userPrincipalName, properties_userDisplayName, 'Unknown'))
+            COALESCE(userPrincipalName, userDisplayName, 'Unknown'))
       # ------------ Target user (whose credential changed) ------------
       - name: user.uid
-        from: properties_userId
+        from: userId
       - name: user.name
-        from: properties_userPrincipalName
+        from: userPrincipalName
       - name: user.type_id
         expr: CAST(1 AS INT)
       - name: user.type
@@ -659,13 +680,13 @@ gold:
       # ------------ Actor (who initiated the change) ------------
       - name: actor.user.type_id
         expr: |
-          CAST(CASE properties_riskDetail
+          CAST(CASE riskDetail
             WHEN 'adminGeneratedTemporaryPassword' THEN 2
             ELSE 1
           END AS INT)
       - name: actor.user.type
         expr: |
-          CASE properties_riskDetail
+          CASE riskDetail
             WHEN 'adminGeneratedTemporaryPassword' THEN 'Administrator'
             ELSE 'User'
           END
@@ -673,9 +694,9 @@ gold:
       - name: src_endpoint.ip
         from: callerIpAddress
       - name: src_endpoint.location.city
-        from: properties_location_city
+        from: location_city
       - name: src_endpoint.location.country
-        from: properties_location_countryOrRegion
+        from: location_countryOrRegion
       # ------------ Cloud ------------
       - name: cloud.provider
         literal: Azure
@@ -702,19 +723,19 @@ gold:
         from: time
       # ------------ Metadata (optional extras) ------------
       - name: metadata.uid
-        from: properties_id
+        from: id
       - name: metadata.correlation_uid
         from: correlationId
       - name: metadata.tenant_uid
         from: tenantId
       - name: metadata.event_code
-        from: properties_riskEventType
+        from: riskEventType
       # ------------ Observables ------------
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'user.uid', 'type', 'User Object: uid', 'value', properties_userId),
-            named_struct('name', 'user.name', 'type', 'User Name', 'value', properties_userPrincipalName),
+            named_struct('name', 'user.uid', 'type', 'User Object: uid', 'value', userId),
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', userPrincipalName),
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', callerIpAddress)
           ), x -> x.value IS NOT NULL)
       - name: raw_data
@@ -722,12 +743,12 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'properties_activity', properties_activity,
+            'activity', activity,
             'log_variant', log_variant,
-            'properties_riskDetail', properties_riskDetail,
-            'properties_riskEventType', properties_riskEventType,
-            'properties_riskLevel', properties_riskLevel,
-            'properties_riskState', properties_riskState,
-            'properties_source', properties_source,
-            'properties_userDisplayName', properties_userDisplayName
+            'riskDetail', riskDetail,
+            'riskEventType', riskEventType,
+            'riskLevel', riskLevel,
+            'riskState', riskState,
+            'riskSource', riskSource,
+            'userDisplayName', userDisplayName
           ))

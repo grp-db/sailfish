@@ -1,11 +1,25 @@
 # Azure AD Sign-in Logs → OCSF Authentication
 # Format: JSON (normalized from Event Hub, Log Analytics, or Azure Monitor storage export)
-# Covers all 4 Azure AD sign-in log types (discriminated by category field):
+#
+# Covers all 4 Azure AD sign-in log types AND both Azure export schemas.
+# The 4 types (discriminated by category/type):
 #   SignInLogs                    — interactive user sign-ins (browser, desktop)
 #   NonInteractiveUserSignInLogs  — silent user sign-ins (token refresh, background)
 #   ServicePrincipalSignInLogs    — app / service principal sign-ins
 #   ManagedIdentitySignInLogs     — Azure managed identity sign-ins
 # All four route to a single authentication gold table (OCSF 3002).
+#
+# Handles BOTH export schemas — they differ in layout, not just discriminator:
+#   1. Diagnostic setting → Storage/Event Hub: discriminator in $.category (e.g. 'SignInLogs');
+#        payload nested under $.properties with camelCase keys ($.properties.userId); time $.time.
+#   2. Log Analytics (LA) → Storage export: discriminator in $.type (e.g. 'AADNonInteractive-
+#        UserSignInLogs' — note the extra 'AAD' prefix on 3 of the 4); columns FLAT at top level
+#        in PascalCase ($.UserId); time in $.TimeGenerated; nested objects (Status, DeviceDetail,
+#        LocationDetails, MfaDetail) are top-level dynamic columns keeping camelCase sub-keys.
+#        LA schema ref: https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/signinlogs
+# The silver `category` field normalizes both (COALESCE + strip leading 'AAD'); every other field
+# COALESCEs the two layouts. Unlike the risk tables, the LA SigninLogs table DOES carry the real
+# Entra tenant in AADTenantId, so tenant fields ARE coalesced here.
 # Type-specific fields null out gracefully for categories that do not emit them.
 # Documentation: https://learn.microsoft.com/en-us/azure/active-directory/reports-monitoring/concept-sign-ins
 name: azure_aad_signin
@@ -22,14 +36,17 @@ bronze:
   name: azure_aad_signin_bronze
   loadAsSingleVariant: true
   clusterBy: [time]
-  eventId: "try_variant_get(data, '$.properties.id', 'STRING')"
+  eventId: "COALESCE(try_variant_get(data, '$.properties.id', 'STRING'), try_variant_get(data, '$.Id', 'STRING'))"
   preTransform:
     -
       - CAST('azure' AS STRING) AS source
       - CAST('aad_signin' AS STRING) AS sourcetype
+      # Diagnostic ($.time / $.properties.createdDateTime) OR Log Analytics ($.TimeGenerated / $.CreatedDateTime)
       - TRY_CAST(COALESCE(
           try_variant_get(data, '$.time', 'STRING'),
-          try_variant_get(data, '$.properties.createdDateTime', 'STRING')) AS TIMESTAMP) AS time
+          try_variant_get(data, '$.TimeGenerated', 'STRING'),
+          try_variant_get(data, '$.properties.createdDateTime', 'STRING'),
+          try_variant_get(data, '$.CreatedDateTime', 'STRING')) AS TIMESTAMP) AS time
       - "data"
 
 silver:
@@ -37,113 +54,142 @@ silver:
     - name: azure_aad_signin_silver
       clusterBy: [time]
       filter: data is not null
+      # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
+      # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
       fields:
         # ---------------- Envelope ----------------
+        # LA SigninLogs carries the real Entra tenant in AADTenantId; its TenantId column is the
+        # Log Analytics WORKSPACE id, NOT the tenant. We coalesce diagnostic $.tenantId with
+        # $.AADTenantId and deliberately do NOT map $.TenantId (would put a workspace GUID into
+        # cloud.account.uid). VERIFY against sample data: if your LA records carry only TenantId
+        # (workspace id) and no AADTenantId, tenant is left null for those records — which is
+        # correct. If you confirm TenantId actually holds the Entra tenant in your feed, add it here.
         - name: tenantId
-          expr: try_variant_get(data, '$.tenantId', 'string')
+          expr: COALESCE(try_variant_get(data, '$.tenantId', 'string'), try_variant_get(data, '$.AADTenantId', 'string'))
         - name: operationName
-          expr: try_variant_get(data, '$.operationName', 'string')
+          expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
+        # Resolves to ONE of these 4 values (case preserved; downstream logic lowercases):
+        #   SignInLogs | NonInteractiveUserSignInLogs | ServicePrincipalSignInLogs | ManagedIdentitySignInLogs
+        # NONE of these start with 'AAD'. Important distinction between two LA fields:
+        #   - $.Category (a COLUMN) carries the clean, UN-prefixed value in the LA export — same as
+        #     diagnostic $.category. This is why an LA record shows Category=NonInteractiveUserSign-
+        #     InLogs (no AAD) even though it also has AADTenantId.
+        #   - $.type (the LA TABLE NAME) is AAD-prefixed for 3 of the 4 (AADNonInteractiveUserSign-
+        #     InLogs, etc.; SigninLogs is not). The 'AAD' prefix lives ONLY on the table name.
+        # Prefer the clean category columns ($.category diagnostic, $.Category LA); fall back to the
+        # table-name field and strip the leading 'AAD' so it normalizes to the same 4 values.
+        # NOTE: try_variant_get paths are case-sensitive — the LA table name is capital $.Type,
+        # diagnostic is lowercase $.type, so both are listed.
         - name: category
-          expr: try_variant_get(data, '$.category', 'string')
+          expr: |
+            REGEXP_REPLACE(
+              COALESCE(
+                try_variant_get(data, '$.category', 'string'),
+                try_variant_get(data, '$.Category', 'string'),
+                try_variant_get(data, '$.type', 'string'),
+                try_variant_get(data, '$.Type', 'string')),
+              '^AAD', '')
         - name: resultType
-          expr: try_variant_get(data, '$.resultType', 'string')
+          expr: COALESCE(try_variant_get(data, '$.resultType', 'string'), try_variant_get(data, '$.ResultType', 'string'))
         - name: resultDescription
-          expr: try_variant_get(data, '$.resultDescription', 'string')
+          expr: COALESCE(try_variant_get(data, '$.resultDescription', 'string'), try_variant_get(data, '$.ResultDescription', 'string'))
         - name: correlationId
-          expr: try_variant_get(data, '$.correlationId', 'string')
+          expr: COALESCE(try_variant_get(data, '$.correlationId', 'string'), try_variant_get(data, '$.CorrelationId', 'string'))
         - name: level
-          expr: try_variant_get(data, '$.level', 'string')
+          expr: COALESCE(try_variant_get(data, '$.level', 'string'), try_variant_get(data, '$.Level', 'string'))
         - name: location
-          expr: try_variant_get(data, '$.location', 'string')
+          expr: COALESCE(try_variant_get(data, '$.location', 'string'), try_variant_get(data, '$.Location', 'string'))
+        # Diagnostic $.callerIpAddress OR LA $.IPAddress (note LA capitalizes IP)
         - name: callerIpAddress
-          expr: NULLIF(try_variant_get(data, '$.callerIpAddress', 'string'), '')
-        # ---------------- Properties — event identity ----------------
-        - name: properties_id
-          expr: try_variant_get(data, '$.properties.id', 'string')
-        - name: properties_createdDateTime
-          expr: try_variant_get(data, '$.properties.createdDateTime', 'string')
-        # ---------------- Properties — user (SignInLogs + NonInteractive) ----------------
-        - name: properties_userId
-          expr: try_variant_get(data, '$.properties.userId', 'string')
-        - name: properties_userPrincipalName
-          expr: try_variant_get(data, '$.properties.userPrincipalName', 'string')
-        - name: properties_userDisplayName
-          expr: try_variant_get(data, '$.properties.userDisplayName', 'string')
-        - name: properties_isInteractive
-          expr: TRY_CAST(try_variant_get(data, '$.properties.isInteractive', 'string') AS BOOLEAN)
-        # ---------------- Properties — service principal / managed identity ----------------
-        - name: properties_servicePrincipalId
-          expr: try_variant_get(data, '$.properties.servicePrincipalId', 'string')
-        - name: properties_servicePrincipalName
-          expr: try_variant_get(data, '$.properties.servicePrincipalName', 'string')
-        - name: properties_managedIdentityType
+          expr: COALESCE(NULLIF(try_variant_get(data, '$.callerIpAddress', 'string'), ''), NULLIF(try_variant_get(data, '$.IPAddress', 'string'), ''))
+        # ---------------- Event identity ----------------
+        - name: id
+          expr: COALESCE(try_variant_get(data, '$.properties.id', 'string'), try_variant_get(data, '$.Id', 'string'))
+        - name: createdDateTime
+          expr: COALESCE(try_variant_get(data, '$.properties.createdDateTime', 'string'), try_variant_get(data, '$.CreatedDateTime', 'string'))
+        # ---------------- User (SignInLogs + NonInteractive) ----------------
+        - name: userId
+          expr: COALESCE(try_variant_get(data, '$.properties.userId', 'string'), try_variant_get(data, '$.UserId', 'string'))
+        - name: userPrincipalName
+          expr: COALESCE(try_variant_get(data, '$.properties.userPrincipalName', 'string'), try_variant_get(data, '$.UserPrincipalName', 'string'))
+        - name: userDisplayName
+          expr: COALESCE(try_variant_get(data, '$.properties.userDisplayName', 'string'), try_variant_get(data, '$.UserDisplayName', 'string'))
+        - name: isInteractive
+          expr: TRY_CAST(COALESCE(try_variant_get(data, '$.properties.isInteractive', 'string'), try_variant_get(data, '$.IsInteractive', 'string')) AS BOOLEAN)
+        # ---------------- Service principal / managed identity ----------------
+        - name: servicePrincipalId
+          expr: COALESCE(try_variant_get(data, '$.properties.servicePrincipalId', 'string'), try_variant_get(data, '$.ServicePrincipalId', 'string'))
+        - name: servicePrincipalName
+          expr: COALESCE(try_variant_get(data, '$.properties.servicePrincipalName', 'string'), try_variant_get(data, '$.ServicePrincipalName', 'string'))
+        # Diagnostic only — no ManagedIdentityType / FederatedCredentialId column in LA SigninLogs
+        - name: managedIdentityType
           expr: try_variant_get(data, '$.properties.managedIdentityType', 'string')
-        - name: properties_federatedCredentialId
-          expr: try_variant_get(data, '$.properties.federatedCredentialId', 'string')
-        # ---------------- Properties — app / resource ----------------
-        - name: properties_appId
-          expr: try_variant_get(data, '$.properties.appId', 'string')
-        - name: properties_appDisplayName
-          expr: try_variant_get(data, '$.properties.appDisplayName', 'string')
-        - name: properties_resourceId
-          expr: try_variant_get(data, '$.properties.resourceId', 'string')
-        - name: properties_resourceDisplayName
-          expr: try_variant_get(data, '$.properties.resourceDisplayName', 'string')
-        - name: properties_clientAppUsed
-          expr: try_variant_get(data, '$.properties.clientAppUsed', 'string')
-        # ---------------- Properties — status ----------------
-        - name: properties_status_errorCode
-          expr: try_variant_get(data, '$.properties.status.errorCode', 'int')
-        - name: properties_status_failureReason
-          expr: try_variant_get(data, '$.properties.status.failureReason', 'string')
-        - name: properties_status_additionalDetails
-          expr: try_variant_get(data, '$.properties.status.additionalDetails', 'string')
-        # ---------------- Properties — MFA (SignInLogs only) ----------------
-        - name: properties_mfaDetail_authMethod
-          expr: try_variant_get(data, '$.properties.mfaDetail.authMethod', 'string')
-        - name: properties_mfaDetail_authDetail
-          expr: try_variant_get(data, '$.properties.mfaDetail.authDetail', 'string')
-        # ---------------- Properties — device (SignInLogs only) ----------------
-        - name: properties_deviceDetail_deviceId
-          expr: try_variant_get(data, '$.properties.deviceDetail.deviceId', 'string')
-        - name: properties_deviceDetail_displayName
-          expr: try_variant_get(data, '$.properties.deviceDetail.displayName', 'string')
-        - name: properties_deviceDetail_operatingSystem
-          expr: try_variant_get(data, '$.properties.deviceDetail.operatingSystem', 'string')
-        - name: properties_deviceDetail_browser
-          expr: try_variant_get(data, '$.properties.deviceDetail.browser', 'string')
-        - name: properties_deviceDetail_isCompliant
-          expr: TRY_CAST(try_variant_get(data, '$.properties.deviceDetail.isCompliant', 'string') AS BOOLEAN)
-        - name: properties_deviceDetail_isManaged
-          expr: TRY_CAST(try_variant_get(data, '$.properties.deviceDetail.isManaged', 'string') AS BOOLEAN)
-        - name: properties_deviceDetail_trustType
-          expr: try_variant_get(data, '$.properties.deviceDetail.trustType', 'string')
-        # ---------------- Properties — location ----------------
-        - name: properties_location_city
-          expr: try_variant_get(data, '$.properties.location.city', 'string')
-        - name: properties_location_state
-          expr: try_variant_get(data, '$.properties.location.state', 'string')
-        - name: properties_location_countryOrRegion
-          expr: try_variant_get(data, '$.properties.location.countryOrRegion', 'string')
-        - name: properties_location_geoCoordinates_latitude
-          expr: try_variant_get(data, '$.properties.location.geoCoordinates.latitude', 'double')
-        - name: properties_location_geoCoordinates_longitude
-          expr: try_variant_get(data, '$.properties.location.geoCoordinates.longitude', 'double')
-        # ---------------- Properties — conditional access / risk ----------------
-        - name: properties_conditionalAccessStatus
-          expr: try_variant_get(data, '$.properties.conditionalAccessStatus', 'string')
-        - name: properties_riskLevel
-          expr: try_variant_get(data, '$.properties.riskLevel', 'string')
-        - name: properties_riskLevelDuringSignIn
-          expr: try_variant_get(data, '$.properties.riskLevelDuringSignIn', 'string')
-        - name: properties_riskState
-          expr: try_variant_get(data, '$.properties.riskState', 'string')
-        - name: properties_riskDetail
-          expr: try_variant_get(data, '$.properties.riskDetail', 'string')
-        - name: properties_appliedConditionalAccessPolicies
-          expr: try_variant_get(data, '$.properties.appliedConditionalAccessPolicies', 'variant')
-        - name: properties_networkLocationDetails
-          expr: try_variant_get(data, '$.properties.networkLocationDetails', 'variant')
+        - name: federatedCredentialId
+          expr: COALESCE(try_variant_get(data, '$.properties.federatedCredentialId', 'string'), try_variant_get(data, '$.FederatedCredentialId', 'string'))
+        # ---------------- App / resource ----------------
+        - name: appId
+          expr: COALESCE(try_variant_get(data, '$.properties.appId', 'string'), try_variant_get(data, '$.AppId', 'string'))
+        - name: appDisplayName
+          expr: COALESCE(try_variant_get(data, '$.properties.appDisplayName', 'string'), try_variant_get(data, '$.AppDisplayName', 'string'))
+        - name: resourceId
+          expr: COALESCE(try_variant_get(data, '$.properties.resourceId', 'string'), try_variant_get(data, '$.ResourceId', 'string'))
+        - name: resourceDisplayName
+          expr: COALESCE(try_variant_get(data, '$.properties.resourceDisplayName', 'string'), try_variant_get(data, '$.ResourceDisplayName', 'string'))
+        - name: clientAppUsed
+          expr: COALESCE(try_variant_get(data, '$.properties.clientAppUsed', 'string'), try_variant_get(data, '$.ClientAppUsed', 'string'))
+        # ---------------- Status (nested in diagnostic; top-level dynamic in LA, camelCase sub-keys) ----------------
+        - name: status_errorCode
+          expr: COALESCE(try_variant_get(data, '$.properties.status.errorCode', 'int'), try_variant_get(data, '$.Status.errorCode', 'int'))
+        - name: status_failureReason
+          expr: COALESCE(try_variant_get(data, '$.properties.status.failureReason', 'string'), try_variant_get(data, '$.Status.failureReason', 'string'))
+        - name: status_additionalDetails
+          expr: COALESCE(try_variant_get(data, '$.properties.status.additionalDetails', 'string'), try_variant_get(data, '$.Status.additionalDetails', 'string'))
+        # ---------------- MFA (SignInLogs only; MfaDetail deprecated in LA but mapped if present) ----------------
+        - name: mfaDetail_authMethod
+          expr: COALESCE(try_variant_get(data, '$.properties.mfaDetail.authMethod', 'string'), try_variant_get(data, '$.MfaDetail.authMethod', 'string'))
+        - name: mfaDetail_authDetail
+          expr: COALESCE(try_variant_get(data, '$.properties.mfaDetail.authDetail', 'string'), try_variant_get(data, '$.MfaDetail.authDetail', 'string'))
+        # ---------------- Device (nested in diagnostic; DeviceDetail dynamic in LA) ----------------
+        - name: deviceDetail_deviceId
+          expr: COALESCE(try_variant_get(data, '$.properties.deviceDetail.deviceId', 'string'), try_variant_get(data, '$.DeviceDetail.deviceId', 'string'))
+        - name: deviceDetail_displayName
+          expr: COALESCE(try_variant_get(data, '$.properties.deviceDetail.displayName', 'string'), try_variant_get(data, '$.DeviceDetail.displayName', 'string'))
+        - name: deviceDetail_operatingSystem
+          expr: COALESCE(try_variant_get(data, '$.properties.deviceDetail.operatingSystem', 'string'), try_variant_get(data, '$.DeviceDetail.operatingSystem', 'string'))
+        - name: deviceDetail_browser
+          expr: COALESCE(try_variant_get(data, '$.properties.deviceDetail.browser', 'string'), try_variant_get(data, '$.DeviceDetail.browser', 'string'))
+        - name: deviceDetail_isCompliant
+          expr: TRY_CAST(COALESCE(try_variant_get(data, '$.properties.deviceDetail.isCompliant', 'string'), try_variant_get(data, '$.DeviceDetail.isCompliant', 'string')) AS BOOLEAN)
+        - name: deviceDetail_isManaged
+          expr: TRY_CAST(COALESCE(try_variant_get(data, '$.properties.deviceDetail.isManaged', 'string'), try_variant_get(data, '$.DeviceDetail.isManaged', 'string')) AS BOOLEAN)
+        - name: deviceDetail_trustType
+          expr: COALESCE(try_variant_get(data, '$.properties.deviceDetail.trustType', 'string'), try_variant_get(data, '$.DeviceDetail.trustType', 'string'))
+        # ---------------- Location (nested in diagnostic; LocationDetails dynamic in LA) ----------------
+        - name: location_city
+          expr: COALESCE(try_variant_get(data, '$.properties.location.city', 'string'), try_variant_get(data, '$.LocationDetails.city', 'string'))
+        - name: location_state
+          expr: COALESCE(try_variant_get(data, '$.properties.location.state', 'string'), try_variant_get(data, '$.LocationDetails.state', 'string'))
+        - name: location_countryOrRegion
+          expr: COALESCE(try_variant_get(data, '$.properties.location.countryOrRegion', 'string'), try_variant_get(data, '$.LocationDetails.countryOrRegion', 'string'))
+        - name: location_geoCoordinates_latitude
+          expr: COALESCE(try_variant_get(data, '$.properties.location.geoCoordinates.latitude', 'double'), try_variant_get(data, '$.LocationDetails.geoCoordinates.latitude', 'double'))
+        - name: location_geoCoordinates_longitude
+          expr: COALESCE(try_variant_get(data, '$.properties.location.geoCoordinates.longitude', 'double'), try_variant_get(data, '$.LocationDetails.geoCoordinates.longitude', 'double'))
+        # ---------------- Conditional access / risk ----------------
+        - name: conditionalAccessStatus
+          expr: COALESCE(try_variant_get(data, '$.properties.conditionalAccessStatus', 'string'), try_variant_get(data, '$.ConditionalAccessStatus', 'string'))
+        - name: riskLevel
+          expr: COALESCE(try_variant_get(data, '$.properties.riskLevel', 'string'), try_variant_get(data, '$.RiskLevel', 'string'))
+        - name: riskLevelDuringSignIn
+          expr: COALESCE(try_variant_get(data, '$.properties.riskLevelDuringSignIn', 'string'), try_variant_get(data, '$.RiskLevelDuringSignIn', 'string'))
+        - name: riskState
+          expr: COALESCE(try_variant_get(data, '$.properties.riskState', 'string'), try_variant_get(data, '$.RiskState', 'string'))
+        - name: riskDetail
+          expr: COALESCE(try_variant_get(data, '$.properties.riskDetail', 'string'), try_variant_get(data, '$.RiskDetail', 'string'))
+        - name: appliedConditionalAccessPolicies
+          expr: COALESCE(try_variant_get(data, '$.properties.appliedConditionalAccessPolicies', 'variant'), try_variant_get(data, '$.AppliedConditionalAccessPolicies', 'variant'))
+        - name: networkLocationDetails
+          expr: COALESCE(try_variant_get(data, '$.properties.networkLocationDetails', 'variant'), try_variant_get(data, '$.NetworkLocationDetails', 'variant'))
       utils:
         unreferencedColumns:
           preserve: true
@@ -211,12 +257,12 @@ gold:
             ELSE 'Unknown'
           END
       - name: status_code
-        expr: CAST(properties_status_errorCode AS STRING)
+        expr: CAST(status_errorCode AS STRING)
       - name: status_detail
-        expr: COALESCE(properties_status_failureReason, properties_status_additionalDetails, resultDescription)
+        expr: COALESCE(status_failureReason, status_additionalDetails, resultDescription)
       - name: is_mfa
         expr: |
-          CAST(properties_mfaDetail_authMethod IS NOT NULL AS BOOLEAN)
+          CAST(mfaDetail_authMethod IS NOT NULL AS BOOLEAN)
       # ---------------- Auth protocol ----------------
       - name: auth_protocol_id
         expr: CAST(6 AS INT)
@@ -243,20 +289,20 @@ gold:
       - name: message
         expr: |
           concat(
-            COALESCE(properties_userPrincipalName, properties_servicePrincipalName, ''),
-            ' signed in to ', COALESCE(properties_appDisplayName, properties_resourceDisplayName, ''),
-            CASE WHEN status_id = 2 THEN concat(' [FAILED: ', COALESCE(properties_status_failureReason, resultType, ''), ']') ELSE '' END)
+            COALESCE(userPrincipalName, servicePrincipalName, ''),
+            ' signed in to ', COALESCE(appDisplayName, resourceDisplayName, ''),
+            CASE WHEN status_id = 2 THEN concat(' [FAILED: ', COALESCE(status_failureReason, resultType, ''), ']') ELSE '' END)
       # ---------------- Actor ----------------
       - name: actor.app_name
-        from: properties_appDisplayName
+        from: appDisplayName
       - name: actor.app_uid
-        from: properties_appId
+        from: appId
       - name: actor.user.uid
-        expr: COALESCE(properties_userId, properties_servicePrincipalId)
+        expr: COALESCE(userId, servicePrincipalId)
       - name: actor.user.name
-        expr: COALESCE(properties_userPrincipalName, properties_servicePrincipalName)
+        expr: COALESCE(userPrincipalName, servicePrincipalName)
       - name: actor.user.full_name
-        from: properties_userDisplayName
+        from: userDisplayName
       - name: actor.user.type
         expr: |
           CASE LOWER(category)
@@ -268,11 +314,11 @@ gold:
           END
       # ---------------- Top-level user (mirrors actor.user) ----------------
       - name: user.uid
-        expr: COALESCE(properties_userId, properties_servicePrincipalId)
+        expr: COALESCE(userId, servicePrincipalId)
       - name: user.name
-        expr: COALESCE(properties_userPrincipalName, properties_servicePrincipalName)
+        expr: COALESCE(userPrincipalName, servicePrincipalName)
       - name: user.full_name
-        from: properties_userDisplayName
+        from: userDisplayName
       - name: user.type
         expr: |
           CASE LOWER(category)
@@ -284,27 +330,27 @@ gold:
           END
       # ---------------- Service (resource being authenticated to) ----------------
       - name: service.name
-        from: properties_resourceDisplayName
+        from: resourceDisplayName
       - name: service.uid
-        from: properties_resourceId
+        from: resourceId
       # ---------------- Source endpoint ----------------
       - name: src_endpoint.ip
         from: callerIpAddress
       - name: src_endpoint.location.city
-        from: properties_location_city
+        from: location_city
       - name: src_endpoint.location.region
-        from: properties_location_state
+        from: location_state
       - name: src_endpoint.location.country
-        from: properties_location_countryOrRegion
+        from: location_countryOrRegion
       - name: src_endpoint.location.lat
-        from: properties_location_geoCoordinates_latitude
+        from: location_geoCoordinates_latitude
       - name: src_endpoint.location.long
-        from: properties_location_geoCoordinates_longitude
+        from: location_geoCoordinates_longitude
       # ---------------- Destination endpoint (app being signed into) ----------------
       - name: dst_endpoint.svc_name
-        from: properties_appDisplayName
+        from: appDisplayName
       - name: dst_endpoint.uid
-        from: properties_appId
+        from: appId
       - name: dst_endpoint.hostname
         literal: login.microsoftonline.com
       - name: dst_endpoint.domain
@@ -323,7 +369,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: Microsoft
       - name: metadata.uid
-        expr: COALESCE(properties_id, correlationId)
+        expr: COALESCE(id, correlationId)
       - name: metadata.correlation_uid
         from: correlationId
       - name: metadata.event_code
@@ -350,11 +396,11 @@ gold:
           filter(array(
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', callerIpAddress),
             named_struct('name', 'user.uid', 'type', 'User Object: uid', 'value',
-              COALESCE(properties_userId, properties_servicePrincipalId)),
+              COALESCE(userId, servicePrincipalId)),
             named_struct('name', 'user.name', 'type', 'User Name', 'value',
-              COALESCE(properties_userPrincipalName, properties_servicePrincipalName)),
-            named_struct('name', 'actor.app_uid', 'type', 'Resource UID', 'value', properties_appId),
-            named_struct('name', 'service.uid', 'type', 'Resource UID', 'value', properties_resourceId)
+              COALESCE(userPrincipalName, servicePrincipalName)),
+            named_struct('name', 'actor.app_uid', 'type', 'Resource UID', 'value', appId),
+            named_struct('name', 'service.uid', 'type', 'Resource UID', 'value', resourceId)
           ), x -> x.value IS NOT NULL AND x.value != '')
       # ---------------- Raw / Unmapped ----------------
       - name: raw_data
@@ -365,23 +411,23 @@ gold:
             'category', category,
             'resultType', resultType,
             'resultDescription', resultDescription,
-            'properties_clientAppUsed', properties_clientAppUsed,
-            'properties_conditionalAccessStatus', properties_conditionalAccessStatus,
-            'properties_riskLevel', properties_riskLevel,
-            'properties_riskLevelDuringSignIn', properties_riskLevelDuringSignIn,
-            'properties_riskState', properties_riskState,
-            'properties_riskDetail', properties_riskDetail,
-            'properties_isInteractive', properties_isInteractive,
-            'properties_deviceDetail_deviceId', properties_deviceDetail_deviceId,
-            'properties_deviceDetail_displayName', properties_deviceDetail_displayName,
-            'properties_deviceDetail_operatingSystem', properties_deviceDetail_operatingSystem,
-            'properties_deviceDetail_browser', properties_deviceDetail_browser,
-            'properties_deviceDetail_isCompliant', properties_deviceDetail_isCompliant,
-            'properties_deviceDetail_isManaged', properties_deviceDetail_isManaged,
-            'properties_deviceDetail_trustType', properties_deviceDetail_trustType,
-            'properties_mfaDetail_authMethod', properties_mfaDetail_authMethod,
-            'properties_mfaDetail_authDetail', properties_mfaDetail_authDetail,
-            'properties_managedIdentityType', properties_managedIdentityType,
-            'properties_federatedCredentialId', properties_federatedCredentialId,
-            'properties_appliedConditionalAccessPolicies', properties_appliedConditionalAccessPolicies,
-            'properties_networkLocationDetails', properties_networkLocationDetails))
+            'clientAppUsed', clientAppUsed,
+            'conditionalAccessStatus', conditionalAccessStatus,
+            'riskLevel', riskLevel,
+            'riskLevelDuringSignIn', riskLevelDuringSignIn,
+            'riskState', riskState,
+            'riskDetail', riskDetail,
+            'isInteractive', isInteractive,
+            'deviceDetail_deviceId', deviceDetail_deviceId,
+            'deviceDetail_displayName', deviceDetail_displayName,
+            'deviceDetail_operatingSystem', deviceDetail_operatingSystem,
+            'deviceDetail_browser', deviceDetail_browser,
+            'deviceDetail_isCompliant', deviceDetail_isCompliant,
+            'deviceDetail_isManaged', deviceDetail_isManaged,
+            'deviceDetail_trustType', deviceDetail_trustType,
+            'mfaDetail_authMethod', mfaDetail_authMethod,
+            'mfaDetail_authDetail', mfaDetail_authDetail,
+            'managedIdentityType', managedIdentityType,
+            'federatedCredentialId', federatedCredentialId,
+            'appliedConditionalAccessPolicies', appliedConditionalAccessPolicies,
+            'networkLocationDetails', networkLocationDetails))

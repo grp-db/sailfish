@@ -1,0 +1,918 @@
+# Azure AD / Entra ID – Audit Logs → OCSF Account Change + Group Management + User Access + Entity Management
+# Format: JSON (exported from Azure Monitor to a storage account, one object per line)
+# Documentation: https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-audit-logs
+#
+# Directory audit events describe administrative changes in the tenant, routed to an OCSF class
+# by the audit sub-category (or, as a fallback, by operationName):
+#   UserManagement + Authentication          → account_change (3001)
+#   GroupManagement                          → group_management (3006)
+#   RoleManagement                           → user_access (3005) — directory role assignments
+#   ApplicationManagement + ResourceManagement → entity_management (3004) — app / SP / resource objects
+# Other categories (Directory, PolicyManagement) remain in the silver table but are not routed.
+#
+# Handles BOTH Azure export schemas — they differ in layout, not just discriminator:
+#   1. Diagnostic setting → Storage/Event Hub  ($.category = 'AuditLogs')
+#        envelope at top level; payload nested under $.properties with camelCase keys
+#        (e.g. $.properties.activityDisplayName); event time in $.time.
+#   2. Log Analytics (LA) → Storage export      ($.type = 'AuditLogs')
+#        columns FLAT at top level in PascalCase (e.g. $.ActivityDisplayName); time in
+#        $.TimeGenerated; nested objects (InitiatedBy, TargetResources) are top-level dynamic
+#        columns that KEEP their camelCase Graph sub-structure ($.InitiatedBy.user.id).
+#        LA schema ref: https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/auditlogs
+# Every silver field COALESCEs the two layouts so a single preset ingests either export.
+#
+# ROUTING NOTE: the diagnostic export carries the audit sub-category in $.properties.category
+# (UserManagement, GroupManagement, ...). The LA AuditLogs table's Category column is documented
+# as always 'Audit' — it does NOT carry the sub-category. So the silver `audit_category` field
+# COALESCEs the diagnostic sub-category with LA's AADOperationType, and each gold table's filter
+# ALSO matches on operationName (present and identical in both exports) so LA records still route.
+#
+# TENANT NOTE: LA AuditLogs carries the real Entra tenant in AADTenantId (its TenantId column is
+# the Log Analytics workspace id). We coalesce diagnostic $.tenantId with $.AADTenantId, never
+# $.TenantId. VERIFY against sample data before relying on tenant fields for LA records.
+#
+# `initiatedBy` is the actor (either a `user` or an `app`); `targetResources` holds the object(s)
+# the change was performed on. Time format (diagnostic): ISO 8601 (e.g. "2026-03-30T10:30:11Z").
+name: azure_aad_audit
+title: "Azure AD Audit Logs"
+description: "Azure AD / Entra ID directory audit logs exported from Azure Monitor (diagnostic or Log Analytics), routed to account_change, group_management, user_access and entity_management. Covers both AuditLogs export schemas."
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/azure/aad_audit/   # CHANGE ME
+  format: json
+
+bronze:
+  name: azure_aad_audit_bronze
+  loadAsSingleVariant: true
+  clusterBy: [time]
+  eventId: "COALESCE(try_variant_get(data, '$.properties.id', 'STRING'), try_variant_get(data, '$.Id', 'STRING'))"
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('aad_audit' AS STRING) AS sourcetype
+      # Diagnostic ($.time, ISO 8601) OR Log Analytics ($.TimeGenerated, ISO 8601)
+      - COALESCE(
+          try_parse_timestamp(try_variant_get(data, '$.time', 'string')),
+          TRY_CAST(try_variant_get(data, '$.TimeGenerated', 'string') AS TIMESTAMP)) AS time
+      - "data"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                      #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: azure_aad_audit_silver
+      clusterBy: [time]
+      # Accepts AuditLogs from either export (discriminator in $.category or $.type)
+      filter: |
+        data is not null and (
+          LOWER(try_variant_get(data, '$.category', 'string')) = 'auditlogs'
+          OR LOWER(try_variant_get(data, '$.type', 'string')) = 'auditlogs'
+          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'auditlogs'
+        )
+      # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
+      # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
+      # LA's InitiatedBy / TargetResources dynamic columns keep camelCase sub-keys, so nested
+      # paths change only at the top level ($.properties.initiatedBy.user.id -> $.InitiatedBy.user.id).
+      fields:
+        # --- Envelope fields ---
+        - name: event_id
+          expr: COALESCE(try_variant_get(data, '$.properties.id', 'string'), try_variant_get(data, '$.Id', 'string'))
+        - name: correlation_id
+          expr: COALESCE(try_variant_get(data, '$.correlationId', 'string'), try_variant_get(data, '$.CorrelationId', 'string'))
+        # Diagnostic $.tenantId OR LA $.AADTenantId (real Entra tenant). NOT LA $.TenantId (workspace id).
+        - name: tenant_id
+          expr: COALESCE(try_variant_get(data, '$.tenantId', 'string'), try_variant_get(data, '$.AADTenantId', 'string'))
+        - name: operation_name
+          expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
+        - name: resource_id
+          expr: COALESCE(try_variant_get(data, '$.resourceId', 'string'), try_variant_get(data, '$.ResourceId', 'string'))
+        - name: result_signature
+          expr: COALESCE(try_variant_get(data, '$.resultSignature', 'string'), try_variant_get(data, '$.ResultSignature', 'string'))
+        - name: level
+          expr: COALESCE(try_variant_get(data, '$.level', 'string'), try_variant_get(data, '$.Level', 'string'))
+        - name: duration_ms
+          expr: COALESCE(try_variant_get(data, '$.durationMs', 'long'), try_variant_get(data, '$.DurationMs', 'long'))
+        # --- Audit fields (properties.* in diagnostic; flat in Log Analytics) ---
+        # Routing category: diagnostic-only ($.properties.category = UserManagement, GroupManagement,
+        # ...). The LA AuditLogs table has NO sub-category column (its Category is always 'Audit',
+        # and AADOperationType is Add/Update/Delete — the operation TYPE, not the category). So this
+        # is null for LA records; each gold filter matches operationName so LA records still route.
+        - name: audit_category
+          expr: try_variant_get(data, '$.properties.category', 'string')
+        - name: activity_display_name
+          expr: COALESCE(try_variant_get(data, '$.properties.activityDisplayName', 'string'), try_variant_get(data, '$.ActivityDisplayName', 'string'))
+        - name: activity_datetime
+          expr: COALESCE(
+                  try_parse_timestamp(try_variant_get(data, '$.properties.activityDateTime', 'string')),
+                  TRY_CAST(try_variant_get(data, '$.ActivityDateTime', 'string') AS TIMESTAMP))
+        - name: operation_type
+          expr: COALESCE(try_variant_get(data, '$.properties.operationType', 'string'), try_variant_get(data, '$.AADOperationType', 'string'))
+        - name: result
+          expr: LOWER(COALESCE(try_variant_get(data, '$.properties.result', 'string'), try_variant_get(data, '$.Result', 'string')))
+        - name: result_reason
+          expr: COALESCE(try_variant_get(data, '$.properties.resultReason', 'string'), try_variant_get(data, '$.ResultReason', 'string'))
+        - name: logged_by_service
+          expr: COALESCE(try_variant_get(data, '$.properties.loggedByService', 'string'), try_variant_get(data, '$.LoggedByService', 'string'))
+        - name: audit_user_agent
+          expr: COALESCE(try_variant_get(data, '$.properties.userAgent', 'string'), try_variant_get(data, '$.UserAgent', 'string'))
+        # --- Actor: initiatedBy.user (dynamic sub-keys stay camelCase in both exports) ---
+        - name: actor_user_id
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.user.id', 'string'), try_variant_get(data, '$.InitiatedBy.user.id', 'string'))
+        - name: actor_user_upn
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.user.userPrincipalName', 'string'), try_variant_get(data, '$.InitiatedBy.user.userPrincipalName', 'string'))
+        - name: actor_user_display_name
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.user.displayName', 'string'), try_variant_get(data, '$.InitiatedBy.user.displayName', 'string'))
+        - name: actor_user_ip
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.properties.initiatedBy.user.ipAddress', 'string'), try_variant_get(data, '$.InitiatedBy.user.ipAddress', 'string')), '')
+        # --- Actor: initiatedBy.app ---
+        - name: actor_app_id
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.app.appId', 'string'), try_variant_get(data, '$.InitiatedBy.app.appId', 'string'))
+        - name: actor_app_display_name
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.app.displayName', 'string'), try_variant_get(data, '$.InitiatedBy.app.displayName', 'string'))
+        - name: actor_app_spid
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.app.servicePrincipalId', 'string'), try_variant_get(data, '$.InitiatedBy.app.servicePrincipalId', 'string'))
+        # --- Primary target (targetResources[0]) ---
+        - name: target0_id
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[0].id', 'string'), try_variant_get(data, '$.TargetResources[0].id', 'string'))
+        - name: target0_upn
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[0].userPrincipalName', 'string'), try_variant_get(data, '$.TargetResources[0].userPrincipalName', 'string'))
+        - name: target0_display_name
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[0].displayName', 'string'), try_variant_get(data, '$.TargetResources[0].displayName', 'string'))
+        - name: target0_type
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[0].type', 'string'), try_variant_get(data, '$.TargetResources[0].type', 'string'))
+        # --- Secondary target (targetResources[1]) — group/role for membership ops ---
+        - name: target1_id
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[1].id', 'string'), try_variant_get(data, '$.TargetResources[1].id', 'string'))
+        - name: target1_type
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[1].type', 'string'), try_variant_get(data, '$.TargetResources[1].type', 'string'))
+        - name: target1_display_name
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[1].displayName', 'string'), try_variant_get(data, '$.TargetResources[1].displayName', 'string'))
+        # --- Group/Role names parsed from modifiedProperties on the primary target ---
+        # Both exports keep the same camelCase sub-structure; the COALESCE only switches the root.
+        - name: group_display_name
+          expr: |
+            TRIM(BOTH '"' FROM try_variant_get(
+              get(filter(
+                TRY_CAST(COALESCE(
+                  try_variant_get(data, '$.properties.targetResources[0].modifiedProperties', 'variant'),
+                  try_variant_get(data, '$.TargetResources[0].modifiedProperties', 'variant')) AS ARRAY<VARIANT>),
+                x -> try_variant_get(x, '$.displayName', 'string') = 'Group.DisplayName'
+              ), 0), '$.newValue', 'string'))
+        - name: group_object_id
+          expr: |
+            TRIM(BOTH '"' FROM try_variant_get(
+              get(filter(
+                TRY_CAST(COALESCE(
+                  try_variant_get(data, '$.properties.targetResources[0].modifiedProperties', 'variant'),
+                  try_variant_get(data, '$.TargetResources[0].modifiedProperties', 'variant')) AS ARRAY<VARIANT>),
+                x -> try_variant_get(x, '$.displayName', 'string') = 'Group.ObjectID'
+              ), 0), '$.newValue', 'string'))
+        - name: role_display_name
+          expr: |
+            TRIM(BOTH '"' FROM try_variant_get(
+              get(filter(
+                TRY_CAST(COALESCE(
+                  try_variant_get(data, '$.properties.targetResources[0].modifiedProperties', 'variant'),
+                  try_variant_get(data, '$.TargetResources[0].modifiedProperties', 'variant')) AS ARRAY<VARIANT>),
+                x -> try_variant_get(x, '$.displayName', 'string') = 'Role.DisplayName'
+              ), 0), '$.newValue', 'string'))
+        - name: role_object_id
+          expr: |
+            TRIM(BOTH '"' FROM try_variant_get(
+              get(filter(
+                TRY_CAST(COALESCE(
+                  try_variant_get(data, '$.properties.targetResources[0].modifiedProperties', 'variant'),
+                  try_variant_get(data, '$.TargetResources[0].modifiedProperties', 'variant')) AS ARRAY<VARIANT>),
+                x -> try_variant_get(x, '$.displayName', 'string') = 'Role.ObjectID'
+              ), 0), '$.newValue', 'string'))
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                        #
+# --------------------------------------------------------------------------- #
+
+gold:
+  # ==========================================================================
+  # ACCOUNT CHANGE — UserManagement / Authentication (OCSF 3001)
+  # Routes on audit_category OR user-lifecycle operationName (LA fallback).
+  # ==========================================================================
+  - name: account_change
+    input: azure_aad_audit_silver
+    filter: |
+      audit_category IN ('UserManagement', 'Authentication')
+      OR operation_name IN (
+        'Add user', 'Invite external user', 'Enable account', 'Restore user',
+        'Reset password (by admin)', 'Reset user password', 'Update PasswordProfile',
+        'Change password (self-service)', 'Change user password', 'Disable account',
+        'Delete user', 'Enable Strong Authentication', 'Disable Strong Authentication')
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN operation_name IN ('Add user', 'Invite external user') THEN 1
+            WHEN operation_name IN ('Enable account', 'Restore user') THEN 2
+            WHEN operation_name IN ('Reset password (by admin)', 'Reset user password', 'Update PasswordProfile') THEN 4
+            WHEN operation_name IN ('Change password (self-service)', 'Change user password') THEN 3
+            WHEN operation_name = 'Disable account' THEN 5
+            WHEN operation_name = 'Delete user' THEN 6
+            WHEN operation_name = 'Enable Strong Authentication' THEN 10
+            WHEN operation_name = 'Disable Strong Authentication' THEN 11
+            WHEN operation_type = 'Add' THEN 1
+            WHEN operation_type = 'Delete' THEN 6
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Create'
+            WHEN 2 THEN 'Enable'
+            WHEN 3 THEN 'Password Change'
+            WHEN 4 THEN 'Password Reset'
+            WHEN 5 THEN 'Disable'
+            WHEN 6 THEN 'Delete'
+            WHEN 10 THEN 'MFA Factor Enable'
+            WHEN 11 THEN 'MFA Factor Disable'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3001 AS INT)
+      - name: class_name
+        literal: Account Change
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      # Security control profile (universal)
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN result = 'failure' THEN 2
+            WHEN result = 'success' THEN 1
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Denied' ELSE 'Unknown' END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN result = 'failure' THEN 2
+            WHEN result = 'success' THEN 1
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN result = 'failure' THEN 3
+            WHEN operation_name = 'Delete user' OR operation_type = 'Delete' THEN 3
+            WHEN activity_display_name LIKE '%Password%' OR operation_name LIKE '%password%' THEN 2
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id WHEN 3 THEN 'Medium' WHEN 2 THEN 'Low' ELSE 'Informational' END
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN result = 'success' THEN 1
+            WHEN result = 'failure' THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
+      - name: status_detail
+        from: result_reason
+      - name: message
+        expr: |
+          concat(
+            COALESCE(activity_display_name, operation_name),
+            ' on ', COALESCE(target0_upn, target0_display_name, target0_id, 'unknown'),
+            ' by ', COALESCE(actor_user_upn, actor_app_display_name, 'unknown'),
+            ' [', COALESCE(result, 'unknown'), ']')
+      # Target user (whose account changed)
+      - name: user.uid
+        from: target0_id
+      - name: user.name
+        expr: COALESCE(target0_upn, target0_display_name)
+      - name: user.type_id
+        expr: CAST(1 AS INT)
+      - name: user.type
+        literal: User
+      - name: user.account.uid
+        from: target0_id
+      - name: user.account.name
+        expr: COALESCE(target0_upn, target0_display_name)
+      # Actor (who performed the change)
+      - name: actor.user.uid
+        from: actor_user_id
+      - name: actor.user.name
+        expr: COALESCE(actor_user_upn, actor_user_display_name)
+      - name: actor.user.type_id
+        expr: CAST(CASE WHEN actor_user_id IS NOT NULL THEN 1 WHEN actor_app_id IS NOT NULL THEN 2 ELSE 0 END AS INT)
+      - name: actor.user.type
+        expr: CASE WHEN actor_user_id IS NOT NULL THEN 'User' WHEN actor_app_id IS NOT NULL THEN 'System' ELSE NULL END
+      - name: actor.app_name
+        from: actor_app_display_name
+      - name: actor.app_uid
+        expr: COALESCE(actor_app_id, actor_app_spid)
+      - name: actor.session.uid
+        from: correlation_id
+      # Cloud
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        from: tenant_id
+      # Source endpoint
+      - name: src_endpoint.ip
+        from: actor_user_ip
+      # Metadata (9 standard)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Entra ID
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: aad_audit
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "azure@aad_audit:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # Metadata (optional extras)
+      - name: metadata.uid
+        from: event_id
+      - name: metadata.correlation_uid
+        from: correlation_id
+      - name: metadata.tenant_uid
+        from: tenant_id
+      - name: metadata.event_code
+        from: operation_name
+      - name: metadata.log_level
+        from: level
+      # Observables
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', target0_upn),
+            named_struct('name', 'user.uid', 'type', 'Resource UID', 'value', target0_id),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', COALESCE(actor_user_upn, actor_user_display_name)),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', actor_user_ip),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenant_id)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'auditCategory', audit_category,
+            'operationType', operation_type,
+            'loggedByService', logged_by_service,
+            'initiatedByAppId', actor_app_id,
+            'initiatedByAppName', actor_app_display_name,
+            'userAgent', audit_user_agent,
+            'resultReason', result_reason
+          ))
+
+  # ==========================================================================
+  # GROUP MANAGEMENT — GroupManagement category (member/owner add/remove) (OCSF 3006)
+  # ==========================================================================
+  - name: group_management
+    input: azure_aad_audit_silver
+    filter: |
+      audit_category = 'GroupManagement'
+      OR operation_name IN (
+        'Add member to group', 'Remove member from group',
+        'Add owner to group', 'Remove owner from group',
+        'Create group', 'Delete group')
+      OR operation_name LIKE 'Add group%'
+      OR operation_name LIKE 'Delete group%'
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN operation_name = 'Add member to group' THEN 3
+            WHEN operation_name = 'Remove member from group' THEN 4
+            WHEN operation_name = 'Add owner to group' THEN 1
+            WHEN operation_name = 'Remove owner from group' THEN 2
+            WHEN operation_name LIKE 'Add group%' OR operation_name = 'Create group' THEN 6
+            WHEN operation_name LIKE 'Delete group%' THEN 5
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Assign Privileges'
+            WHEN 2 THEN 'Revoke Privileges'
+            WHEN 3 THEN 'Add User'
+            WHEN 4 THEN 'Remove User'
+            WHEN 5 THEN 'Delete'
+            WHEN 6 THEN 'Create'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3006 AS INT)
+      - name: class_name
+        literal: Group Management
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: action_id
+        expr: CAST(CASE WHEN result = 'failure' THEN 2 WHEN result = 'success' THEN 1 ELSE 0 END AS INT)
+      - name: action
+        expr: CASE action_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Denied' ELSE 'Unknown' END
+      - name: disposition_id
+        expr: CAST(CASE WHEN result = 'failure' THEN 2 WHEN result = 'success' THEN 1 ELSE 0 END AS INT)
+      - name: disposition
+        expr: CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN result = 'failure' THEN 3
+            WHEN operation_name LIKE 'Delete group%' OR operation_type = 'Delete' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: CASE severity_id WHEN 3 THEN 'Medium' ELSE 'Informational' END
+      - name: status_id
+        expr: CAST(CASE WHEN result = 'success' THEN 1 WHEN result = 'failure' THEN 2 ELSE 0 END AS INT)
+      - name: status
+        expr: CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
+      - name: status_detail
+        from: result_reason
+      - name: message
+        expr: |
+          concat(
+            COALESCE(activity_display_name, operation_name),
+            ' [group: ', COALESCE(group_display_name, target1_id, group_object_id, 'unknown'), ']',
+            ' [member: ', COALESCE(target0_upn, target0_display_name, target0_id, 'unknown'), ']',
+            ' by ', COALESCE(actor_user_upn, actor_app_display_name, 'unknown'))
+      # Target group
+      - name: group.uid
+        expr: COALESCE(group_object_id, target1_id)
+      - name: group.name
+        expr: COALESCE(group_display_name, target1_display_name)
+      - name: group.type
+        from: target1_type
+      # Member user (added/removed)
+      - name: user.uid
+        from: target0_id
+      - name: user.name
+        expr: COALESCE(target0_upn, target0_display_name)
+      - name: user.type_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(target0_type) = 'user' THEN 1
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 3
+            ELSE 0
+          END AS INT)
+      - name: user.type
+        expr: |
+          CASE
+            WHEN LOWER(target0_type) = 'user' THEN 'User'
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 'System'
+            ELSE NULL
+          END
+      # Actor (who performed the change)
+      - name: actor.user.uid
+        expr: COALESCE(actor_user_id, actor_app_spid)
+      - name: actor.user.name
+        expr: COALESCE(actor_user_upn, actor_user_display_name)
+      - name: actor.user.type_id
+        expr: CAST(CASE WHEN actor_user_id IS NOT NULL THEN 1 WHEN actor_app_id IS NOT NULL THEN 2 ELSE 0 END AS INT)
+      - name: actor.user.type
+        expr: CASE WHEN actor_user_id IS NOT NULL THEN 'User' WHEN actor_app_id IS NOT NULL THEN 'System' ELSE NULL END
+      - name: actor.app_name
+        from: actor_app_display_name
+      - name: actor.app_uid
+        expr: COALESCE(actor_app_id, actor_app_spid)
+      # Source endpoint
+      - name: src_endpoint.ip
+        from: actor_user_ip
+      # Resource (the group)
+      - name: resource.uid
+        expr: COALESCE(group_object_id, target1_id)
+      - name: resource.name
+        expr: COALESCE(group_display_name, target1_display_name)
+      # Cloud
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        from: tenant_id
+      # Metadata (9 standard)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Entra ID
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: aad_audit
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "azure@aad_audit:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        from: event_id
+      - name: metadata.correlation_uid
+        from: correlation_id
+      - name: metadata.tenant_uid
+        from: tenant_id
+      - name: metadata.event_code
+        from: operation_name
+      - name: metadata.log_level
+        from: level
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', target0_upn),
+            named_struct('name', 'user.uid', 'type', 'Resource UID', 'value', target0_id),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', COALESCE(actor_user_upn, actor_user_display_name)),
+            named_struct('name', 'group.name', 'type', 'Group Object: name', 'value', COALESCE(group_display_name, target1_display_name)),
+            named_struct('name', 'group.uid', 'type', 'Resource UID', 'value', COALESCE(group_object_id, target1_id)),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenant_id)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'auditCategory', audit_category,
+            'operationType', operation_type,
+            'loggedByService', logged_by_service,
+            'initiatedByUserUpn', actor_user_upn,
+            'initiatedByUserIp', actor_user_ip,
+            'userAgent', audit_user_agent,
+            'resultReason', result_reason
+          ))
+
+  # ==========================================================================
+  # USER ACCESS — RoleManagement category (directory role assignments) (OCSF 3005)
+  # ==========================================================================
+  - name: user_access
+    input: azure_aad_audit_silver
+    filter: |
+      audit_category = 'RoleManagement'
+      OR operation_name LIKE 'Add %member%role%'
+      OR operation_name LIKE 'Remove %member%role%'
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN operation_name LIKE 'Add %member%role%' OR operation_type = 'Assign' THEN 1
+            WHEN operation_name LIKE 'Remove %member%role%' OR operation_type IN ('Unassign', 'Remove') THEN 2
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Assign Privileges'
+            WHEN 2 THEN 'Revoke Privileges'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3005 AS INT)
+      - name: class_name
+        literal: User Access Management
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: action_id
+        expr: CAST(CASE WHEN result = 'failure' THEN 2 WHEN result = 'success' THEN 1 ELSE 0 END AS INT)
+      - name: action
+        expr: CASE action_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Denied' ELSE 'Unknown' END
+      - name: disposition_id
+        expr: CAST(CASE WHEN result = 'failure' THEN 2 WHEN result = 'success' THEN 1 ELSE 0 END AS INT)
+      - name: disposition
+        expr: CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN result = 'failure' THEN 3
+            WHEN activity_display_name LIKE '%PIM%' OR operation_name LIKE '%PIM%' THEN 3
+            ELSE 2
+          END AS INT)
+      - name: severity
+        expr: CASE severity_id WHEN 3 THEN 'Medium' WHEN 2 THEN 'Low' ELSE 'Informational' END
+      - name: status_id
+        expr: CAST(CASE WHEN result = 'success' THEN 1 WHEN result = 'failure' THEN 2 ELSE 0 END AS INT)
+      - name: status
+        expr: CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
+      - name: status_detail
+        from: result_reason
+      - name: message
+        expr: |
+          concat(
+            COALESCE(activity_display_name, operation_name),
+            ' [role: ', COALESCE(role_display_name, target1_id, role_object_id, 'unknown'), ']',
+            ' [member: ', COALESCE(target0_upn, target0_display_name, target0_id, 'unknown'), ']',
+            ' by ', COALESCE(actor_user_upn, actor_app_display_name, 'unknown'))
+      # Privileges (the role granted/revoked)
+      - name: privileges
+        expr: |
+          filter(array(COALESCE(role_display_name, target1_display_name)), x -> x IS NOT NULL)
+      # Member (who received/lost the role)
+      - name: user.uid
+        from: target0_id
+      - name: user.name
+        expr: COALESCE(target0_upn, target0_display_name)
+      - name: user.type_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(target0_type) = 'user' THEN 1
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 3
+            ELSE 0
+          END AS INT)
+      - name: user.type
+        expr: |
+          CASE
+            WHEN LOWER(target0_type) = 'user' THEN 'User'
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 'System'
+            ELSE NULL
+          END
+      # Actor (who assigned/revoked)
+      - name: actor.user.uid
+        from: actor_user_id
+      - name: actor.user.name
+        expr: COALESCE(actor_user_upn, actor_user_display_name)
+      - name: actor.user.type_id
+        expr: CAST(CASE WHEN actor_user_id IS NOT NULL THEN 1 WHEN actor_app_id IS NOT NULL THEN 2 ELSE 0 END AS INT)
+      - name: actor.user.type
+        expr: CASE WHEN actor_user_id IS NOT NULL THEN 'User' WHEN actor_app_id IS NOT NULL THEN 'System' ELSE NULL END
+      - name: actor.app_name
+        from: actor_app_display_name
+      - name: actor.app_uid
+        expr: COALESCE(actor_app_id, actor_app_spid)
+      # Resource (the role)
+      - name: resource.uid
+        expr: COALESCE(role_object_id, target1_id)
+      - name: resource.name
+        expr: COALESCE(role_display_name, target1_display_name)
+      # Cloud
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        from: tenant_id
+      # Source endpoint
+      - name: src_endpoint.ip
+        from: actor_user_ip
+      # Metadata (9 standard)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Entra ID
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: aad_audit
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "azure@aad_audit:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        from: event_id
+      - name: metadata.correlation_uid
+        from: correlation_id
+      - name: metadata.tenant_uid
+        from: tenant_id
+      - name: metadata.event_code
+        from: operation_name
+      - name: metadata.log_level
+        from: level
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', COALESCE(target0_upn, target0_display_name)),
+            named_struct('name', 'user.uid', 'type', 'Resource UID', 'value', target0_id),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', COALESCE(actor_user_upn, actor_user_display_name)),
+            named_struct('name', 'resource.name', 'type', 'Resource UID', 'value', COALESCE(role_display_name, target1_display_name)),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', actor_user_ip),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenant_id)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'auditCategory', audit_category,
+            'operationType', operation_type,
+            'loggedByService', logged_by_service,
+            'targetType', target0_type,
+            'initiatedByAppName', actor_app_display_name,
+            'userAgent', audit_user_agent,
+            'resultReason', result_reason
+          ))
+
+  # ==========================================================================
+  # ENTITY MANAGEMENT — ApplicationManagement / ResourceManagement (app / SP objects) (OCSF 3004)
+  # Routed by category OR operationName (app/consent/SP/domain operations).
+  # ==========================================================================
+  - name: entity_management
+    input: azure_aad_audit_silver
+    filter: |
+      audit_category IN ('ApplicationManagement', 'ResourceManagement')
+      OR operation_name IN (
+        'Consent to application',
+        'Add app role assignment to service principal',
+        'Add owner to application',
+        'Add application',
+        'Add service principal',
+        'Set domain authentication',
+        'Add unverified domain',
+        'Update authorization policy')
+      OR operation_name LIKE '%ertificates and secrets management%'
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN operation_name LIKE 'Add %' OR operation_name LIKE 'Create %' OR operation_name LIKE 'Consent %' THEN 1
+            WHEN operation_name LIKE 'Update %' OR operation_name LIKE 'Set %' THEN 3
+            WHEN operation_name LIKE 'Remove %' OR operation_name LIKE 'Delete %' THEN 4
+            WHEN operation_type IN ('Add', 'Create') THEN 1
+            WHEN operation_type = 'Read' THEN 2
+            WHEN operation_type = 'Update' THEN 3
+            WHEN operation_type = 'Delete' THEN 4
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Create'
+            WHEN 2 THEN 'Read'
+            WHEN 3 THEN 'Update'
+            WHEN 4 THEN 'Delete'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3004 AS INT)
+      - name: class_name
+        literal: Entity Management
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: action_id
+        expr: CAST(CASE WHEN result = 'failure' THEN 2 WHEN result = 'success' THEN 1 ELSE 0 END AS INT)
+      - name: action
+        expr: CASE action_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Denied' ELSE 'Unknown' END
+      - name: disposition_id
+        expr: CAST(CASE WHEN result = 'failure' THEN 2 WHEN result = 'success' THEN 1 ELSE 0 END AS INT)
+      - name: disposition
+        expr: CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN result = 'failure' THEN 3
+            WHEN operation_name LIKE 'Delete %' OR operation_name LIKE 'Remove %' OR operation_type = 'Delete' THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: CASE severity_id WHEN 3 THEN 'Medium' ELSE 'Informational' END
+      - name: status_id
+        expr: CAST(CASE WHEN result = 'success' THEN 1 WHEN result = 'failure' THEN 2 ELSE 0 END AS INT)
+      - name: status
+        expr: CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
+      - name: status_detail
+        from: result_reason
+      - name: message
+        expr: |
+          concat(
+            COALESCE(activity_display_name, operation_name),
+            ' on ', COALESCE(target0_display_name, target0_id, 'unknown'),
+            ' by ', COALESCE(actor_user_upn, actor_app_display_name, 'unknown'),
+            ' [', COALESCE(result, 'unknown'), ']')
+      # Managed entity (the app / service principal)
+      - name: entity.uid
+        from: target0_id
+      - name: entity.name
+        from: target0_display_name
+      - name: entity.type
+        from: target0_type
+      - name: entity.type_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 4
+            WHEN LOWER(target0_type) = 'application' THEN 4
+            ELSE 0
+          END AS INT)
+      # Actor (who performed the change)
+      - name: actor.user.uid
+        from: actor_user_id
+      - name: actor.user.name
+        expr: COALESCE(actor_user_upn, actor_user_display_name)
+      - name: actor.user.type_id
+        expr: CAST(CASE WHEN actor_user_id IS NOT NULL THEN 1 WHEN actor_app_id IS NOT NULL THEN 2 ELSE 0 END AS INT)
+      - name: actor.user.type
+        expr: CASE WHEN actor_user_id IS NOT NULL THEN 'User' WHEN actor_app_id IS NOT NULL THEN 'System' ELSE NULL END
+      - name: actor.app_name
+        from: actor_app_display_name
+      - name: actor.app_uid
+        expr: COALESCE(actor_app_id, actor_app_spid)
+      # Cloud
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        from: tenant_id
+      # Metadata (9 standard)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Entra ID
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: aad_audit
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "azure@aad_audit:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        from: event_id
+      - name: metadata.correlation_uid
+        from: correlation_id
+      - name: metadata.tenant_uid
+        from: tenant_id
+      - name: metadata.event_code
+        from: operation_name
+      - name: metadata.log_level
+        from: level
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'entity.name', 'type', 'Resource UID', 'value', target0_display_name),
+            named_struct('name', 'entity.uid', 'type', 'Resource UID', 'value', target0_id),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', COALESCE(actor_user_upn, actor_user_display_name)),
+            named_struct('name', 'actor.app_uid', 'type', 'Resource UID', 'value', COALESCE(actor_app_id, actor_app_spid)),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenant_id)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'auditCategory', audit_category,
+            'operationType', operation_type,
+            'loggedByService', logged_by_service,
+            'initiatedByUserUpn', actor_user_upn,
+            'userAgent', audit_user_agent,
+            'resultReason', result_reason
+          ))
