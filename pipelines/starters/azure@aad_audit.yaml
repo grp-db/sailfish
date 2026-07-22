@@ -3,33 +3,38 @@
 # Documentation: https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-audit-logs
 #
 # Directory audit events describe administrative changes in the tenant, routed to an OCSF class
-# by the audit sub-category (or, as a fallback, by operationName):
+# by the audit sub-category (the `category` field):
 #   UserManagement + Authentication          → account_change (3001)
 #   GroupManagement                          → group_management (3006)
 #   RoleManagement                           → user_access (3005) — directory role assignments
 #   ApplicationManagement + ResourceManagement → entity_management (3004) — app / SP / resource objects
-# Other categories (DirectoryManagement, PolicyManagement) remain in the silver table but are not routed.
+# Other sub-categories (DirectoryManagement, PolicyManagement, ProvisioningManagement, ...) remain
+# in the silver table but are not routed to a gold class.
 #
 # Handles BOTH Azure export schemas — they differ in layout, not just discriminator:
 #   1. Diagnostic setting → Storage/Event Hub  ($.category = 'AuditLogs')
 #        envelope at top level; payload nested under $.properties with camelCase keys
 #        (e.g. $.properties.activityDisplayName); event time in $.time.
-#   2. Log Analytics (LA) → Storage export      ($.type = 'AuditLogs')
+#   2. Log Analytics (LA) → Storage export      ($.Type = 'AuditLogs', sub-category in $.Category)
 #        columns FLAT at top level in PascalCase (e.g. $.ActivityDisplayName); time in
 #        $.TimeGenerated; nested objects (InitiatedBy, TargetResources) are top-level dynamic
 #        columns that KEEP their camelCase Graph sub-structure ($.InitiatedBy.user.id).
 #        LA schema ref: https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/auditlogs
 # Every silver field COALESCEs the two layouts so a single preset ingests either export.
 #
-# ROUTING NOTE: the diagnostic export carries the audit sub-category in $.properties.category
-# (UserManagement, GroupManagement, ...). The LA AuditLogs table's Category column is documented
-# as always 'Audit' — it does NOT carry the sub-category. So the silver `category` field is
-# diagnostic-only (null for LA records), and each gold table's filter ALSO matches on
-# operationName (present and identical in both exports) so LA records still route.
+# ROUTING NOTE: routing is primarily by audit sub-category. The sub-category (UserManagement,
+# GroupManagement, RoleManagement, ApplicationManagement, ResourceManagement) is present in BOTH
+# exports — the diagnostic export carries it in $.properties.category, the Log Analytics export in
+# the top-level $.Category column — so the silver `category` field COALESCEs both. account_change,
+# group_management and user_access route on `category` alone. entity_management additionally matches
+# a small operationName list to pull in app/consent/SP plus a few domain/policy ops that live under
+# other categories. operationName is otherwise used only in field logic (activity_id, severity).
+# PolicyManagement, DirectoryManagement, ProvisioningManagement (and other sub-categories) are kept
+# in silver but not routed to a gold class, except the specific ops entity_management pulls in.
 #
 # TENANT NOTE: LA AuditLogs carries the real Entra tenant in AADTenantId (its TenantId column is
 # the Log Analytics workspace id). We coalesce diagnostic $.tenantId with $.AADTenantId, never
-# $.TenantId. VERIFY against sample data before relying on tenant fields for LA records.
+# $.TenantId (which would put a workspace GUID into cloud.account.uid).
 #
 # `initiatedBy` is the actor (either a `user` or an `app`); `targetResources` holds the object(s)
 # the change was performed on. Time format (diagnostic): ISO 8601 (e.g. "2026-03-30T10:30:11Z").
@@ -66,12 +71,15 @@ silver:
   transform:
     - name: azure_aad_audit_silver
       clusterBy: [time]
-      # Accepts AuditLogs from either export (discriminator in $.category or $.type)
+      # Selects audit records in a MIXED feed (sign-in, risk, audit share this landing zone).
+      # The log-type discriminator holds 'AuditLogs' in both exports; the sub-category
+      # (ResourceManagement, ...) lives in a separate field used for gold routing:
+      #   - Diagnostic:     $.category = 'AuditLogs'   (sub-category in $.properties.category)
+      #   - Log Analytics:  $.Type     = 'AuditLogs'   (sub-category in $.Category)
       filter: |
         data is not null and (
-          LOWER(try_variant_get(data, '$.category', 'string')) = 'auditlogs'
-          OR LOWER(try_variant_get(data, '$.type', 'string')) = 'auditlogs'
-          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'auditlogs'
+          try_variant_get(data, '$.category', 'string') = 'AuditLogs'
+          OR try_variant_get(data, '$.Type', 'string') = 'AuditLogs'
         )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
@@ -97,12 +105,19 @@ silver:
         - name: durationMs
           expr: COALESCE(try_variant_get(data, '$.durationMs', 'long'), try_variant_get(data, '$.DurationMs', 'long'))
         # --- Audit fields (properties.* in diagnostic; flat in Log Analytics) ---
-        # Routing category: diagnostic-only ($.properties.category = UserManagement, GroupManagement,
-        # ...). The LA AuditLogs table has NO sub-category column (its Category is always 'Audit',
-        # and AADOperationType is Add/Update/Delete — the operation TYPE, not the category). So this
-        # is null for LA records; each gold filter matches operationName so LA records still route.
+        # Routing sub-category (UserManagement, GroupManagement, RoleManagement, ...). Carried by
+        # BOTH feeds, in different places:
+        #   - Diagnostic: $.properties.category  (top-level $.category is the literal 'AuditLogs')
+        #   - Log Analytics: the top-level $.Category column
+        # COALESCE both; NULLIF guards against a record surfacing the literal table name 'AuditLogs'
+        # here (that's the discriminator, not a sub-category) so it doesn't pollute routing.
         - name: category
-          expr: try_variant_get(data, '$.properties.category', 'string')
+          expr: |
+            NULLIF(
+              COALESCE(
+                try_variant_get(data, '$.properties.category', 'string'),
+                try_variant_get(data, '$.Category', 'string')),
+              'AuditLogs')
         - name: activityDisplayName
           expr: COALESCE(try_variant_get(data, '$.properties.activityDisplayName', 'string'), try_variant_get(data, '$.ActivityDisplayName', 'string'))
         - name: activityDateTime
@@ -206,11 +221,6 @@ gold:
     input: azure_aad_audit_silver
     filter: |
       category IN ('UserManagement', 'Authentication')
-      OR operationName IN (
-        'Add user', 'Invite external user', 'Enable account', 'Restore user',
-        'Reset password (by admin)', 'Reset user password', 'Update PasswordProfile',
-        'Change password (self-service)', 'Change user password', 'Disable account',
-        'Delete user', 'Enable Strong Authentication', 'Disable Strong Authentication')
     fields:
       - name: time
         from: time
@@ -402,12 +412,6 @@ gold:
     input: azure_aad_audit_silver
     filter: |
       category = 'GroupManagement'
-      OR operationName IN (
-        'Add member to group', 'Remove member from group',
-        'Add owner to group', 'Remove owner from group',
-        'Create group', 'Delete group')
-      OR operationName LIKE 'Add group%'
-      OR operationName LIKE 'Delete group%'
     fields:
       - name: time
         from: time
@@ -587,8 +591,6 @@ gold:
     input: azure_aad_audit_silver
     filter: |
       category = 'RoleManagement'
-      OR operationName LIKE 'Add %member%role%'
-      OR operationName LIKE 'Remove %member%role%'
     fields:
       - name: time
         from: time

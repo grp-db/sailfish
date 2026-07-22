@@ -12,10 +12,11 @@
 # Handles BOTH export schemas — they differ in layout, not just discriminator:
 #   1. Diagnostic setting → Storage/Event Hub: discriminator in $.category (e.g. 'SignInLogs');
 #        payload nested under $.properties with camelCase keys ($.properties.userId); time $.time.
-#   2. Log Analytics (LA) → Storage export: discriminator in $.type (e.g. 'AADNonInteractive-
-#        UserSignInLogs' — note the extra 'AAD' prefix on 3 of the 4); columns FLAT at top level
-#        in PascalCase ($.UserId); time in $.TimeGenerated; nested objects (Status, DeviceDetail,
-#        LocationDetails, MfaDetail) are top-level dynamic columns keeping camelCase sub-keys.
+#   2. Log Analytics (LA) → Storage export: discriminator in $.Category (clean name) and $.Type
+#        (AAD-prefixed table name, e.g. 'AADNonInteractiveUserSignInLogs' — the 'AAD' prefix is on
+#        3 of the 4; SigninLogs is not); columns FLAT at top level in PascalCase ($.UserId); time
+#        in $.TimeGenerated; nested objects (Status, DeviceDetail, LocationDetails, MfaDetail) are
+#        top-level dynamic columns keeping camelCase sub-keys.
 #        LA schema ref: https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/signinlogs
 # The silver `category` field normalizes both (COALESCE + strip leading 'AAD'); every other field
 # COALESCEs the two layouts. Unlike the risk tables, the LA SigninLogs table DOES carry the real
@@ -53,7 +54,22 @@ silver:
   transform:
     - name: azure_aad_signin_silver
       clusterBy: [time]
-      filter: data is not null
+      # Selects sign-in records in a MIXED feed (sign-in, risk, audit share this landing zone).
+      # The log-type discriminator holds the sign-in log name in $.category (diagnostic) or, for
+      # Log Analytics, $.Category (clean name) / $.Type (AAD-prefixed table name). LA prefixes 3 of
+      # the 4 with 'AAD'; SigninLogs is not. List every form. Excludes other log types in the feed.
+      filter: |
+        data is not null and (
+          try_variant_get(data, '$.category', 'string') IN (
+            'SignInLogs', 'NonInteractiveUserSignInLogs',
+            'ServicePrincipalSignInLogs', 'ManagedIdentitySignInLogs')
+          OR try_variant_get(data, '$.Category', 'string') IN (
+            'SignInLogs', 'NonInteractiveUserSignInLogs',
+            'ServicePrincipalSignInLogs', 'ManagedIdentitySignInLogs')
+          OR try_variant_get(data, '$.Type', 'string') IN (
+            'SigninLogs', 'AADNonInteractiveUserSignInLogs',
+            'AADServicePrincipalSignInLogs', 'AADManagedIdentitySignInLogs')
+        )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
       fields:
@@ -61,25 +77,15 @@ silver:
         # LA SigninLogs carries the real Entra tenant in AADTenantId; its TenantId column is the
         # Log Analytics WORKSPACE id, NOT the tenant. We coalesce diagnostic $.tenantId with
         # $.AADTenantId and deliberately do NOT map $.TenantId (would put a workspace GUID into
-        # cloud.account.uid). VERIFY against sample data: if your LA records carry only TenantId
-        # (workspace id) and no AADTenantId, tenant is left null for those records — which is
-        # correct. If you confirm TenantId actually holds the Entra tenant in your feed, add it here.
+        # cloud.account.uid).
         - name: tenantId
           expr: COALESCE(try_variant_get(data, '$.tenantId', 'string'), try_variant_get(data, '$.AADTenantId', 'string'))
         - name: operationName
           expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
-        # Resolves to ONE of these 4 values (case preserved; downstream logic lowercases):
-        #   SignInLogs | NonInteractiveUserSignInLogs | ServicePrincipalSignInLogs | ManagedIdentitySignInLogs
-        # NONE of these start with 'AAD'. Important distinction between two LA fields:
-        #   - $.Category (a COLUMN) carries the clean, UN-prefixed value in the LA export — same as
-        #     diagnostic $.category. This is why an LA record shows Category=NonInteractiveUserSign-
-        #     InLogs (no AAD) even though it also has AADTenantId.
-        #   - $.type (the LA TABLE NAME) is AAD-prefixed for 3 of the 4 (AADNonInteractiveUserSign-
-        #     InLogs, etc.; SigninLogs is not). The 'AAD' prefix lives ONLY on the table name.
-        # Prefer the clean category columns ($.category diagnostic, $.Category LA); fall back to the
-        # table-name field and strip the leading 'AAD' so it normalizes to the same 4 values.
-        # NOTE: try_variant_get paths are case-sensitive — the LA table name is capital $.Type,
-        # diagnostic is lowercase $.type, so both are listed.
+        # Normalizes the log type to one of: SignInLogs | NonInteractiveUserSignInLogs |
+        # ServicePrincipalSignInLogs | ManagedIdentitySignInLogs (used below to set logon_type).
+        # The clean name is in $.category (diagnostic) or $.Category (LA); the LA $.Type table name
+        # is AAD-prefixed for 3 of the 4, so strip a leading 'AAD' to converge on the same values.
         - name: category
           expr: |
             REGEXP_REPLACE(

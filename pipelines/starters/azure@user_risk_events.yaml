@@ -6,7 +6,7 @@
 #   1. Diagnostic setting → Storage/Event Hub  ($.category = 'UserRiskEvents')
 #        envelope at top level; payload nested under $.properties with camelCase keys
 #        (e.g. $.properties.riskLevel); event time in $.time.
-#   2. Log Analytics (LA) → Storage export      ($.type = 'AADUserRiskEvents')
+#   2. Log Analytics (LA) → Storage export      ($.Type = 'AADUserRiskEvents')
 #        columns FLAT at top level in PascalCase (e.g. $.RiskLevel); time in $.TimeGenerated.
 #        LA schema ref: https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/aaduserriskevents
 # Every silver field COALESCEs the two layouts so a single preset ingests either export.
@@ -22,7 +22,7 @@
 #   RiskDetail password vals → account_change (credential change events)
 name: azure_user_risk_events
 title: "Azure AD User Risk Events"
-description: "Azure AD / Entra ID Identity Protection user risk detection events exported from Azure Monitor to a storage account. Covers both UserRiskEvents (Entra ID) and AADUserRiskEvents (legacy AAD) category variants."
+description: "Azure AD / Entra ID Identity Protection user risk detection events exported from Azure Monitor to a storage account. Covers both the diagnostic (UserRiskEvents) and Log Analytics (AADUserRiskEvents) export schemas."
 author: "Databricks Community"
 
 autoloader:
@@ -50,13 +50,13 @@ silver:
   transform:
     - name: azure_user_risk_events_silver
       clusterBy: [time]
-      # Accepts both Entra ID ($.category = 'UserRiskEvents') and legacy AAD ($.type = 'AADUserRiskEvents')
-      # Case-insensitive: some providers emit lowercase values
+      # Selects user-risk-event records in a MIXED feed (sign-in, risk, audit share this landing
+      # zone). Log-type discriminator: $.category (diagnostic export, 'UserRiskEvents') or $.Type
+      # (Log Analytics, 'AADUserRiskEvents'). Excludes the other log types sharing the feed.
       filter: |
         data is not null and (
-          LOWER(try_variant_get(data, '$.category', 'string')) = 'userriskevents'
-          OR LOWER(try_variant_get(data, '$.type', 'string')) = 'aaduserriskevents'
-          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'aaduserriskevents'
+          try_variant_get(data, '$.category', 'string') = 'UserRiskEvents'
+          OR try_variant_get(data, '$.Type', 'string') = 'AADUserRiskEvents'
         )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
