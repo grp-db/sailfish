@@ -402,7 +402,9 @@ gold:
             'userType', userType,
             'location_city', location_city,
             'location_countryOrRegion', location_countryOrRegion,
-            'location_state', location_state
+            'location_state', location_state,
+            'location_geoCoordinates_latitude', CAST(location_geoCoordinates_latitude AS STRING),
+            'location_geoCoordinates_longitude', CAST(location_geoCoordinates_longitude AS STRING)
           ))
 
   # ==========================================================================
@@ -608,7 +610,12 @@ gold:
             'riskEventType', riskEventType,
             'riskLevel', riskLevel,
             'riskState', riskState,
-            'riskSource', riskSource
+            'riskSource', riskSource,
+            'operationName', operationName,
+            'activity', activity,
+            'activityDateTime', CAST(activityDateTime AS STRING),
+            'detectedDateTime', CAST(detectedDateTime AS STRING),
+            'lastUpdatedDateTime', CAST(lastUpdatedDateTime AS STRING)
           ))
 
   # ==========================================================================
@@ -753,5 +760,24 @@ gold:
             'riskLevel', riskLevel,
             'riskState', riskState,
             'riskSource', riskSource,
-            'userDisplayName', userDisplayName
+            'userDisplayName', userDisplayName,
+            'operationName', operationName,
+            'resourceId', resourceId,
+            'location', location,
+            'detectionTimingType', detectionTimingType,
+            'detectedDateTime', CAST(detectedDateTime AS STRING),
+            'lastUpdatedDateTime', CAST(lastUpdatedDateTime AS STRING),
+            'activityDateTime', CAST(activityDateTime AS STRING),
+            'additionalInfo', additionalInfo,
+            'requestId', requestId,
+            'tokenIssuerType', tokenIssuerType,
+            'mitreTechniqueId', mitreTechniqueId,
+            'riskType', riskType,
+            'userType', userType,
+            'homeTenantId', homeTenantId,
+            'resourceTenantId', resourceTenantId,
+            'crossTenantAccessType', crossTenantAccessType,
+            'location_state', location_state,
+            'location_geoCoordinates_latitude', CAST(location_geoCoordinates_latitude AS STRING),
+            'location_geoCoordinates_longitude', CAST(location_geoCoordinates_longitude AS STRING)
           ))

@@ -208,6 +208,22 @@ silver:
           expr: COALESCE(try_variant_get(data, '$.properties.appliedConditionalAccessPolicies', 'variant'), try_variant_get(data, '$.AppliedConditionalAccessPolicies', 'variant'))
         - name: networkLocationDetails
           expr: COALESCE(try_variant_get(data, '$.properties.networkLocationDetails', 'variant'), try_variant_get(data, '$.NetworkLocationDetails', 'variant'))
+        # ---------------- Extra investigation fields (no native OCSF authentication column;
+        #                  preserved via unmapped) ----------------
+        - name: userAgent
+          expr: COALESCE(try_variant_get(data, '$.properties.userAgent', 'string'), try_variant_get(data, '$.UserAgent', 'string'))
+        - name: isRisky
+          expr: TRY_CAST(COALESCE(try_variant_get(data, '$.properties.isRisky', 'string'), try_variant_get(data, '$.IsRisky', 'string')) AS BOOLEAN)
+        - name: riskLevelAggregated
+          expr: COALESCE(try_variant_get(data, '$.properties.riskLevelAggregated', 'string'), try_variant_get(data, '$.RiskLevelAggregated', 'string'))
+        - name: authenticationProtocol
+          expr: COALESCE(try_variant_get(data, '$.properties.authenticationProtocol', 'string'), try_variant_get(data, '$.AuthenticationProtocol', 'string'))
+        - name: tokenIssuerType
+          expr: COALESCE(try_variant_get(data, '$.properties.tokenIssuerType', 'string'), try_variant_get(data, '$.TokenIssuerType', 'string'))
+        - name: authenticationDetails
+          expr: COALESCE(try_variant_get(data, '$.properties.authenticationDetails', 'variant'), try_variant_get(data, '$.AuthenticationDetails', 'variant'))
+        - name: conditionalAccessPolicies
+          expr: COALESCE(try_variant_get(data, '$.properties.conditionalAccessPolicies', 'variant'), try_variant_get(data, '$.ConditionalAccessPolicies', 'variant'))
       utils:
         unreferencedColumns:
           preserve: true
@@ -444,6 +460,9 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'category', category,
+            'operationName', operationName,
+            'location', location,
+            'createdDateTime', createdDateTime,
             'resultType', resultType,
             'resultDescription', resultDescription,
             'userType', userType,
@@ -468,4 +487,11 @@ gold:
             'managedIdentityType', managedIdentityType,
             'federatedCredentialId', federatedCredentialId,
             'appliedConditionalAccessPolicies', appliedConditionalAccessPolicies,
-            'networkLocationDetails', networkLocationDetails))
+            'networkLocationDetails', networkLocationDetails,
+            'userAgent', userAgent,
+            'isRisky', CAST(isRisky AS STRING),
+            'riskLevelAggregated', riskLevelAggregated,
+            'authenticationProtocol', authenticationProtocol,
+            'tokenIssuerType', tokenIssuerType,
+            'authenticationDetails', CAST(authenticationDetails AS STRING),
+            'conditionalAccessPolicies', CAST(conditionalAccessPolicies AS STRING)))
