@@ -438,7 +438,19 @@ def _explode_variant_fallback(df: DataFrame, explode_col: str) -> DataFrame:
 
 
 def make_gold_table(silver_table_name: str, tr_conf: Dict[str, Any]) -> DataFrame:
-    df = SparkSession.getActiveSession().readStream.option("skipChangeCommits", "true").table(silver_table_name)
+    reader = SparkSession.getActiveSession().readStream.option("skipChangeCommits", "true")
+    # Optional starting position for the silver read. Only takes effect on a fresh
+    # checkpoint (e.g. a new gold flow created when a pipeline is split). Set this
+    # when splitting/moving a pipeline so the new gold flow begins at silver's
+    # current Delta version instead of replaying the entire history — which would
+    # re-emit already-processed rows as duplicates in the shared gold table.
+    starting_version = tr_conf.get("startingVersion")
+    starting_timestamp = tr_conf.get("startingTimestamp")
+    if starting_version is not None:
+        reader = reader.option("startingVersion", str(starting_version))
+    elif starting_timestamp is not None:
+        reader = reader.option("startingTimestamp", str(starting_timestamp))
+    df = reader.table(silver_table_name)
     if "filter" in tr_conf:
         df = df.filter(tr_conf['filter'])
 
