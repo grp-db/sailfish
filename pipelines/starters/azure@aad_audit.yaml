@@ -569,6 +569,7 @@ gold:
         expr: current_timestamp()
       - name: metadata.logged_time
         from: time
+      # Metadata (optional extras)
       - name: metadata.uid
         from: id
       - name: metadata.correlation_uid
@@ -749,6 +750,7 @@ gold:
         expr: current_timestamp()
       - name: metadata.logged_time
         from: time
+      # Metadata (optional extras)
       - name: metadata.uid
         from: id
       - name: metadata.correlation_uid
@@ -932,6 +934,7 @@ gold:
         expr: current_timestamp()
       - name: metadata.logged_time
         from: time
+      # Metadata (optional extras)
       - name: metadata.uid
         from: id
       - name: metadata.correlation_uid
