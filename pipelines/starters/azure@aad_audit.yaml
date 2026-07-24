@@ -59,7 +59,7 @@ bronze:
       - CAST('aad_audit' AS STRING) AS sourcetype
       # Diagnostic ($.time, ISO 8601) OR Log Analytics ($.TimeGenerated, ISO 8601)
       - COALESCE(
-          try_parse_timestamp(try_variant_get(data, '$.time', 'string')),
+          TRY_CAST(try_variant_get(data, '$.time', 'string') AS TIMESTAMP),
           TRY_CAST(try_variant_get(data, '$.TimeGenerated', 'string') AS TIMESTAMP)) AS time
       - "data"
 
@@ -124,7 +124,7 @@ silver:
           expr: COALESCE(try_variant_get(data, '$.properties.activityDisplayName', 'string'), try_variant_get(data, '$.ActivityDisplayName', 'string'))
         - name: activityDateTime
           expr: COALESCE(
-                  try_parse_timestamp(try_variant_get(data, '$.properties.activityDateTime', 'string')),
+                  TRY_CAST(try_variant_get(data, '$.properties.activityDateTime', 'string') AS TIMESTAMP),
                   TRY_CAST(try_variant_get(data, '$.ActivityDateTime', 'string') AS TIMESTAMP))
         - name: operationType
           expr: COALESCE(try_variant_get(data, '$.properties.operationType', 'string'), try_variant_get(data, '$.AADOperationType', 'string'))
