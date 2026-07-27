@@ -28,8 +28,30 @@ Stream-static joins that enrich raw logs with reference data (geolocation, user 
 | `select` | Columns to include from lookup (omit = all columns) | All columns |
 | `prefix` | String prepended to all lookup column names | None |
 | `broadcast` | Broadcast join for small lookups (< 2GB) | `false` |
+| `distinct` | De-duplicate the lookup before joining (see below) | `false` |
 
 > **YAML gotcha**: Always quote `on` as `"on"` in YAML — unquoted `on` is parsed as boolean `True`.
+
+### `distinct` — avoiding join fan-out from a non-unique lookup
+
+A lookup table is often not unique on the join key — it can carry **multiple rows per key** because of columns you are not selecting (extra detail, alternate mappings, granular sub-records, etc.). When that happens, the join fans each main row out into one output row per matching lookup row, duplicating your bronze/silver data. Set `distinct: true` to collapse this:
+
+```yaml
+lookups:
+  - name: customer_directory
+    source:
+      type: table
+      path: my_catalog.reference.customer_directory   # multiple rows per key from unselected columns
+    join:
+      type: left
+      "on": ["customer_id = customer_id"]
+    select: [org_name, org_id, ou_name, contact, region, tier]   # 6 cols -> metadata.reporter.*
+    distinct: true   # narrow to (join key + selected cols) and de-duplicate before joining
+```
+
+- **What it does**: narrows the lookup to just the join key(s) + `select`ed columns, then applies `.distinct()` **before** the join. The unselected columns causing the extra rows are dropped first, so the remaining rows collapse to one per key.
+- **Deterministic**: because it de-duplicates only *after* dropping unselected columns, identical rows merge — there is no arbitrary "which row wins" choice. Safe **only when the selected columns are identical across the duplicate rows** (i.e. the extra rows differ solely in columns you are not selecting).
+- **Off by default**: without the flag the join is unchanged. Leave it unset when the lookup is already unique per key.
 
 ---
 

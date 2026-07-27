@@ -293,6 +293,7 @@ def apply_lookups(df: DataFrame, lookups: List[Dict[str, Any]]) -> DataFrame:
         
         # Parse join conditions using Spark Column API for better type safety
         join_exprs = []
+        lookup_join_cols = []  # lookup-side key columns, kept when narrowing for distinct
         for condition in join_conditions:
             if '=' in condition:
                 # Format: "main.column = lookup.column"
@@ -314,6 +315,7 @@ def apply_lookups(df: DataFrame, lookups: List[Dict[str, Any]]) -> DataFrame:
                 
                 # Build Column expression using spark_col() with explicit alias references
                 join_exprs.append(spark_col(f"main.{main_col_name}") == spark_col(f"lookup.{lookup_col_name}"))
+                lookup_join_cols.append(lookup_col_name)
             else:
                 # Simple format: just column name (assumes same name in both tables)
                 col_name = strip_backticks(condition.strip())
@@ -331,6 +333,7 @@ def apply_lookups(df: DataFrame, lookups: List[Dict[str, Any]]) -> DataFrame:
                 
                 # For same column name, use spark_col() with explicit aliases to avoid ambiguity
                 join_exprs.append(spark_col(f"main.{col_name}") == spark_col(f"lookup.{col_name}"))
+                lookup_join_cols.append(col_name)
         
         # Combine multiple conditions with AND
         if len(join_exprs) == 1:
@@ -354,6 +357,17 @@ def apply_lookups(df: DataFrame, lookups: List[Dict[str, Any]]) -> DataFrame:
             # Include all lookup columns
             lookup_cols_to_join = lookup_df.columns
         
+        # Optional: collapse duplicate lookup rows before joining.
+        # When the lookup table has more than one row per join key because of
+        # columns you do NOT select, a join fans out each main row into multiple
+        # output rows. Setting `distinct: true` narrows the lookup to just the
+        # join key(s) + selected columns and de-duplicates, eliminating the
+        # fan-out. Deterministic because identical rows collapse (no arbitrary pick).
+        # Off by default: without the flag the join is unchanged.
+        if lookup_conf.get('distinct', False):
+            distinct_cols = list(dict.fromkeys(lookup_join_cols + lookup_cols_to_join))
+            lookup_df = lookup_df.select(*distinct_cols).distinct()
+
         # Apply broadcast hint for small lookups (optional, can be configured)
         if lookup_conf.get('broadcast', False):
             lookup_df = broadcast(lookup_df)
