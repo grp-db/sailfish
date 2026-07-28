@@ -159,3 +159,17 @@ targets:
       #   environment: ${bundle.target}
       #   project:     dsl_lite
       #   team:        ""
+    # ── Email alerts (prd only) ───────────────────────────────────────────────
+    # Overrides the pipeline resource for this target only, so dev/stg stay silent.
+    # The pipeline key must match the one in resources/sdp.yml (e.g. <source>_<source_type>_sdp).
+    # Alerts: on-update-failure | on-update-fatal-failure | on-flow-failure | on-update-success
+    # resources:
+    #   pipelines:
+    #     <source>_<source_type>_sdp:
+    #       notifications:
+    #         - email_recipients:
+    #             - secops@yourcompany.com
+    #           alerts:
+    #             - on-update-failure
+    #             - on-update-fatal-failure
+    #             - on-flow-failure

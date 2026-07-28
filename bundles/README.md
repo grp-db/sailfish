@@ -266,6 +266,37 @@ SDP pipelines run in triggered (batch) mode by default. To stream continuously, 
 
 SDP pipelines are scheduled via the Lakeflow UI or by adding a `trigger` block to `resources/sdp.yml`.
 
+### Email alerts (prd only)
+
+To send failure alerts by email — but only in production, so `dev`/`stg` stay silent — add a per-target `resources` override under the `prd` target in `databricks.yml` (a commented example ships in `bundles/templates/databricks.yml`):
+
+```yaml
+targets:
+  prd:
+    # ... existing prd config ...
+    resources:
+      pipelines:
+        <source>_<source_type>_sdp:      # must match the key in resources/sdp.yml
+          notifications:
+            - email_recipients:
+                - secops@yourcompany.com
+              alerts:
+                - on-update-failure
+                - on-update-fatal-failure
+                - on-flow-failure
+```
+
+- **Why per-target**: DAB deep-merges the target `resources` block onto the base pipeline. Because `notifications` is absent from `resources/sdp.yml` and only defined under `prd`, dev and stg deploy with no alerts while prd gets them.
+- **Pipeline key must match** the resource key in `resources/sdp.yml` exactly, or DAB creates a second pipeline instead of merging.
+- **Alert values**: `on-update-failure`, `on-update-fatal-failure`, `on-flow-failure`, `on-update-success` (omit success for a scheduled pipeline to avoid noise).
+- **Verify the scoping** before relying on it:
+  ```bash
+  databricks bundle validate -t prd -o json   # notifications present
+  databricks bundle validate -t dev -o json   # notifications absent
+  ```
+
+> **Note**: This `notifications` block is for **SDP pipelines**, which run as standalone (often continuous) pipeline resources — no wrapping job. SSS runs as a **job** and uses a different schema; see [Email alerts (prd only)](#email-alerts-prd-only-1) under SSS below.
+
 ---
 
 ## SSS — Additional Options
@@ -287,6 +318,28 @@ resources:
         timezone_id: "America/Los_Angeles"
         pause_status: UNPAUSED
 ```
+
+### Email alerts (prd only)
+
+SSS runs as a **job**, so it uses the job `email_notifications` schema (keyed by run outcome) — *not* the pipeline `notifications` block used by SDP. As with SDP, scope it to prd only via a per-target `resources` override in `databricks.yml`:
+
+```yaml
+targets:
+  prd:
+    # ... existing prd config ...
+    resources:
+      jobs:
+        <source>_<source_type>_sss:      # must match the key in resources/sss.yml
+          email_notifications:
+            on_failure:
+              - secops@yourcompany.com
+            # on_success / on_start also available; on_duration_warning_threshold_exceeded
+            # requires a health rule. Omit on_success to avoid noise.
+```
+
+- **Job vs pipeline schema**: jobs use `email_notifications` with `on_start` / `on_success` / `on_failure` recipient lists. Pipelines (SDP) use `notifications` with `email_recipients` + `alerts`. Don't mix them.
+- **Per-target + key-match** rules are identical to the SDP case above: define it only under `prd`, and the job key must match `resources/sss.yml`.
+- **Task-level alternative**: `email_notifications` can also be set per-task inside the job for finer-grained alerts (e.g. only the gold task).
 
 ### Checkpoint volume
 
