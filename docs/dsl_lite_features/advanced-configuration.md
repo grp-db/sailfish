@@ -462,6 +462,64 @@ dbutils.fs.rm("/Volumes/dsl_lite/checkpoints/gold-network_activity", recurse=Tru
 
 ---
 
+## Reprocessing After Silver Schema Changes (Full Refresh)
+
+The [Checkpoint Resets](#checkpoint-resets-in-sdp-spark-declarative-pipeline) workflow above covers changes to **gold mappings only** — where Silver already contains every column Gold needs, so replaying Silver → Gold is enough.
+
+This scenario is different: you changed **Silver itself** — extracting *new* columns from Bronze, fixing Silver parsing, or adding fields to unmapped. A gold-only checkpoint reset will **not** work here, because replaying Silver → Gold cannot populate columns that Silver never extracted for the historical rows. Silver must be reprocessed from Bronze, which means a **full refresh of the Silver table**.
+
+### Do you even need to reprocess history?
+
+Decide this first — it determines whether you touch anything at all:
+
+- **New data only** — if you only need the new columns/mappings on data going forward, just **deploy the updated preset**. New Silver rows extract the new columns; new Gold rows get the fixed mappings; historical rows stay on the old version. No refresh, no deletes, no duplicates. *This is by far the simplest path — prefer it unless you specifically need historical data corrected.*
+- **Reprocess history** — if historical rows must be corrected too, follow the full-refresh procedure below.
+
+### Why full refresh (not a checkpoint reset) for Silver
+
+| Operation on Silver | Effect | Duplicates? |
+|---|---|---|
+| **Full refresh** | Truncates Silver, clears its checkpoint, rebuilds from Bronze with the new columns | No Silver duplicates (table was truncated) |
+| **Checkpoint reset** (`reset_checkpoint_selection`) | Keeps existing Silver rows, replays Bronze from v0 | **Yes** — Silver rows duplicated |
+
+So Silver uses **full refresh**. The duplicates then land in **Gold**: a full refresh of an upstream streaming table (Bronze or Silver) cascades downstream, and because Gold is an append-only sink (`create_sink` + `append_flow`), the cascade **re-appends the entire replayed history as new rows** — confirmed in testing. The sink has no truncate/merge semantics, so nothing removes the pre-existing rows; you get one full extra copy. Those Gold duplicates are removed by a version-scoped `DELETE` (see [Deleting Stale Records](#post-checkpoint-reset-deleting-stale-records-from-gold-tables) above for the statement).
+
+> **Scope the refresh to Silver only** (not Bronze) unless you specifically need to re-ingest source files. A Silver-only full refresh does **not** re-ingest Bronze — Bronze keeps its Auto Loader checkpoint and is untouched. Silver simply re-reads Bronze's existing Delta rows (a table-to-table read, not source ingestion) and rebuilds with the new columns. Only refresh Bronze if the raw source itself must be re-read.
+
+### Prerequisites
+
+- **Bronze must still retain the full history** you want back. A Silver full refresh replays from Bronze — if Bronze has been vacuumed or aged out, that data will not return. Sanity-check Bronze row counts / `DESCRIBE HISTORY` before truncating Silver.
+- Confirm you are the owner / run-as identity of the pipeline (same as any other update).
+
+### Procedure (per pipeline)
+
+Run this on **one pipeline first**, verify the full cycle, then repeat for the others. Do not fire all pipelines at once.
+
+1. **Update the preset and bump the version.** Make the Silver column/mapping/unmapped changes, and increment `metadata.log_version` (e.g. `azure@aad_signin:version@1.0` → `...@1.1`) so reprocessed Gold rows are distinguishable from the stale originals. Deploy the bundle to prd.
+2. **Full refresh Silver only.** In the SDP UI, select the Silver table and click **Full refresh** (leave Bronze alone). Or via the API:
+   ```bash
+   databricks pipelines start-update <pipeline-id> --json '{
+     "full_refresh_selection": ["<catalog>.<silver_schema>.<silver_table>"]
+   }'
+   ```
+   Silver truncates and rebuilds from Bronze with the new columns; the cascade re-appends Gold as the new version.
+3. **Wait for the update to finish and validate** the new-version Gold rows — new columns populated, mappings correct, expected row counts.
+4. **Delete the stale old-version Gold rows**, scoped by `metadata.log_version` (see [Deleting Stale Records](#post-checkpoint-reset-deleting-stale-records-from-gold-tables)):
+   ```sql
+   DELETE FROM <catalog>.<gold_schema>.<gold_table>
+   WHERE metadata.log_provider = 'azure'
+     AND metadata.log_name = 'aad_signin'
+     AND metadata.log_version = 'azure@aad_signin:version@1.0';
+   ```
+
+> ⚠️ **Order matters — delete *after* the refresh, not before.** Unlike the gold-only checkpoint-reset workflow (which deletes first), here the new data is produced by the refresh. Deleting the old version *before* a successful refresh would leave a coverage gap if the refresh fails. Delete only once the new-version rows are confirmed present.
+
+> ⚠️ **Gold *will* duplicate — the DELETE in step 4 is mandatory, not optional.** Confirmed in testing: whether you full-refresh **Silver only** or **Bronze and Silver together**, the cascade reaches the Gold sink and re-appends the entire history on top of the existing rows. The sink is append-only (`create_sink` + `append_flow`) — it has no truncate or merge semantics — so both the old-version and new-version copies coexist until you run the version-scoped `DELETE`. Skipping step 4 leaves every Gold row duplicated.
+
+> **Why duplicates happen at all — it's the sink, not full refresh in general.** DSL Lite writes Gold via a Delta **sink** (`create_sink` + `append_flow`) rather than a managed **streaming table** (`create_streaming_table`). This is deliberate: a sink lets *many independent pipelines* append into the same shared OCSF Gold table (e.g. `network_activity` fed by cisco, zeek, and aws pipelines at once), which a single-owner streaming table cannot do. The tradeoff is that a sink is **not** truncated by a full-refresh cascade — only re-appended to. If Gold were instead a streaming table, a full refresh would cascade down and **truncate + rebuild** it, producing no duplicates and making the step-4 `DELETE` unnecessary. So the manual cleanup here is the cost of Gold's shared-writer design, not a limitation of full refresh itself.
+
+---
+
 ## SSS Job Configuration
 
 ### Execution Options
