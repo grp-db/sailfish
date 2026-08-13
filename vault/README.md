@@ -97,5 +97,6 @@ See `.agents/skills/dsl-lite/references/9-data-policy.md` (Pattern B) for the fu
 | File | Purpose |
 |---|---|
 | `github_sync_guide.md` | Repo mirroring workflow for customer environments without GitHub access |
+| `vscode_databricks_setup.md` | Local-laptop VS Code + Databricks CLI setup (macOS & Windows) |
 | `DSL_Lite_Primer.html` | Customer-facing primer (HTML) |
 | `DSL Lite — Cybersecurity Data & AI Engineering Accelerator.pdf` | Customer-facing deck (PDF) |
