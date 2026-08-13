@@ -22,7 +22,7 @@ Each bundle deploys and operates independently — changes to one pipeline never
 
 ## Prerequisites
 
-- **Databricks CLI** ≥ 0.220 — [install](https://docs.databricks.com/dev-tools/cli/install.html)
+- **Databricks CLI** — **v1.0+ recommended**. All bundles set `engine: direct` (see [Deployment engine](#deployment-engine)); the direct engine and the `bundle deployment migrate` command require a recent CLI. [install](https://docs.databricks.com/dev-tools/cli/install.html)
 - **Authentication** — configure a CLI profile:
   ```bash
   databricks configure --profile DEFAULT
@@ -65,6 +65,49 @@ include:
   # - resources/sss.yml
   # - resources/db.yml
 ```
+
+---
+
+## Deployment engine
+
+Every bundle sets `engine: direct` in the `bundle:` block of its `databricks.yml`:
+
+```yaml
+bundle:
+  name: dsl_lite_<source>_<source_type>
+  engine: direct
+```
+
+The **direct** engine deploys resources straight through the Databricks REST APIs instead of Terraform — no `terraform` binary or provider download, so deploys are faster and work in locked-down networks with no egress to the HashiCorp/Terraform registry. It is the CLI default on v1.12+, but every bundle pins it explicitly so behavior is identical regardless of which CLI version deploys it.
+
+New bundles scaffolded from `bundles/templates/` or the [New Preset Bundle notebook](../../vault/new_preset_bundle.py) include it automatically — nothing extra to do.
+
+### Converting an existing (Terraform-deployed) bundle
+
+If a bundle was already deployed with the older Terraform engine, adding `engine: direct` alone is **not** enough — you must convert the deployment state so the direct engine *adopts* the existing resources by ID instead of recreating them. (Recreating a pipeline would give it a brand-new pipeline ID and lose its update history.)
+
+```bash
+cd bundles/<collection>/<source>/<source_type>
+
+# 1. Ensure engine: direct is set in databricks.yml (already set in all shipped bundles)
+
+# 2. Convert the Terraform state to a direct-engine state file — local only, nothing deployed yet
+databricks bundle deployment migrate -t <target>
+
+# 3. (optional) Preview — confirm resources are UPDATE, not CREATE
+databricks bundle plan -t <target>
+
+# 4. Finalize — pushes the new state (resources.json) to the workspace
+databricks bundle deploy -t <target>
+```
+
+`bundle deployment migrate` reads resource IDs from the existing Terraform state and writes a direct-engine state file (`resources.json`) with the same lineage — it does **not** touch deployed resources. After the finalizing `deploy`, subsequent deploys use the direct engine automatically.
+
+**Notes:**
+- **Run it per target.** State is stored per-target in each workspace, so migrate + deploy once for every target you previously deployed with Terraform (`dev`, `stg`, `prd`) in its respective workspace.
+- **CLI version matters in the environment you deploy from.** `bundle deployment migrate` requires CLI **v1.0+**. If you deploy from a Databricks cluster terminal, check `databricks -v` *there*, not just on your laptop.
+- **Never-deployed bundles need nothing.** A bundle scaffolded but never `deploy`ed has no Terraform state to migrate — just `databricks bundle deploy` and it uses the direct engine from the start.
+- **Verify after:** `databricks bundle summary -t <target>` — the pipeline ID should be unchanged.
 
 ---
 

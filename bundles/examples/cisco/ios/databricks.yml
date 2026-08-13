@@ -8,6 +8,13 @@
 
 bundle:
   name: dsl_lite_cisco_ios
+  # ── Deployment engine ──────────────────────────────────────────────────────
+  # `direct` deploys resources straight through the Databricks REST APIs — no
+  # Terraform binary or provider download. This is faster and, crucially, works
+  # in locked-down networks with no egress to the HashiCorp/Terraform registry.
+  # It is the CLI default on v1.12+, but we pin it explicitly so behavior is the
+  # same no matter which CLI version deploys the bundle.
+  engine: direct
 
 # ── Execution mode ─────────────────────────────────────────────────────────────
 # Option 1: SDP — Lakeflow Spark Declarative Pipeline (recommended, serverless)
