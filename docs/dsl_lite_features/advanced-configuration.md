@@ -355,6 +355,91 @@ DIFFERENT_DELTA_TABLE_READ_BY_STREAMING_SOURCE
 
 This is expected — the flow's checkpoint still remembers the old source table's ID. **Do not run a Full Refresh**, which truncates the table and discards the data you just migrated. Instead, follow [Checkpoint Resets in SDP](#checkpoint-resets-in-sdp-spark-declarative-pipeline) below to clear just that flow's checkpoint while preserving the table's existing rows.
 
+### After Splitting: Duplicate Gold Records from History Replay
+
+When you **split** one pipeline into several (e.g. a combined `zscaler_zia` pipeline into separate `web`, `firewall`, and `dns` pipelines), each new pipeline gets a **brand-new Gold flow with an empty checkpoint**. Unlike Silver streaming tables — whose ownership (and checkpoint) can be moved with `ALTER TABLE ... SET TBLPROPERTIES` — **Gold is a Delta sink (`create_sink` + `append_flow`), not an ownable table, so its checkpoint cannot be carried over to the new pipeline.**
+
+A fresh Gold flow reads its Silver source from **Delta version 0**, replaying the *entire* Silver history — including rows the retired pipeline's Gold flow already wrote — and re-appends them into the shared OCSF Gold table. The result is **duplicate Gold rows carrying the old source path**, each with a fresh `dsl_id` (so they are not detectable as duplicates by `dsl_id`).
+
+#### Prevention: `startingVersion` on the Gold read
+
+Set `startingVersion` (or `startingTimestamp`) on the new Gold transform block so the fresh flow begins at Silver's *current* version instead of replaying from 0:
+
+```yaml
+gold:
+  - name: http_activity
+    flow_name: http_activity_web
+    input: zscaler_web_silver
+    startingVersion: 1234          # Silver's current version at split time
+    fields:
+      - name: http_request.http_method
+        from: web_reqmethod
+      # ... rest of fields unchanged
+```
+
+Use `startingTimestamp: "2026-07-08T00:00:00Z"` as an alternative (if both are set, `startingVersion` wins). Find the version to use right before the first run of the new pipeline:
+
+```sql
+DESCRIBE HISTORY <catalog>.<silver_schema>.zscaler_web_silver LIMIT 1;
+-- use the `version` from the latest (top) row
+```
+
+> ⚠️ ***`startingVersion` / `startingTimestamp` only take effect on a fresh checkpoint.*** They are read once, when a flow first initializes with no existing checkpoint. If the Gold flow has **already run** (checkpoint exists), these options are silently ignored — set them **before** the new pipeline's first run. Existing presets that omit both keys are completely unaffected (the read is identical to before).
+
+#### Cleanup: If Duplicates Already Landed
+
+If the replay already happened, first confirm it and scope the damage, then delete only the re-ingested copy. `raw_data` is a VARIANT wrapping JSON-as-string, so the original source path must be extracted with `parse_json(raw_data::string):source::string`.
+
+**1. Is the flow still actively writing duplicates?** (If so, stop the pipeline first — deleting now just races the stream.)
+
+```sql
+SELECT
+  MAX(metadata.processed_time)                                              AS latest_old_path_write,
+  timestampdiff(MINUTE, MAX(metadata.processed_time), current_timestamp()) AS mins_since_last,
+  COUNT(*)                                                                  AS old_path_rows
+FROM <catalog>.<gold_schema>.<gold_table>
+WHERE parse_json(raw_data::string):source::string LIKE '%<old_path_fragment>%';
+```
+
+**2. Confirm two distinct `processed_time` clusters** (original rows vs. recent backfill):
+
+```sql
+SELECT
+  DATE(metadata.processed_time)               AS processed_day,
+  parse_json(raw_data::string):source::string AS src_path,
+  COUNT(*)                                    AS rows
+FROM <catalog>.<gold_schema>.<gold_table>
+WHERE metadata.log_provider = '<provider>'
+GROUP BY 1, 2
+ORDER BY processed_day DESC;
+```
+
+**3. Prove they are logical duplicates on a business key** (`dsl_id` differs per write, so group by event content):
+
+```sql
+SELECT
+  time, src_endpoint.ip, user.name, url.text,   -- adjust to populated OCSF columns
+  COUNT(*)               AS copies,
+  COUNT(DISTINCT dsl_id) AS distinct_dsl_ids
+FROM <catalog>.<gold_schema>.<gold_table>
+WHERE metadata.log_provider = '<provider>'
+GROUP BY time, src_endpoint.ip, user.name, url.text
+HAVING COUNT(*) > 1
+ORDER BY copies DESC
+LIMIT 50;
+```
+
+**4. Delete only the re-ingested copy**, scoped by `processed_time` so the originals survive. **Stop the pipeline first** and use the boundary identified in step 2:
+
+```sql
+DELETE FROM <catalog>.<gold_schema>.<gold_table>
+WHERE metadata.log_provider = '<provider>'
+  AND parse_json(raw_data::string):source::string LIKE '%<old_path_fragment>%'
+  AND metadata.processed_time >= '<backfill_start_timestamp>';   -- only the recent replay
+```
+
+> ⚠️ Do **not** delete purely on the old source path — that would also remove the legitimate original rows the retired pipeline wrote. The `processed_time` bound is what distinguishes the duplicate backfill from the originals.
+
 ---
 
 ## Checkpoint Resets in SDP (Spark Declarative Pipeline)
