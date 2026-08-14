@@ -331,25 +331,19 @@ gold:
       - name: http_request.user_agent
         expr: NULLIF(user_agent, '-')
       - name: http_request.length
-        expr: TRY_CAST(received_bytes AS BIGINT)
-      - name: http_request.uid
-        expr: NULLIF(trace_id, '-')
-      - name: http_request.url.text
+        expr: TRY_CAST(received_bytes AS INT)
+      # http_request.url is a STRING in the http_activity table — this is the OCSF DDL
+      # (create_ocsf_tables.py) and the convention every other http_activity preset follows
+      # (cloudflare@http_requests, zscaler@zia, aws@waf, microsoft@defender_xdr). Emit the full
+      # URL as a scalar; a url sub-struct fails Delta schema merge ("failed to merge fields url").
+      # The parsed host is carried by dst_endpoint.hostname (below); trace_id → metadata.uid only
+      # (http_request has no uid sub-field, so mapping one also breaks the merge).
+      - name: http_request.url
         expr: NULLIF(url, '')
-      - name: http_request.url.scheme
-        expr: NULLIF(REGEXP_EXTRACT(url, '^([a-zA-Z][a-zA-Z0-9+.-]*)://', 1), '')
-      - name: http_request.url.hostname
-        expr: NULLIF(REGEXP_EXTRACT(url, '://([^:/?#]+)', 1), '')
-      - name: http_request.url.port
-        expr: TRY_CAST(REGEXP_EXTRACT(url, '://[^/?#]+:(\\d+)', 1) AS INT)
-      - name: http_request.url.path
-        expr: NULLIF(REGEXP_EXTRACT(url, '://[^/?#]+(/[^?#]*)', 1), '')
-      - name: http_request.url.query_string
-        expr: NULLIF(REGEXP_EXTRACT(url, '\\?([^#]*)', 1), '')
       - name: http_response.code
         expr: TRY_CAST(elb_status_code AS INT)
       - name: http_response.length
-        expr: TRY_CAST(sent_bytes AS BIGINT)
+        expr: TRY_CAST(sent_bytes AS INT)
       - name: http_response.latency
         expr: |
           CAST(ROUND(1000 * (
@@ -414,7 +408,7 @@ gold:
             array(
               named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(client_ip, '')),
               named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname', 'value', NULLIF(domain_name, '-')),
-              named_struct('name', 'http_request.url.text', 'type', 'URL String', 'value', NULLIF(url, '')),
+              named_struct('name', 'http_request.url', 'type', 'URL String', 'value', NULLIF(url, '')),
               named_struct('name', 'http_request.user_agent', 'type', 'User Agent', 'value', NULLIF(user_agent, '-'))
             ),
             x -> x.value IS NOT NULL
