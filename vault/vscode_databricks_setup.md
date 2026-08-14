@@ -11,6 +11,7 @@ Authentication uses **OAuth (user-to-machine)** throughout — do not use person
 ## Prerequisites
 
 - VS Code installed
+- **Git** installed and a **GitHub account** with access to the repo — see [§6 Git integration](#6-git-integration-in-vs-code)
 - Your Databricks **workspace URL** (e.g. `https://your-workspace.cloud.databricks.com` or `https://adb-1234567890123456.7.azuredatabricks.net`)
 - Access to a cluster or SQL warehouse in that workspace
 
@@ -114,6 +115,116 @@ In VS Code, open a `.py` file and use **Run on Databricks** — it should sync a
 
 ---
 
+## 6. Git integration in VS Code
+
+VS Code has **built-in Git support** (the **Source Control** panel) — clone the repo and stage/commit/push/pull without leaving the editor. This is separate from the Databricks auth above and from [`github_sync_guide.md`](github_sync_guide.md) (which covers command-line git in an ephemeral **cluster** terminal). Use this section for the local-laptop workflow.
+
+### 6.1 Install Git
+
+VS Code drives the system `git` binary.
+
+**macOS** — either method works:
+
+*Xcode Command Line Tools (simplest, no Homebrew):*
+
+```bash
+git --version            # if Git is missing, macOS pops up an installer for the Command Line Tools
+xcode-select --install   # or trigger that installer explicitly
+```
+
+*Homebrew (newer Git version):*
+
+```bash
+brew install git
+```
+
+> Apple Silicon note: Homebrew installs to `/opt/homebrew/bin` (Intel: `/usr/local/bin`). If `git --version` still shows the older Apple-supplied Git after `brew install git`, your shell profile needs Homebrew on PATH — run `eval "$(/opt/homebrew/bin/brew shellenv)"` and add it to `~/.zprofile`.
+
+First-time gotcha: if Git prints *"agreeing to the Xcode license"*, run `sudo xcodebuild -license` (or `sudo xcodebuild -license accept`) once. After a macOS major update you may need to re-run `xcode-select --install`.
+
+Then verify in a fresh terminal:
+
+```bash
+git --version
+```
+
+**Windows** — either method works; the official installer is the most reliable:
+
+*Official installer (recommended):*
+
+1. Download the 64-bit installer from <https://git-scm.com/download/win>.
+2. Run it. Defaults are fine **except one screen** — *"Adjusting your PATH environment"*: choose **"Git from the command line and also from 3rd-party software"** (the recommended middle option). ⚠️ This is the make-or-break choice: it puts `git` on PATH so **PowerShell and VS Code** can find it. The *"Git Bash only"* option installs Git but does **not** add it to PATH — that's the classic "installed but not detected" symptom.
+3. No admin rights? The installer offers a **per-user** install — pick that.
+
+*winget (Windows 10/11):*
+
+```powershell
+winget install --id Git.Git -e
+```
+
+If `winget` isn't recognized, install **App Installer** from the Microsoft Store (it provides winget), or use the official installer above.
+
+Then **close every terminal and VS Code**, reopen a fresh PowerShell (PATH refresh), and verify:
+
+```powershell
+git --version
+```
+
+Restart VS Code after installing so it detects Git. Verify inside VS Code: Command Palette (`Cmd/Ctrl+Shift+P`) → **Git: Show Git Output** — there should be no "git not found" error.
+
+### 6.2 Sign in to GitHub (built-in OAuth — preferred)
+
+Like the Databricks auth above, prefer **OAuth over a PAT**. VS Code has native GitHub sign-in:
+
+1. Click the **Accounts** icon (bottom-left of the Activity Bar) → **Sign in with GitHub…** (or just run a Git action that needs auth — VS Code prompts).
+2. A browser opens → authorize **Visual Studio Code** → it redirects back and stores the credential in the OS keychain.
+3. HTTPS push/pull to any repo you can access now works — no token to manage.
+
+> **Alternatives:**
+> - **SSH** (if your org requires it): `ssh-keygen -t ed25519 -C "<email>"`, add the public key at GitHub → *Settings → SSH and GPG keys*, then clone with the `git@github.com:...` URL. VS Code uses your SSH agent automatically.
+> - **Git Credential Manager**: Git for Windows ships GCM, which pops a browser login on first push. On macOS the credential lives in the login Keychain.
+
+### 6.3 Clone the repo
+
+**Option A — from VS Code:**
+
+1. Command Palette → **Git: Clone**.
+2. Paste the URL — e.g. `https://github.com/grp-db/dsl_lite.git` (or your customer/`origin` repo).
+3. Choose a local folder → **Open** the cloned repo when prompted.
+
+**Option B — terminal:**
+
+```bash
+git clone https://github.com/grp-db/dsl_lite.git
+code dsl_lite
+```
+
+### 6.4 Set your commit identity (first time on a machine)
+
+```bash
+git config --global user.name  "<Your Name>"
+git config --global user.email "<you@company.com>"
+```
+
+### 6.5 Everyday flow — the Source Control panel
+
+Open it with the branch/Source Control icon or `Cmd/Ctrl+Shift+G`. It lists every changed file.
+
+| Action | How |
+|---|---|
+| **Stage** | Hover a file → `+`, or **Stage All Changes** |
+| **Commit** | Type a message → the **✓** button (or `Cmd/Ctrl+Enter`) |
+| **Push / Pull / Sync** | The **`⋯`** menu → **Push** / **Pull**, or the sync (↻) indicator in the status bar |
+| **Branch** | Click the branch name in the bottom-left status bar → **Create new branch…** or switch |
+
+> Create a branch for your changes unless your workflow deliberately pushes straight to `main`. The status-bar branch name always shows where a commit will land — check it before committing.
+
+### 6.6 (Optional) GitHub Pull Requests extension
+
+Install **GitHub Pull Requests** (`github.vscode-pull-request-github`) to open and review PRs inside VS Code. After install, sign in when prompted — a **GitHub** view appears in the Activity Bar, and you can create a PR from the current branch.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -124,6 +235,11 @@ In VS Code, open a `.py` file and use **Run on Databricks** — it should sync a
 | Extension can't find the CLI | Confirm `databricks -v` works in a plain terminal, then restart VS Code |
 | Marketplace blocked | Install the extension from a `.vsix` (see step 2 note) |
 | OAuth browser callback hangs | Ensure port `8020` is free (`lsof -i :8020` on macOS); close whatever holds it and retry |
+| Source Control panel says "no source control providers" | Git isn't installed or isn't on PATH — install Git (§6.1) and restart VS Code |
+| Git output shows "git not found" | Set `git.path` in Settings to the git binary (Windows: `C:\Program Files\Git\cmd\git.exe`), or reinstall Git and restart VS Code |
+| Windows: `git` not recognized right after install | Reopen the terminal/VS Code (PATH refresh). If it persists, re-run the installer and pick **"Git from the command line and also from 3rd-party software"** on the PATH screen |
+| Push rejected / repeated auth prompt | Accounts icon → sign out of GitHub → sign back in (§6.2); or clear stale creds in Keychain / Credential Manager |
+| Commits show the wrong author | Re-set `git config --global user.name` / `user.email` (§6.4) |
 
 ---
 
