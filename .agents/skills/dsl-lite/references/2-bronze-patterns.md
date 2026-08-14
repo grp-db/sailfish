@@ -31,6 +31,7 @@ Do not add extra columns (e.g. `host`, `query`, extracted fields) to bronze `pre
 |--------|--------|-------------|
 | JSON / JSONL | `loadAsSingleVariant: true` | `data VARIANT` — entire record as Variant |
 | CSV with header + variable columns | `loadAsSingleVariant: true` | `data VARIANT` — row as named-key Variant (keys = header column names) |
+| CSV **without** header (fixed-order positional text) | `loadAsSingleVariant: true` + `header: "false"` | `data VARIANT` — row as Variant keyed **positionally**: `_c0`, `_c1`, … (0-indexed, `_c0` = first field) |
 | Avro (Event Hubs capture) — JSON payload in a binary `Body` field | `bodyField: Body` | `data VARIANT` — Body cast to STRING then parsed as JSON |
 | Text / Syslog | omit both | `value STRING` — raw line |
 | CSV with header (fixed known columns) | omit (use `cloudFiles.header: true`) | named columns |
@@ -71,6 +72,40 @@ Silver then extracts by header name regardless of column order or which optional
 - name: vpc_id
   expr: NULLIF(try_variant_get(data, '$.vpc-id', 'string'), '-')   # NULL on v2-only logs
 ```
+
+**Headerless positional CSV** — for delimited *text* logs with a fixed field **order** but **no header row** (e.g. AWS ELB/ALB access logs). Set `header: "false"` alongside `loadAsSingleVariant: true`: Spark names columns positionally and the engine packs the row into `data VARIANT` keyed `_c0, _c1, …` (0-indexed; `_c0` = first field). This is the headerless twin of the header-CSV pattern above — same mechanism, positional keys instead of named ones.
+
+```yaml
+autoloader:
+  format: csv
+  options:
+    sep: " "          # field delimiter
+    header: "false"   # no header row → positional _c0, _c1, … keys
+    quote: "\""       # keep quoted fields that contain the delimiter intact (e.g. an ALB request line)
+
+bronze:
+  name: aws_elb_alb_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('elb_alb' AS STRING) AS sourcetype
+      - TRY_CAST(try_variant_get(data, "$['_c1']", 'STRING') AS TIMESTAMP) AS time   # field 2
+      - "data"
+```
+
+Silver reads each field by position. Use **bracket notation** `"$['_cN']"` (leading-underscore keys) rather than dot notation:
+```yaml
+- name: lb_type
+  expr: try_variant_get(data, "$['_c0']", 'STRING')   # field 1
+- name: elb_status_code
+  expr: try_variant_get(data, "$['_c8']", 'STRING')   # field 9
+```
+
+**Why this over a positional regex** (the alternative for delimited text): vendors append new fields to the END of the line over time — those map to higher `_cN` automatically, and missing trailing columns on older logs return `NULL`, so there is no optional-regex-group juggling. It also avoids repeating one giant positional regex per field. Confirmed on a live pipeline. Reference preset: `pipelines/starters/aws@elb_alb.yaml`.
+
+---
 
 **Azure Activity Logs via Avro** (complete bronze config — Event Hubs Avro capture where `Body` is a binary field containing a JSON event):
 ```yaml

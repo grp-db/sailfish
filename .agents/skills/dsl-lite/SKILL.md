@@ -333,7 +333,7 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-n
 ## Critical Rules
 
 - **Identity block is required on every preset** — `name`, `title`, `description`, and `author` must all appear at the top of `preset.yaml`. Attribution (`author`) is not optional.
-- **`loadAsSingleVariant: true`** — JSON or CSV-with-header sources. Stores the entire record as VARIANT in `data`; silver uses `try_variant_get`. For CSV: keys are the header column names — useful when the column set is user-configurable (e.g. AWS VPC Flow Logs v2–v10). Never use for text/syslog — the `value` column won't exist.
+- **`loadAsSingleVariant: true`** — JSON or CSV sources. Stores the entire record as VARIANT in `data`; silver uses `try_variant_get`. For CSV **with a header**, keys are the header column names — useful when the column set is user-configurable (e.g. AWS VPC Flow Logs v2–v10). For CSV **without a header** (`header: "false"`), keys are positional `_c0, _c1, …` — use this for fixed-order delimited *text* logs (e.g. AWS ALB access logs; silver reads `try_variant_get(data, "$['_c0']", ...)`); see ref 2. Never use for text/syslog you intend to regex from `value` — the `value` column won't exist.
 - **`"on"` must be quoted** in YAML — unquoted `on` is parsed as boolean `True`
 - **Double backslashes in regex** — YAML unquoted strings and `|` block scalars: `\\d`, `\\S`, `\\w`. Avoid double-quoted YAML strings for regex (requires `\\\\d`)
 - **`TRY_CAST` for string→type conversions** — returns NULL on failure; use plain `CAST` only for safe conversions (literals, int→string)
