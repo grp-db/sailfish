@@ -90,6 +90,9 @@ bronze:
 silver:
   transform:
     - name: aws_elb_alb_silver
+      # clusterBy is honored in SSS mode only. In SDP mode the sink ignores it — after the
+      # pipeline first creates the table, cluster it explicitly:
+      #   ALTER TABLE <catalog>.<silver_database>.aws_elb_alb_silver CLUSTER BY (time)
       clusterBy: [time]
       # Content guard (defense-in-depth with the pathGlobFilter above): field 1 (_c0) of an
       # ALB *access* log is always one of these six connection types. Any stray connection-log,
