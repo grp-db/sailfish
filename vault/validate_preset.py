@@ -181,7 +181,13 @@ def main(paths: list[Path]) -> int:
 
     for path in paths:
         total += 1
-        rel = path.relative_to(REPO_ROOT)
+        # Display a repo-relative path when possible. Resolve both sides first so a
+        # relative argument (e.g. "pipelines/starters/x.yaml", as the usage docstring
+        # shows) works, and fall back to the given path if it's outside the repo.
+        try:
+            rel = path.resolve().relative_to(REPO_ROOT.resolve())
+        except ValueError:
+            rel = path
         errors = validate_preset(path)
         if errors:
             failed += 1
