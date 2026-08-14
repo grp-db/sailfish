@@ -1,0 +1,448 @@
+# AWS ALB (Elastic Load Balancing — Application Load Balancer) access logs → OCSF (HTTP Activity)
+#
+# Naming: "Application Load Balancer" (ALB) is one load-balancer type under the AWS
+# "Elastic Load Balancing" (ELB) service. There is no "access load balancer" — "access
+# logs" is simply the name of the log feature. So: service = Elastic Load Balancing,
+# balancer = Application Load Balancer, feature = access logs.
+#
+# Format: space-delimited text, one request/connection per line, up to 34 positional fields.
+#         There is NO header row. Quoted fields (request line, user_agent, trace_id, actions,
+#         …) may contain spaces; unset fields are logged as a literal "-".
+#
+# Parsing approach: rather than a giant positional regex repeated per field, we let Auto
+# Loader parse each line as a headerless, space-separated CSV and store the whole row as a
+# single VARIANT (`loadAsSingleVariant: true` → Auto Loader's singleVariantColumn). With
+# `header: false`, CSV columns are named positionally as `_c0, _c1, … _c33`, so silver just
+# reads `try_variant_get(data, "$['_cN']", 'STRING')`. The CSV quote char (") keeps quoted
+# fields that contain spaces intact.
+#
+# AWS appends new fields to the END of the line over time. This approach handles that for
+# free: a missing column (e.g. the newest `ip_address` on older logs) simply returns NULL
+# from try_variant_get — no optional-regex-group gymnastics.
+#
+# Field order (1-based position → 0-based CSV column):
+#   1  type                     _c0      18 "trace_id"                 _c17
+#   2  time                     _c1      19 "domain_name"              _c18
+#   3  elb                      _c2      20 "chosen_cert_arn"          _c19
+#   4  client:port              _c3      21 matched_rule_priority      _c20
+#   5  target:port              _c4      22 request_creation_time      _c21
+#   6  request_processing_time  _c5      23 "actions_executed"         _c22
+#   7  target_processing_time   _c6      24 "redirect_url"             _c23
+#   8  response_processing_time _c7      25 "error_reason"             _c24
+#   9  elb_status_code          _c8      26 "target:port_list"         _c25
+#  10  target_status_code       _c9      27 "target_status_code_list"  _c26
+#  11  received_bytes           _c10     28 "classification"           _c27
+#  12  sent_bytes               _c11     29 "classification_reason"    _c28
+#  13  "request"                _c12     30 conn_trace_id              _c29
+#  14  "user_agent"             _c13     31 "transformed_host"         _c30
+#  15  ssl_cipher               _c14     32 "transformed_uri"          _c31
+#  16  ssl_protocol             _c15     33 "request_transform_status" _c32
+#  17  target_group_arn         _c16     34 ip_address (LB node IP)    _c33   ← newest field
+#
+# Covers: HTTP / HTTPS / HTTP2 (h2) / WebSocket (ws,wss) / gRPC (grpcs) requests.
+# Documentation: https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html#access-log-file-format
+
+name: aws_elb_alb
+title: "AWS ELB — Application Load Balancer"
+description: "AWS Application Load Balancer access logs (part of Elastic Load Balancing). Space-delimited text from S3, parsed as a headerless space-separated CSV into OCSF HTTP Activity. Useful for web traffic analysis, error-rate / latency monitoring, and detecting scanning or WAF-blocked requests."
+author: "grp"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/alb/   # CHANGE ME! /Volumes/<catalog>/<schema>/raw/aws/alb/
+  format: csv
+  options:
+    sep: " "          # ALB fields are single-space delimited
+    header: "false"   # no header row → columns become _c0, _c1, …
+    quote: "\""       # keep quoted fields (request line, user_agent, …) that contain spaces intact
+    # ELB delivers every balancer type AND log kind under the same
+    # .../elasticloadbalancing/<region>/... prefix, so filter by filename token:
+    #   ALB access log     : {account}_elasticloadbalancing_{region}_app.{lb}_..._.log.gz   ← want
+    #   ALB connection log : conn_log_{account}_elasticloadbalancing_{region}_app.{lb}_...   (15-field TLS)
+    #   NLB access log     : {account}_elasticloadbalancing_{region}_net.{lb}_..._.log.gz
+    #   Classic (CLB) log  : {account}_elasticloadbalancing_{region}_{lb-name}_..._.log
+    # ALB *connection* logs ALSO contain "elasticloadbalancing" AND "app.", so those tokens alone
+    # are not enough — connection logs differ only by the leading "conn_log_" prefix. ALB *access*
+    # log names always BEGIN with the account-id digits, so the leading [0-9] anchor is what
+    # excludes connection logs ("conn_log_..."); the "_app." token then excludes NLB ("net.") and
+    # CLB (no token). pathGlobFilter matches the file name (leaf). Remove if this path only ever
+    # receives ALB access logs.
+    #   matches: 123456789012_elasticloadbalancing_us-east-1_app.my-lb...log.gz
+    #   skips:   conn_log_...app...  |  ..._net...  |  ..._my-clb_...
+    pathGlobFilter: "[0-9]*_elasticloadbalancing_*_app.*"
+
+bronze:
+  name: aws_elb_alb_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  # No native per-request UID that is guaranteed unique across LB nodes, so eventId is
+  # omitted (engine falls back to a random suffix). The X-Amzn-Trace-Id (field 18) is
+  # per-request and is mapped to metadata.uid in gold as a correlation handle.
+  preTransform:
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('elb_alb' AS STRING) AS sourcetype
+      # Field 2 (_c1) is the ISO-8601 time the LB generated the response, e.g.
+      # 2018-07-02T22:23:00.186641Z — TRY_CAST parses the fractional seconds + 'Z'.
+      - TRY_CAST(try_variant_get(data, "$['_c1']", 'STRING') AS TIMESTAMP) AS time
+      - "data"
+
+silver:
+  transform:
+    - name: aws_elb_alb_silver
+      clusterBy: [time]
+      # Content guard (defense-in-depth with the pathGlobFilter above): field 1 (_c0) of an
+      # ALB *access* log is always one of these six connection types. Any stray connection-log,
+      # NLB, or CLB line that slips past the glob has a different field 1 (a timestamp, "tls",
+      # etc.) and is dropped here rather than producing NULL-time / garbage http_activity rows.
+      filter: data is not null AND try_variant_get(data, "$['_c0']", 'STRING') IN ('http', 'https', 'h2', 'ws', 'wss', 'grpcs')
+      fields:
+        # -------- Positional fields (raw string values; '-' means "unset") --------
+        - name: lb_type
+          expr: try_variant_get(data, "$['_c0']", 'STRING')
+        - name: lb_name
+          expr: try_variant_get(data, "$['_c2']", 'STRING')
+        # client:port (field 4) → ip + port. Greedy ^(.+): handles IPv6 clients (colons in IP).
+        - name: client_ip
+          expr: REGEXP_EXTRACT(try_variant_get(data, "$['_c3']", 'STRING'), '^(.+):\\d+$', 1)
+        - name: client_port
+          expr: TRY_CAST(REGEXP_EXTRACT(try_variant_get(data, "$['_c3']", 'STRING'), ':(\\d+)$', 1) AS INT)
+        # target:port (field 5) is '-' when the LB couldn't dispatch to a target.
+        - name: target_ip
+          expr: REGEXP_EXTRACT(try_variant_get(data, "$['_c4']", 'STRING'), '^(.+):\\d+$', 1)
+        - name: target_port
+          expr: TRY_CAST(REGEXP_EXTRACT(try_variant_get(data, "$['_c4']", 'STRING'), ':(\\d+)$', 1) AS INT)
+        - name: request_processing_time
+          expr: try_variant_get(data, "$['_c5']", 'STRING')
+        - name: target_processing_time
+          expr: try_variant_get(data, "$['_c6']", 'STRING')
+        - name: response_processing_time
+          expr: try_variant_get(data, "$['_c7']", 'STRING')
+        - name: elb_status_code
+          expr: try_variant_get(data, "$['_c8']", 'STRING')
+        - name: target_status_code
+          expr: try_variant_get(data, "$['_c9']", 'STRING')
+        - name: received_bytes
+          expr: try_variant_get(data, "$['_c10']", 'STRING')
+        - name: sent_bytes
+          expr: try_variant_get(data, "$['_c11']", 'STRING')
+        # request line (field 13): "<method> <url> <http-version>"
+        - name: request_line
+          expr: try_variant_get(data, "$['_c12']", 'STRING')
+        - name: http_method
+          expr: REGEXP_EXTRACT(try_variant_get(data, "$['_c12']", 'STRING'), '^(\\S+)', 1)
+        - name: url
+          expr: REGEXP_EXTRACT(try_variant_get(data, "$['_c12']", 'STRING'), '^\\S+\\s+(\\S+)', 1)
+        - name: http_version
+          expr: REGEXP_EXTRACT(try_variant_get(data, "$['_c12']", 'STRING'), '(\\S+)$', 1)
+        - name: user_agent
+          expr: try_variant_get(data, "$['_c13']", 'STRING')
+        - name: ssl_cipher
+          expr: try_variant_get(data, "$['_c14']", 'STRING')
+        - name: ssl_protocol
+          expr: try_variant_get(data, "$['_c15']", 'STRING')
+        - name: target_group_arn
+          expr: try_variant_get(data, "$['_c16']", 'STRING')
+        - name: trace_id
+          expr: try_variant_get(data, "$['_c17']", 'STRING')
+        - name: domain_name
+          expr: try_variant_get(data, "$['_c18']", 'STRING')
+        - name: chosen_cert_arn
+          expr: try_variant_get(data, "$['_c19']", 'STRING')
+        - name: matched_rule_priority
+          expr: try_variant_get(data, "$['_c20']", 'STRING')
+        - name: request_creation_time
+          expr: try_variant_get(data, "$['_c21']", 'STRING')
+        - name: actions_executed
+          expr: try_variant_get(data, "$['_c22']", 'STRING')
+        - name: redirect_url
+          expr: try_variant_get(data, "$['_c23']", 'STRING')
+        - name: error_reason
+          expr: try_variant_get(data, "$['_c24']", 'STRING')
+        - name: target_port_list
+          expr: try_variant_get(data, "$['_c25']", 'STRING')
+        - name: target_status_code_list
+          expr: try_variant_get(data, "$['_c26']", 'STRING')
+        - name: classification
+          expr: try_variant_get(data, "$['_c27']", 'STRING')
+        - name: classification_reason
+          expr: try_variant_get(data, "$['_c28']", 'STRING')
+        - name: conn_trace_id
+          expr: try_variant_get(data, "$['_c29']", 'STRING')
+        - name: transformed_host
+          expr: try_variant_get(data, "$['_c30']", 'STRING')
+        - name: transformed_uri
+          expr: try_variant_get(data, "$['_c31']", 'STRING')
+        - name: request_transform_status
+          expr: try_variant_get(data, "$['_c32']", 'STRING')
+        # Field 34 — IP of the LB node that handled the request (newest field; NULL on
+        # older logs that predate it, which is fine).
+        - name: ip_address
+          expr: try_variant_get(data, "$['_c33']", 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+gold:
+  # Note: clusterBy is supported in SSS mode only. For SDP, run ALTER TABLE after pipeline creation:
+  #   ALTER TABLE <catalog>.<database>.http_activity CLUSTER BY (time, http_request.url.hostname)
+  - name: http_activity
+    input: aws_elb_alb_silver
+    # clusterBy: ["time", "http_request.url.hostname"]  # SSS mode only
+    fields:
+      - name: time
+        from: time
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4002 AS INT)
+      - name: class_name
+        literal: HTTP Activity
+      - name: activity_id
+        expr: |
+          CAST(CASE UPPER(http_method)
+            WHEN 'CONNECT' THEN 1
+            WHEN 'DELETE'  THEN 2
+            WHEN 'GET'     THEN 3
+            WHEN 'HEAD'    THEN 4
+            WHEN 'OPTIONS' THEN 5
+            WHEN 'POST'    THEN 6
+            WHEN 'PUT'     THEN 7
+            WHEN 'TRACE'   THEN 8
+            WHEN 'PATCH'   THEN 9
+            WHEN ''        THEN 0
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE UPPER(http_method)
+            WHEN 'CONNECT' THEN 'Connect'
+            WHEN 'DELETE'  THEN 'Delete'
+            WHEN 'GET'     THEN 'Get'
+            WHEN 'HEAD'    THEN 'Head'
+            WHEN 'OPTIONS' THEN 'Options'
+            WHEN 'POST'    THEN 'Post'
+            WHEN 'PUT'     THEN 'Put'
+            WHEN 'TRACE'   THEN 'Trace'
+            WHEN 'PATCH'   THEN 'Patch'
+            WHEN ''        THEN 'Unknown'
+            ELSE 'Other'
+          END
+      - name: type_uid
+        expr: |
+          CAST(4002 * 100 + CASE UPPER(http_method)
+            WHEN 'CONNECT' THEN 1 WHEN 'DELETE' THEN 2 WHEN 'GET' THEN 3 WHEN 'HEAD' THEN 4
+            WHEN 'OPTIONS' THEN 5 WHEN 'POST' THEN 6 WHEN 'PUT' THEN 7 WHEN 'TRACE' THEN 8
+            WHEN 'PATCH' THEN 9 WHEN '' THEN 0 ELSE 99
+          END AS BIGINT)
+      - name: type_name
+        expr: |
+          CONCAT('HTTP Activity: ', CASE UPPER(http_method)
+            WHEN 'CONNECT' THEN 'Connect' WHEN 'DELETE' THEN 'Delete' WHEN 'GET' THEN 'Get'
+            WHEN 'HEAD' THEN 'Head' WHEN 'OPTIONS' THEN 'Options' WHEN 'POST' THEN 'Post'
+            WHEN 'PUT' THEN 'Put' WHEN 'TRACE' THEN 'Trace' WHEN 'PATCH' THEN 'Patch'
+            WHEN '' THEN 'Unknown' ELSE 'Other'
+          END)
+      - name: activity
+        expr: |
+          CASE UPPER(http_method)
+            WHEN 'CONNECT' THEN 'Connect' WHEN 'DELETE' THEN 'Delete' WHEN 'GET' THEN 'Get'
+            WHEN 'HEAD' THEN 'Head' WHEN 'OPTIONS' THEN 'Options' WHEN 'POST' THEN 'Post'
+            WHEN 'PUT' THEN 'Put' WHEN 'TRACE' THEN 'Trace' WHEN 'PATCH' THEN 'Patch'
+            WHEN '' THEN 'Unknown' ELSE 'Other'
+          END
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN TRY_CAST(elb_status_code AS INT) IS NULL THEN 0
+            WHEN TRY_CAST(elb_status_code AS INT) < 400 THEN 1
+            ELSE 2
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN TRY_CAST(elb_status_code AS INT) IS NULL THEN 'Unknown'
+            WHEN TRY_CAST(elb_status_code AS INT) < 400 THEN 'Success'
+            ELSE 'Failure'
+          END
+      - name: status_code
+        from: elb_status_code
+      - name: status_detail
+        expr: NULLIF(error_reason, '-')
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN actions_executed = 'waf' OR actions_executed LIKE '%waf-failed%' THEN 2
+            WHEN actions_executed IN ('-', '') THEN 99
+            ELSE 1
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN actions_executed = 'waf' OR actions_executed LIKE '%waf-failed%' THEN 'Denied'
+            WHEN actions_executed IN ('-', '') THEN 'Other'
+            ELSE 'Allowed'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN actions_executed = 'waf' OR actions_executed LIKE '%waf-failed%' THEN 2
+            WHEN actions_executed IN ('-', '') THEN 0
+            ELSE 1
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN actions_executed = 'waf' OR actions_executed LIKE '%waf-failed%' THEN 'Blocked'
+            WHEN actions_executed IN ('-', '') THEN 'Unknown'
+            ELSE 'Allowed'
+          END
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN classification = 'Severe' THEN 4
+            WHEN elb_status_code IN ('401', '403') THEN 3
+            WHEN TRY_CAST(elb_status_code AS INT) >= 500 THEN 3
+            WHEN TRY_CAST(elb_status_code AS INT) >= 400 THEN 2
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN classification = 'Severe' THEN 'High'
+            WHEN elb_status_code IN ('401', '403') THEN 'Medium'
+            WHEN TRY_CAST(elb_status_code AS INT) >= 500 THEN 'Medium'
+            WHEN TRY_CAST(elb_status_code AS INT) >= 400 THEN 'Low'
+            ELSE 'Informational'
+          END
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: message
+        from: request_line
+      - name: http_request.http_method
+        expr: NULLIF(UPPER(http_method), '')
+      - name: http_request.version
+        expr: NULLIF(http_version, '')
+      - name: http_request.user_agent
+        expr: NULLIF(user_agent, '-')
+      - name: http_request.length
+        expr: TRY_CAST(received_bytes AS BIGINT)
+      - name: http_request.uid
+        expr: NULLIF(trace_id, '-')
+      - name: http_request.url.text
+        expr: NULLIF(url, '')
+      - name: http_request.url.scheme
+        expr: NULLIF(REGEXP_EXTRACT(url, '^([a-zA-Z][a-zA-Z0-9+.-]*)://', 1), '')
+      - name: http_request.url.hostname
+        expr: NULLIF(REGEXP_EXTRACT(url, '://([^:/?#]+)', 1), '')
+      - name: http_request.url.port
+        expr: TRY_CAST(REGEXP_EXTRACT(url, '://[^/?#]+:(\\d+)', 1) AS INT)
+      - name: http_request.url.path
+        expr: NULLIF(REGEXP_EXTRACT(url, '://[^/?#]+(/[^?#]*)', 1), '')
+      - name: http_request.url.query_string
+        expr: NULLIF(REGEXP_EXTRACT(url, '\\?([^#]*)', 1), '')
+      - name: http_response.code
+        expr: TRY_CAST(elb_status_code AS INT)
+      - name: http_response.length
+        expr: TRY_CAST(sent_bytes AS BIGINT)
+      - name: http_response.latency
+        expr: |
+          CAST(ROUND(1000 * (
+            GREATEST(TRY_CAST(request_processing_time AS DOUBLE), 0) +
+            GREATEST(TRY_CAST(target_processing_time AS DOUBLE), 0) +
+            GREATEST(TRY_CAST(response_processing_time AS DOUBLE), 0)
+          )) AS INT)
+      - name: src_endpoint.ip
+        expr: NULLIF(client_ip, '')
+      - name: src_endpoint.port
+        from: client_port
+      - name: dst_endpoint.ip
+        expr: NULLIF(target_ip, '')
+      - name: dst_endpoint.port
+        from: target_port
+      - name: dst_endpoint.hostname
+        expr: COALESCE(NULLIF(domain_name, '-'), NULLIF(REGEXP_EXTRACT(url, '://([^:/?#]+)', 1), ''))
+      # NOTE: ip_address (field 34) is the ALB node that handled the request — an intermediary,
+      # not the client (src) or backend (dst). The http_activity OCSF table has no proxy/
+      # intermediary endpoint column, so it is preserved in `unmapped` (as lb_node_ip) below.
+      - name: traffic.bytes_in
+        expr: TRY_CAST(received_bytes AS BIGINT)
+      - name: traffic.bytes_out
+        expr: TRY_CAST(sent_bytes AS BIGINT)
+      - name: traffic.bytes
+        expr: TRY_CAST(received_bytes AS BIGINT) + TRY_CAST(sent_bytes AS BIGINT)
+      - name: connection_info.protocol_name
+        expr: |
+          CASE
+            WHEN lb_type IN ('https', 'h2', 'wss', 'grpcs') THEN 'https'
+            ELSE 'http'
+          END
+      - name: connection_info.direction_id
+        expr: CAST(1 AS INT)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Application Load Balancer
+      - name: metadata.product.vendor_name
+        literal: AWS
+      - name: metadata.log_provider
+        literal: aws
+      - name: metadata.log_name
+        literal: elb_alb
+      - name: metadata.log_format
+        literal: text
+      - name: metadata.log_version
+        literal: "aws@elb_alb:version@1.0"
+      - name: metadata.processed_time
+        expr: CURRENT_TIMESTAMP()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        expr: NULLIF(trace_id, '-')
+      - name: metadata.correlation_uid
+        expr: NULLIF(conn_trace_id, '-')
+      - name: metadata.log_source
+        from: lb_name
+      - name: observables
+        expr: |
+          filter(
+            array(
+              named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', NULLIF(client_ip, '')),
+              named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname', 'value', NULLIF(domain_name, '-')),
+              named_struct('name', 'http_request.url.text', 'type', 'URL String', 'value', NULLIF(url, '')),
+              named_struct('name', 'http_request.user_agent', 'type', 'User Agent', 'value', NULLIF(user_agent, '-'))
+            ),
+            x -> x.value IS NOT NULL
+          )
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'lb_type', lb_type,
+            'elb', lb_name,
+            'lb_node_ip', NULLIF(ip_address, '-'),
+            'target_group_arn', NULLIF(target_group_arn, '-'),
+            'target_status_code', NULLIF(target_status_code, '-'),
+            'target_port_list', NULLIF(target_port_list, '-'),
+            'target_status_code_list', NULLIF(target_status_code_list, '-'),
+            'ssl_cipher', NULLIF(ssl_cipher, '-'),
+            'ssl_protocol', NULLIF(ssl_protocol, '-'),
+            'chosen_cert_arn', NULLIF(chosen_cert_arn, '-'),
+            'matched_rule_priority', NULLIF(matched_rule_priority, '-'),
+            'request_creation_time', request_creation_time,
+            'actions_executed', NULLIF(actions_executed, '-'),
+            'redirect_url', NULLIF(redirect_url, '-'),
+            'error_reason', NULLIF(error_reason, '-'),
+            'classification', NULLIF(classification, '-'),
+            'classification_reason', NULLIF(classification_reason, '-'),
+            'conn_trace_id', NULLIF(conn_trace_id, '-'),
+            'transformed_host', NULLIF(transformed_host, '-'),
+            'transformed_uri', NULLIF(transformed_uri, '-'),
+            'request_transform_status', NULLIF(request_transform_status, '-'),
+            'request_processing_time', request_processing_time,
+            'target_processing_time', target_processing_time,
+            'response_processing_time', response_processing_time
+          ))
