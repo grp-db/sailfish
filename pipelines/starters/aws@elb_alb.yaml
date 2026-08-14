@@ -193,8 +193,10 @@ gold:
     input: aws_elb_alb_silver
     # clusterBy: ["time", "http_request.url.hostname"]  # SSS mode only
     fields:
+      # -------- Event time --------
       - name: time
         from: time
+      # -------- Category & class (OCSF Network Activity → HTTP Activity, class_uid 4002) --------
       - name: category_uid
         expr: CAST(4 AS INT)
       - name: category_name
@@ -203,6 +205,7 @@ gold:
         expr: CAST(4002 AS INT)
       - name: class_name
         literal: HTTP Activity
+      # -------- Activity (mapped from the HTTP request method) --------
       - name: activity_id
         expr: |
           CAST(CASE UPPER(http_method)
@@ -256,6 +259,7 @@ gold:
             WHEN 'PUT' THEN 'Put' WHEN 'TRACE' THEN 'Trace' WHEN 'PATCH' THEN 'Patch'
             WHEN '' THEN 'Unknown' ELSE 'Other'
           END
+      # -------- Status (success/failure from the ELB HTTP status code) --------
       - name: status_id
         expr: |
           CAST(CASE
@@ -274,6 +278,7 @@ gold:
         from: elb_status_code
       - name: status_detail
         expr: NULLIF(error_reason, '-')
+      # -------- Action / disposition (from ALB actions_executed; WAF → Denied/Blocked) --------
       - name: action_id
         expr: |
           CAST(CASE
@@ -302,6 +307,7 @@ gold:
             WHEN actions_executed IN ('-', '') THEN 'Unknown'
             ELSE 'Allowed'
           END
+      # -------- Severity (elevated for 401/403, 5xx, and desync 'Severe' classification) --------
       - name: severity_id
         expr: |
           CAST(CASE
@@ -320,10 +326,12 @@ gold:
             WHEN TRY_CAST(elb_status_code AS INT) >= 400 THEN 'Low'
             ELSE 'Informational'
           END
+      # -------- Message & timezone --------
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       - name: message
         from: request_line
+      # -------- HTTP request (method, version, user-agent, request size, URL) --------
       - name: http_request.http_method
         expr: NULLIF(UPPER(http_method), '')
       - name: http_request.version
@@ -340,6 +348,7 @@ gold:
       # (http_request has no uid sub-field, so mapping one also breaks the merge).
       - name: http_request.url
         expr: NULLIF(url, '')
+      # -------- HTTP response (status code, response size, latency = req+target+resp times) --------
       - name: http_response.code
         expr: TRY_CAST(elb_status_code AS INT)
       - name: http_response.length
@@ -351,6 +360,7 @@ gold:
             GREATEST(TRY_CAST(target_processing_time AS DOUBLE), 0) +
             GREATEST(TRY_CAST(response_processing_time AS DOUBLE), 0)
           )) AS INT)
+      # -------- Endpoints (src = client, dst = target/backend) --------
       - name: src_endpoint.ip
         expr: NULLIF(client_ip, '')
       - name: src_endpoint.port
@@ -364,12 +374,14 @@ gold:
       # NOTE: ip_address (field 34) is the ALB node that handled the request — an intermediary,
       # not the client (src) or backend (dst). The http_activity OCSF table has no proxy/
       # intermediary endpoint column, so it is preserved in `unmapped` (as lb_node_ip) below.
+      # -------- Traffic (byte counts) --------
       - name: traffic.bytes_in
         expr: TRY_CAST(received_bytes AS BIGINT)
       - name: traffic.bytes_out
         expr: TRY_CAST(sent_bytes AS BIGINT)
       - name: traffic.bytes
         expr: TRY_CAST(received_bytes AS BIGINT) + TRY_CAST(sent_bytes AS BIGINT)
+      # -------- Connection info (protocol from lb_type; direction always inbound) --------
       - name: connection_info.protocol_name
         expr: |
           CASE
@@ -378,6 +390,7 @@ gold:
           END
       - name: connection_info.direction_id
         expr: CAST(1 AS INT)
+      # -------- Metadata (OCSF standard block: product/log identity, timestamps, uids) --------
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
@@ -402,6 +415,7 @@ gold:
         expr: NULLIF(conn_trace_id, '-')
       - name: metadata.log_source
         from: lb_name
+      # -------- Observables, raw payload, and unmapped (ALB fields with no OCSF home) --------
       - name: observables
         expr: |
           filter(
