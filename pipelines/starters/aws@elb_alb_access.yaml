@@ -42,8 +42,8 @@
 # Covers: HTTP / HTTPS / HTTP2 (h2) / WebSocket (ws,wss) / gRPC (grpcs) requests.
 # Documentation: https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html#access-log-file-format
 
-name: aws_elb_alb
-title: "AWS ELB — Application Load Balancer"
+name: aws_elb_alb_access
+title: "AWS ELB — Application Load Balancer Access Logs"
 description: "AWS Application Load Balancer access logs (part of Elastic Load Balancing). Space-delimited text from S3, parsed as a headerless space-separated CSV into OCSF HTTP Activity. Useful for web traffic analysis, error-rate / latency monitoring, and detecting scanning or WAF-blocked requests."
 author: "grp"
 
@@ -72,7 +72,7 @@ autoloader:
     pathGlobFilter: "[0-9]*_elasticloadbalancing_*_app.*"
 
 bronze:
-  name: aws_elb_alb_bronze
+  name: aws_elb_alb_access_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
   # No native per-request UID that is guaranteed unique across LB nodes, so eventId is
@@ -81,7 +81,7 @@ bronze:
   preTransform:
     -
       - CAST('aws' AS STRING) AS source
-      - CAST('elb_alb' AS STRING) AS sourcetype
+      - CAST('elb_alb_access' AS STRING) AS sourcetype
       # Field 2 (_c1) is the ISO-8601 time the LB generated the response, e.g.
       # 2018-07-02T22:23:00.186641Z — TRY_CAST parses the fractional seconds + 'Z'.
       - TRY_CAST(try_variant_get(data, "$['_c1']", 'STRING') AS TIMESTAMP) AS time
@@ -89,10 +89,10 @@ bronze:
 
 silver:
   transform:
-    - name: aws_elb_alb_silver
+    - name: aws_elb_alb_access_silver
       # clusterBy is honored in SSS mode only. In SDP mode the sink ignores it — after the
       # pipeline first creates the table, cluster it explicitly:
-      #   ALTER TABLE <catalog>.<silver_database>.aws_elb_alb_silver CLUSTER BY (time)
+      #   ALTER TABLE <catalog>.<silver_database>.aws_elb_alb_access_silver CLUSTER BY (time)
       clusterBy: [time]
       # Content guard (defense-in-depth with the pathGlobFilter above): field 1 (_c0) of an
       # ALB *access* log is always one of these six connection types. Any stray connection-log,
@@ -190,7 +190,7 @@ gold:
   # Note: clusterBy is supported in SSS mode only. For SDP, run ALTER TABLE after pipeline creation:
   #   ALTER TABLE <catalog>.<database>.http_activity CLUSTER BY (time, http_request.url.hostname)
   - name: http_activity
-    input: aws_elb_alb_silver
+    input: aws_elb_alb_access_silver
     # clusterBy: ["time", "http_request.url.hostname"]  # SSS mode only
     fields:
       # -------- Event time --------
@@ -400,11 +400,11 @@ gold:
       - name: metadata.log_provider
         literal: aws
       - name: metadata.log_name
-        literal: elb_alb
+        literal: elb_alb_access
       - name: metadata.log_format
         literal: CSV
       - name: metadata.log_version
-        literal: "aws@elb_alb:version@1.0"
+        literal: "aws@elb_alb_access:version@1.0"
       - name: metadata.processed_time
         expr: CURRENT_TIMESTAMP()
       - name: metadata.logged_time

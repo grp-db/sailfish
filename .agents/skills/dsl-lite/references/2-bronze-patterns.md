@@ -84,13 +84,13 @@ autoloader:
     quote: "\""       # keep quoted fields that contain the delimiter intact (e.g. an ALB request line)
 
 bronze:
-  name: aws_elb_alb_bronze
+  name: aws_elb_alb_access_bronze
   clusterBy: [time]
   loadAsSingleVariant: true
   preTransform:
     -
       - CAST('aws' AS STRING) AS source
-      - CAST('elb_alb' AS STRING) AS sourcetype
+      - CAST('elb_alb_access' AS STRING) AS sourcetype
       - TRY_CAST(try_variant_get(data, "$['_c1']", 'STRING') AS TIMESTAMP) AS time   # field 2
       - "data"
 ```
@@ -103,7 +103,7 @@ Silver reads each field by position. Use **bracket notation** `"$['_cN']"` (lead
   expr: try_variant_get(data, "$['_c8']", 'STRING')   # field 9
 ```
 
-**Why this over a positional regex** (the alternative for delimited text): vendors append new fields to the END of the line over time — those map to higher `_cN` automatically, and missing trailing columns on older logs return `NULL`, so there is no optional-regex-group juggling. It also avoids repeating one giant positional regex per field. Confirmed on a live pipeline. Reference preset: `pipelines/starters/aws@elb_alb.yaml`.
+**Why this over a positional regex** (the alternative for delimited text): vendors append new fields to the END of the line over time — those map to higher `_cN` automatically, and missing trailing columns on older logs return `NULL`, so there is no optional-regex-group juggling. It also avoids repeating one giant positional regex per field. Confirmed on a live pipeline. Reference preset: `pipelines/starters/aws@elb_alb_access.yaml`.
 
 ---
 
