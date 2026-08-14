@@ -402,7 +402,7 @@ gold:
       - name: metadata.log_name
         literal: elb_alb
       - name: metadata.log_format
-        literal: text
+        literal: CSV
       - name: metadata.log_version
         literal: "aws@elb_alb:version@1.0"
       - name: metadata.processed_time
@@ -413,8 +413,6 @@ gold:
         expr: NULLIF(trace_id, '-')
       - name: metadata.correlation_uid
         expr: NULLIF(conn_trace_id, '-')
-      - name: metadata.log_source
-        from: lb_name
       # -------- Observables, raw payload, and unmapped (ALB fields with no OCSF home) --------
       - name: observables
         expr: |
