@@ -45,7 +45,23 @@ author: "Databricks Community"
 
 autoloader:
   inputs:
-    - /Volumes/<catalog>/<schema>/raw/azure/aad_audit/   # CHANGE ME
+    # CHANGE ME: set <catalog>/<schema>. All records here carry $.category = 'AuditLogs' (diagnostic) /
+    # $.Type = 'AuditLogs' (Log Analytics); the sub-category ($.properties.category / $.Category) is the
+    # partition folder and drives gold routing. Comment shows the OCSF class each sub-category routes to.
+    - /Volumes/<catalog>/<schema>/raw/azure/applicationmanagement/    # ApplicationManagement → entity_management (3004)
+    - /Volumes/<catalog>/<schema>/raw/azure/auditlogs/                # (catch-all / unpartitioned) → routed by sub-category
+    - /Volumes/<catalog>/<schema>/raw/azure/authentication/           # Authentication        → account_change (3001)
+    - /Volumes/<catalog>/<schema>/raw/azure/directorymanagement/      # DirectoryManagement    → silver only (not routed to gold)
+    - /Volumes/<catalog>/<schema>/raw/azure/groupmanagement/          # GroupManagement        → group_management (3006)
+    - /Volumes/<catalog>/<schema>/raw/azure/policymanagement/         # PolicyManagement       → silver only (see note below)
+    - /Volumes/<catalog>/<schema>/raw/azure/provisioningmanagement/   # ProvisioningManagement → silver only (not routed to gold)
+    - /Volumes/<catalog>/<schema>/raw/azure/rolemanagement/           # RoleManagement         → user_access (3005)
+    - /Volumes/<catalog>/<schema>/raw/azure/usermanagement/           # UserManagement         → account_change (3001)
+    - /Volumes/<catalog>/<schema>/raw/azure/resourcemanagement/       # ResourceManagement     → entity_management (3004)
+    # NOTE: this tenant's audit sub-categories use the CLASSIC taxonomy (PolicyManagement, ...), not the
+    # granular one azure@aad_policy filters on (policy, authorizationpolicy, ...). PolicyManagement will
+    # sit in silver here unless you either route it to gold in this preset OR repoint aad_policy at the
+    # policymanagement/ folder and match 'policymanagement'. Pick one to avoid gaps/double-counting.
   format: json
 
 bronze:
@@ -76,10 +92,21 @@ silver:
       # (ResourceManagement, ...) lives in a separate field used for gold routing:
       #   - Diagnostic:     $.category = 'AuditLogs'   (sub-category in $.properties.category)
       #   - Log Analytics:  $.Type     = 'AuditLogs'   (sub-category in $.Category)
+      # Matches on the same COALESCE(category, Category, type, Type) key the upstream pre-processor
+      # partitions on, so this IN-list mirrors this preset's input folder names. Diagnostic audit
+      # records coalesce to 'auditlogs' (sub-category in $.properties.category); Log Analytics audit
+      # records coalesce to the sub-category itself ($.Category) with $.Type = 'AuditLogs'.
       filter: |
-        data is not null and (
-          LOWER(try_variant_get(data, '$.category', 'string')) = 'auditlogs'
-          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'auditlogs'
+        data is not null
+        AND LOWER(COALESCE(
+          try_variant_get(data, '$.category', 'string'),
+          try_variant_get(data, '$.Category', 'string'),
+          try_variant_get(data, '$.type',     'string'),
+          try_variant_get(data, '$.Type',     'string')
+        )) IN (
+          'auditlogs', 'usermanagement', 'groupmanagement', 'rolemanagement',
+          'applicationmanagement', 'resourcemanagement', 'authentication',
+          'directorymanagement', 'policymanagement', 'provisioningmanagement'
         )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.

@@ -30,7 +30,13 @@ author: "Databricks Community"
 
 autoloader:
   inputs:
-    - /Volumes/<catalog>/<schema>/raw/azure/aad_signin/   # CHANGE ME
+    # Category-partitioned export → this preset covers all 4 sign-in log types, so point at each
+    # partition. Discriminator: $.category (diagnostic) / $.Type (Log Analytics; 'AAD'-prefixed for
+    # 3 of the 4 — SigninLogs is not).
+    - /Volumes/<catalog>/<schema>/raw/azure/signinlogs/                    # CHANGE ME  (SignInLogs)
+    - /Volumes/<catalog>/<schema>/raw/azure/noninteractiveusersigninlogs/  # CHANGE ME  (NonInteractiveUserSignInLogs)
+    - /Volumes/<catalog>/<schema>/raw/azure/serviceprincipalsigninlogs/    # CHANGE ME  (ServicePrincipalSignInLogs)
+    - /Volumes/<catalog>/<schema>/raw/azure/managedidentitysigninlogs/     # CHANGE ME  (ManagedIdentitySignInLogs)
   format: json
 
 bronze:
@@ -59,17 +65,17 @@ silver:
       # Log Analytics, $.Category (clean name) / $.Type (AAD-prefixed table name). LA prefixes 3 of
       # the 4 with 'AAD'; SigninLogs is not. List every form. Excludes other log types in the feed.
       filter: |
-        data is not null and (
-          LOWER(COALESCE(
-            try_variant_get(data, '$.category', 'string'),
-            try_variant_get(data, '$.Category', 'string'),
-            try_variant_get(data, '$.Type', 'string')
-          )) IN (
-            'signinlogs', 'noninteractiveusersigninlogs',
-            'serviceprincipalsigninlogs', 'managedidentitysigninlogs',
-            'aadnoninteractiveusersigninlogs',
-            'aadserviceprincipalsigninlogs', 'aadmanagedidentitysigninlogs'
-          )
+        data is not null
+        AND LOWER(COALESCE(
+          try_variant_get(data, '$.category', 'string'),
+          try_variant_get(data, '$.Category', 'string'),
+          try_variant_get(data, '$.type',     'string'),
+          try_variant_get(data, '$.Type',     'string')
+        )) IN (
+          'signinlogs', 'noninteractiveusersigninlogs',
+          'serviceprincipalsigninlogs', 'managedidentitysigninlogs',
+          'aadnoninteractiveusersigninlogs',
+          'aadserviceprincipalsigninlogs', 'aadmanagedidentitysigninlogs'
         )
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.

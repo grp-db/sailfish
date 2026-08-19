@@ -1,0 +1,388 @@
+# Azure AD / Entra ID – Audit Logs (Policy & Governance subset) → OCSF Entity Management (3004)
+# Format: JSON (exported from Azure Monitor to a storage account, one object per line)
+# Documentation:
+#   Audit logs overview:      https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-audit-logs
+#   Audit activity reference: https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-audit-activities
+#   LA AuditLogs table:       https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/auditlogs
+#
+# This is a FOCUSED VIEW over the same AuditLogs stream that azure@aad_audit ingests. It selects only
+# the policy / tenant-configuration / governance audit sub-categories (the `category` field) and routes
+# them to a single OCSF Entity Management (3004) gold table. These are high-signal for detecting an
+# attacker weakening tenant security posture — Conditional Access / authorization policy tampering,
+# cross-tenant (B2B) trust changes, and Global Secure Access (GSA) policy changes.
+#
+# Sub-categories selected (case-insensitive; both export schemas):
+#   Policy                     — Conditional Access & other directory policies (loggedByService pins CA)
+#   Authorization              — permission / consent grants
+#   AuthorizationPolicy        — tenant-wide authorization policy
+#   CrossTenantAccessSettings  — B2B / external collaboration trust config
+#   ForwardPolicyManagement    — Global Secure Access forwarding policy
+#   TenantGsaSettings          — Global Secure Access tenant settings
+#   ServiceManagement          — service / portal configuration
+#   Administrative             — generic administrative operations
+#   IdentityProtection         — Identity Protection policy configuration
+#     (IdP risk *events/state* are covered by azure@user_risk_events / azure@risky_users, not here.)
+#
+# RELATIONSHIP TO azure@aad_audit: both read the AuditLogs schema. Run EITHER this focused preset OR
+# route these categories inside aad_audit's entity_management filter — NOT both, or policy events are
+# double-counted. The intended split: aad_audit keeps user/group/role/app management; this preset owns
+# the policy/governance surface with policy-specific enrichment (raw modifiedProperties preserved).
+#
+# Handles BOTH Azure export schemas (identical to aad_audit):
+#   1. Diagnostic setting → Storage/Event Hub  ($.category = 'AuditLogs'; sub-category in $.properties.category;
+#        payload under $.properties camelCase; time in $.time).
+#   2. Log Analytics (LA) → Storage export      ($.Type = 'AuditLogs'; sub-category in $.Category;
+#        columns flat top-level PascalCase; time in $.TimeGenerated; InitiatedBy/TargetResources dynamic
+#        columns keep their camelCase Graph sub-structure). Every field COALESCEs the two layouts.
+#
+# TENANT NOTE: LA AuditLogs carries the real Entra tenant in AADTenantId (its TenantId column is the
+# Log Analytics workspace id). Coalesce diagnostic $.tenantId with $.AADTenantId, never $.TenantId.
+name: azure_aad_policy
+title: "Azure AD Policy & Governance Changes"
+description: "Policy / tenant-configuration / governance subset of Azure AD (Entra ID) audit logs — Conditional Access, authorization, cross-tenant access and Global Secure Access policy changes — routed to OCSF Entity Management (3004). Covers both AuditLogs export schemas."
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    # These are AuditLogs records ($.category = 'AuditLogs'), so there are two valid ways to point this:
+    #
+    # (A) Shared AuditLogs feed — point at the single AuditLogs partition; the silver filter narrows to
+    #     the policy/governance sub-categories. Simplest if your export is NOT split by sub-category:
+    #   - /Volumes/<catalog>/<schema>/raw/azure/auditlogs/                  # CHANGE ME  ($.category = 'AuditLogs')
+    #
+    # (B) Sub-category-partitioned export — list each policy/governance sub-category folder (the silver
+    #     filter still enforces the set, so extra folders are harmless). Uncomment the ones you have:
+    - /Volumes/<catalog>/<schema>/raw/azure/policy/                     # CHANGE ME  (Policy — incl. Conditional Access)
+    - /Volumes/<catalog>/<schema>/raw/azure/authorization/              # CHANGE ME  (Authorization)
+    - /Volumes/<catalog>/<schema>/raw/azure/authorizationpolicy/        # CHANGE ME  (AuthorizationPolicy)
+    - /Volumes/<catalog>/<schema>/raw/azure/crosstenantaccesssettings/  # CHANGE ME  (CrossTenantAccessSettings)
+    - /Volumes/<catalog>/<schema>/raw/azure/forwardpolicymanagement/    # CHANGE ME  (ForwardPolicyManagement)
+    - /Volumes/<catalog>/<schema>/raw/azure/tenantgsasettings/          # CHANGE ME  (TenantGsaSettings)
+    - /Volumes/<catalog>/<schema>/raw/azure/servicemanagement/          # CHANGE ME  (ServiceManagement)
+    - /Volumes/<catalog>/<schema>/raw/azure/administrative/             # CHANGE ME  (Administrative)
+    - /Volumes/<catalog>/<schema>/raw/azure/identityprotection/         # CHANGE ME  (IdentityProtection)
+  format: json
+
+bronze:
+  name: azure_aad_policy_bronze
+  loadAsSingleVariant: true
+  clusterBy: [time]
+  eventId: "COALESCE(try_variant_get(data, '$.properties.id', 'STRING'), try_variant_get(data, '$.Id', 'STRING'))"
+  preTransform:
+    -
+      - CAST('azure' AS STRING) AS source
+      - CAST('aad_policy' AS STRING) AS sourcetype
+      # Diagnostic ($.time, ISO 8601) OR Log Analytics ($.TimeGenerated, ISO 8601)
+      - COALESCE(
+          TRY_CAST(try_variant_get(data, '$.time', 'string') AS TIMESTAMP),
+          TRY_CAST(try_variant_get(data, '$.TimeGenerated', 'string') AS TIMESTAMP)) AS time
+      - "data"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                      #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: azure_aad_policy_silver
+      clusterBy: [time]
+      # Selects the policy/governance sub-categories from the AuditLogs stream. Two guards:
+      #   1. Log-type discriminator = 'AuditLogs' (diagnostic $.category OR Log Analytics $.Type).
+      #   2. Sub-category (diagnostic $.properties.category OR LA $.Category) in the policy set.
+      # Matching is case-insensitive so it works against the diagnostic PascalCase values AND any
+      # lowercased category values a partition-by-category export may produce.
+      filter: |
+        data is not null
+        AND LOWER(COALESCE(
+          try_variant_get(data, '$.category', 'string'),
+          try_variant_get(data, '$.Category', 'string'),
+          try_variant_get(data, '$.type',     'string'),
+          try_variant_get(data, '$.Type',     'string')
+        )) IN (
+          'policy',
+          'authorization',
+          'authorizationpolicy',
+          'crosstenantaccesssettings',
+          'forwardpolicymanagement',
+          'tenantgsasettings',
+          'servicemanagement',
+          'administrative',
+          'identityprotection'
+        )
+      # Field names use the common Graph key (camelCase); each expr COALESCEs the diagnostic camelCase
+      # path with the Log Analytics flat PascalCase column. InitiatedBy / TargetResources dynamic
+      # columns keep camelCase sub-keys, so nested paths change only at the top level.
+      fields:
+        # --- Envelope fields ---
+        - name: id
+          expr: COALESCE(try_variant_get(data, '$.properties.id', 'string'), try_variant_get(data, '$.Id', 'string'))
+        - name: correlationId
+          expr: COALESCE(try_variant_get(data, '$.correlationId', 'string'), try_variant_get(data, '$.CorrelationId', 'string'))
+        # Diagnostic $.tenantId OR LA $.AADTenantId (real Entra tenant). NOT LA $.TenantId (workspace id).
+        - name: tenantId
+          expr: COALESCE(try_variant_get(data, '$.tenantId', 'string'), try_variant_get(data, '$.AADTenantId', 'string'))
+        - name: operationName
+          expr: COALESCE(try_variant_get(data, '$.operationName', 'string'), try_variant_get(data, '$.OperationName', 'string'))
+        - name: sourceSystem
+          expr: try_variant_get(data, '$.SourceSystem', 'string')
+        - name: resourceId
+          expr: COALESCE(try_variant_get(data, '$.resourceId', 'string'), try_variant_get(data, '$.ResourceId', 'string'))
+        - name: resultSignature
+          expr: COALESCE(try_variant_get(data, '$.resultSignature', 'string'), try_variant_get(data, '$.ResultSignature', 'string'))
+        - name: level
+          expr: COALESCE(try_variant_get(data, '$.level', 'string'), try_variant_get(data, '$.Level', 'string'))
+        - name: durationMs
+          expr: COALESCE(try_variant_get(data, '$.durationMs', 'long'), try_variant_get(data, '$.DurationMs', 'long'))
+        # --- Audit fields (properties.* in diagnostic; flat in Log Analytics) ---
+        # Policy/governance sub-category. NULLIF guards against the literal table name 'AuditLogs'
+        # surfacing here (that's the discriminator, not a sub-category).
+        - name: category
+          expr: |
+            NULLIF(
+              COALESCE(
+                try_variant_get(data, '$.properties.category', 'string'),
+                try_variant_get(data, '$.Category', 'string')),
+              'AuditLogs')
+        - name: activityDisplayName
+          expr: COALESCE(try_variant_get(data, '$.properties.activityDisplayName', 'string'), try_variant_get(data, '$.ActivityDisplayName', 'string'))
+        - name: activityDateTime
+          expr: COALESCE(
+                  TRY_CAST(try_variant_get(data, '$.properties.activityDateTime', 'string') AS TIMESTAMP),
+                  TRY_CAST(try_variant_get(data, '$.ActivityDateTime', 'string') AS TIMESTAMP))
+        - name: operationType
+          expr: COALESCE(try_variant_get(data, '$.properties.operationType', 'string'), try_variant_get(data, '$.AADOperationType', 'string'))
+        - name: result
+          expr: LOWER(COALESCE(try_variant_get(data, '$.properties.result', 'string'), try_variant_get(data, '$.Result', 'string')))
+        - name: resultReason
+          expr: COALESCE(try_variant_get(data, '$.properties.resultReason', 'string'), try_variant_get(data, '$.ResultReason', 'string'))
+        - name: resultDescription
+          expr: COALESCE(try_variant_get(data, '$.properties.resultDescription', 'string'), try_variant_get(data, '$.ResultDescription', 'string'))
+        # AdditionalDetails is a dynamic key/value array; preserved as VARIANT for unmapped
+        - name: additionalDetails
+          expr: COALESCE(try_variant_get(data, '$.properties.additionalDetails', 'variant'), try_variant_get(data, '$.AdditionalDetails', 'variant'))
+        # loggedByService pins the sub-system (e.g. 'Conditional Access', 'Core Directory') — used to
+        # raise severity for CA policy changes.
+        - name: loggedByService
+          expr: COALESCE(try_variant_get(data, '$.properties.loggedByService', 'string'), try_variant_get(data, '$.LoggedByService', 'string'))
+        - name: userAgent
+          expr: COALESCE(try_variant_get(data, '$.properties.userAgent', 'string'), try_variant_get(data, '$.UserAgent', 'string'))
+        # --- Actor: initiatedBy.user (dynamic sub-keys stay camelCase in both exports) ---
+        - name: initiatedBy_user_id
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.user.id', 'string'), try_variant_get(data, '$.InitiatedBy.user.id', 'string'))
+        - name: initiatedBy_user_userPrincipalName
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.user.userPrincipalName', 'string'), try_variant_get(data, '$.InitiatedBy.user.userPrincipalName', 'string'))
+        - name: initiatedBy_user_displayName
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.user.displayName', 'string'), try_variant_get(data, '$.InitiatedBy.user.displayName', 'string'))
+        - name: initiatedBy_user_ipAddress
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.properties.initiatedBy.user.ipAddress', 'string'), try_variant_get(data, '$.InitiatedBy.user.ipAddress', 'string')), '')
+        # --- Actor: initiatedBy.app ---
+        - name: initiatedBy_app_appId
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.app.appId', 'string'), try_variant_get(data, '$.InitiatedBy.app.appId', 'string'))
+        - name: initiatedBy_app_displayName
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.app.displayName', 'string'), try_variant_get(data, '$.InitiatedBy.app.displayName', 'string'))
+        - name: initiatedBy_app_servicePrincipalId
+          expr: COALESCE(try_variant_get(data, '$.properties.initiatedBy.app.servicePrincipalId', 'string'), try_variant_get(data, '$.InitiatedBy.app.servicePrincipalId', 'string'))
+        # --- Primary target (targetResources[0]) — the policy / config object that changed ---
+        - name: target0_id
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[0].id', 'string'), try_variant_get(data, '$.TargetResources[0].id', 'string'))
+        - name: target0_display_name
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[0].displayName', 'string'), try_variant_get(data, '$.TargetResources[0].displayName', 'string'))
+        - name: target0_type
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[0].type', 'string'), try_variant_get(data, '$.TargetResources[0].type', 'string'))
+        # Raw old/new values of the changed policy — preserved as VARIANT so analysts can see exactly
+        # what was weakened (e.g. a Conditional Access grant control turned off).
+        - name: target0_modifiedProperties
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[0].modifiedProperties', 'variant'), try_variant_get(data, '$.TargetResources[0].modifiedProperties', 'variant'))
+        # --- Secondary target (targetResources[1]) — occasionally the object a policy is applied to ---
+        - name: target1_id
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[1].id', 'string'), try_variant_get(data, '$.TargetResources[1].id', 'string'))
+        - name: target1_type
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[1].type', 'string'), try_variant_get(data, '$.TargetResources[1].type', 'string'))
+        - name: target1_display_name
+          expr: COALESCE(try_variant_get(data, '$.properties.targetResources[1].displayName', 'string'), try_variant_get(data, '$.TargetResources[1].displayName', 'string'))
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                        #
+# --------------------------------------------------------------------------- #
+
+gold:
+  # ==========================================================================
+  # ENTITY MANAGEMENT — policy / tenant-config / governance objects (OCSF 3004)
+  # Silver is already scoped to the policy sub-categories; this shapes every row to OCSF.
+  # ==========================================================================
+  - name: entity_management
+    input: azure_aad_policy_silver
+    filter: |
+      category IS NOT NULL
+    fields:
+      - name: time
+        from: time
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN operationName LIKE 'Add %' OR operationName LIKE 'Create %' OR operationName LIKE 'Consent %' THEN 1
+            WHEN operationName LIKE 'Update %' OR operationName LIKE 'Set %' THEN 3
+            WHEN operationName LIKE 'Remove %' OR operationName LIKE 'Delete %' THEN 4
+            WHEN operationType IN ('Add', 'Create') THEN 1
+            WHEN operationType = 'Read' THEN 2
+            WHEN operationType = 'Update' THEN 3
+            WHEN operationType = 'Delete' THEN 4
+            ELSE 99
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Create'
+            WHEN 2 THEN 'Read'
+            WHEN 3 THEN 'Update'
+            WHEN 4 THEN 'Delete'
+            ELSE 'Other'
+          END
+      - name: category_uid
+        expr: CAST(3 AS INT)
+      - name: category_name
+        literal: Identity & Access Management
+      - name: class_uid
+        expr: CAST(3004 AS INT)
+      - name: class_name
+        literal: Entity Management
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: action_id
+        expr: CAST(CASE WHEN result = 'failure' THEN 2 WHEN result = 'success' THEN 1 ELSE 0 END AS INT)
+      - name: action
+        expr: CASE action_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Denied' ELSE 'Unknown' END
+      - name: disposition_id
+        expr: CAST(CASE WHEN result = 'failure' THEN 2 WHEN result = 'success' THEN 1 ELSE 0 END AS INT)
+      - name: disposition
+        expr: CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END
+      # Policy changes are security-relevant: any change is at least Low; CA-policy changes Medium;
+      # deletions/removals High; failures Medium.
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN operationName LIKE 'Delete %' OR operationName LIKE 'Remove %' OR operationType = 'Delete' THEN 4
+            WHEN result = 'failure' THEN 3
+            WHEN LOWER(loggedByService) LIKE '%conditional access%' THEN 3
+            ELSE 2
+          END AS INT)
+      - name: severity
+        expr: CASE severity_id WHEN 4 THEN 'High' WHEN 3 THEN 'Medium' WHEN 2 THEN 'Low' ELSE 'Informational' END
+      - name: status_id
+        expr: CAST(CASE WHEN result = 'success' THEN 1 WHEN result = 'failure' THEN 2 ELSE 0 END AS INT)
+      - name: status
+        expr: CASE status_id WHEN 1 THEN 'Success' WHEN 2 THEN 'Failure' ELSE 'Unknown' END
+      - name: status_detail
+        from: resultReason
+      - name: status_code
+        from: resultSignature
+      - name: message
+        expr: |
+          concat(
+            COALESCE(activityDisplayName, operationName),
+            ' on ', COALESCE(target0_display_name, target0_id, 'unknown'),
+            ' [', COALESCE(category, 'policy'), ']',
+            ' by ', COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_app_displayName, 'unknown'),
+            ' [', COALESCE(result, 'unknown'), ']')
+      # Managed entity (the policy / config object)
+      - name: entity.uid
+        from: target0_id
+      - name: entity.name
+        from: target0_display_name
+      - name: entity.type
+        from: target0_type
+      - name: entity.type_id
+        expr: |
+          CAST(CASE
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 4
+            WHEN LOWER(target0_type) = 'application' THEN 4
+            ELSE 0
+          END AS INT)
+      # Actor (who performed the change)
+      - name: actor.user.uid
+        from: initiatedBy_user_id
+      - name: actor.user.name
+        expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
+      - name: actor.user.type_id
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 2 ELSE 0 END AS INT)
+      - name: actor.user.type
+        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
+      - name: actor.app_name
+        from: initiatedBy_app_displayName
+      - name: actor.app_uid
+        expr: COALESCE(initiatedBy_app_appId, initiatedBy_app_servicePrincipalId)
+      # Source endpoint (actor IP)
+      - name: src_endpoint.ip
+        from: initiatedBy_user_ipAddress
+      # Cloud
+      - name: cloud.provider
+        literal: Azure
+      - name: cloud.account.uid
+        from: tenantId
+      # Metadata (9 standard)
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Entra ID
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: azure
+      - name: metadata.log_name
+        literal: aad_policy
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "azure@aad_policy:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # Metadata (optional extras)
+      - name: metadata.uid
+        from: id
+      - name: metadata.correlation_uid
+        from: correlationId
+      - name: metadata.tenant_uid
+        from: tenantId
+      - name: metadata.event_code
+        from: operationName
+      - name: metadata.log_level
+        from: level
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'entity.name', 'type', 'Resource UID', 'value', target0_display_name),
+            named_struct('name', 'entity.uid', 'type', 'Resource UID', 'value', target0_id),
+            named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)),
+            named_struct('name', 'actor.app_uid', 'type', 'Resource UID', 'value', COALESCE(initiatedBy_app_appId, initiatedBy_app_servicePrincipalId)),
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', initiatedBy_user_ipAddress),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenantId)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'auditCategory', category,
+            'operationType', operationType,
+            'loggedByService', loggedByService,
+            'sourceSystem', sourceSystem,
+            'initiatedByUserUpn', initiatedBy_user_userPrincipalName,
+            'userAgent', userAgent,
+            'resultDescription', resultDescription,
+            'additionalDetails', CAST(additionalDetails AS STRING),
+            'modifiedProperties', CAST(target0_modifiedProperties AS STRING),
+            'resultReason', resultReason,
+            'resourceId', resourceId,
+            'durationMs', CAST(durationMs AS STRING),
+            'activityDateTime', CAST(activityDateTime AS STRING),
+            'target1_id', target1_id,
+            'target1_type', target1_type,
+            'target1_display_name', target1_display_name
+          ))

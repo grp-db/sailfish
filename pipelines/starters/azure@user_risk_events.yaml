@@ -27,7 +27,10 @@ author: "Databricks Community"
 
 autoloader:
   inputs:
-    - /Volumes/<catalog>/<schema>/raw/azure/aad_user_risk_events/   # CHANGE ME
+    # Category-partitioned export → point at the UserRiskEvents partition. Discriminator:
+    # $.category = 'UserRiskEvents' (diagnostic) or $.Type = 'AADUserRiskEvents' (Log Analytics).
+    - /Volumes/<catalog>/<schema>/raw/azure/userriskevents/      # CHANGE ME  (diagnostic $.category = 'UserRiskEvents')
+    - /Volumes/<catalog>/<schema>/raw/azure/aaduserriskevents/   # CHANGE ME  (Log Analytics $.Type = 'AADUserRiskEvents')
   format: json
 
 bronze:
@@ -57,10 +60,13 @@ silver:
       # zone). Log-type discriminator: $.category (diagnostic export, 'UserRiskEvents') or $.Type
       # (Log Analytics, 'AADUserRiskEvents'). Excludes the other log types sharing the feed.
       filter: |
-        data is not null and (
-          LOWER(try_variant_get(data, '$.category', 'string')) = 'userriskevents'
-          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'aaduserriskevents'
-        )
+        data is not null
+        AND LOWER(COALESCE(
+          try_variant_get(data, '$.category', 'string'),
+          try_variant_get(data, '$.Category', 'string'),
+          try_variant_get(data, '$.type',     'string'),
+          try_variant_get(data, '$.Type',     'string')
+        )) IN ('userriskevents', 'aaduserriskevents')
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
       # In LA, nested location fields live under a top-level dynamic column ($.Location.city).

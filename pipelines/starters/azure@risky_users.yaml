@@ -25,7 +25,10 @@ author: "Databricks Community"
 
 autoloader:
   inputs:
-    - /Volumes/<catalog>/<schema>/raw/azure/aad_risky_users/   # CHANGE ME
+    # Category-partitioned export → point at the RiskyUsers partition. Discriminator:
+    # $.category = 'RiskyUsers' (diagnostic) or $.Type = 'AADRiskyUsers' (Log Analytics).
+    - /Volumes/<catalog>/<schema>/raw/azure/riskyusers/      # CHANGE ME  (diagnostic $.category = 'RiskyUsers')
+    - /Volumes/<catalog>/<schema>/raw/azure/aadriskyusers/   # CHANGE ME  (Log Analytics $.Type = 'AADRiskyUsers')
   format: json
 
 bronze:
@@ -54,10 +57,13 @@ silver:
       # Log-type discriminator: $.category (diagnostic export, 'RiskyUsers') or $.Type (Log
       # Analytics, 'AADRiskyUsers'). Excludes the other log types sharing the feed.
       filter: |
-        data is not null and (
-          LOWER(try_variant_get(data, '$.category', 'string')) = 'riskyusers'
-          OR LOWER(try_variant_get(data, '$.Type', 'string')) = 'aadriskyusers'
-        )
+        data is not null
+        AND LOWER(COALESCE(
+          try_variant_get(data, '$.category', 'string'),
+          try_variant_get(data, '$.Category', 'string'),
+          try_variant_get(data, '$.type',     'string'),
+          try_variant_get(data, '$.Type',     'string')
+        )) IN ('riskyusers', 'aadriskyusers')
       # Field names use the common Graph key (camelCase, no properties_ prefix); each expr
       # COALESCEs the diagnostic camelCase path with the Log Analytics flat PascalCase column.
       fields:
