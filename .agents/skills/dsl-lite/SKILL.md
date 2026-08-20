@@ -215,6 +215,8 @@ Every gold table requires:
 
 **TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 25 OCSF event classes have ready-made templates.
 
+**Enum values** — the authoritative per-class lists for `activity_id`/`activity_name` and the shared ids (`action_id`, `status_id`, `severity_id`, `disposition_id`) live in `docs/ocsf_ddl_fields/ocsf-ids.md` (verified against OCSF 1.7.0). `activity_id` is **class-specific** — never carry a value across classes. (The notebook agent loads these via its `ocsf_docs_path` widget; the IDE agent reads them from the repo.)
+
 See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for the full OCSF table catalog, required fields, enum values, and common patterns.
 
 ---
@@ -317,7 +319,7 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-n
 **Authoring sequence for a new preset:**
 
 0. **Check for a starter** — look in `pipelines/starters/` for `<vendor>@<source_type>.yaml`. If one exists, copy and customize it rather than building from scratch; starters are already layer-complete and skip most of Phase 1.
-1. **Understand the data** — inspect sample files in `raw_logs/` or vendor documentation
+1. **Understand the data** — inspect sample files in `raw_logs/` or vendor documentation. If a live bronze/landing table is reachable, enumerate the full VARIANT keyset with `schema_of_variant_agg(data)` (exhaustive — sampling misses rare keys); see ref 3.
 2. **Choose OCSF tables** — determine which gold tables fit the event types (ref 4)
 3. **Copy field lists** — use `ocsf/<category>/<table>.yaml` as a starting point (ref 5)
 4. **Study similar presets** — find existing presets in `pipelines/` for the same format (JSON/text)

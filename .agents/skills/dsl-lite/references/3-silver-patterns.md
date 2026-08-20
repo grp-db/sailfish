@@ -20,6 +20,22 @@ Use `try_variant_get` for safe extraction from the `data` VARIANT column.
 **Never use `data:field::TYPE` for numeric/boolean/timestamp** — it throws on type mismatch.
 `data:field::STRING` is safe (everything can be cast to string) but `try_variant_get` is preferred for consistency.
 
+### Discovering every field (exhaustive)
+
+Sampling raw files or `LIMIT N` rows misses rarely-populated keys — those fields then never get
+extracted into silver. **When a live bronze/landing table is reachable** (via
+`databricks experimental aitools tools query`, a notebook, or the preset agent), enumerate the
+FULL keyset with `schema_of_variant_agg`, which merges the VARIANT schema across *all* rows:
+
+```sql
+SELECT schema_of_variant_agg(data) FROM <catalog>.<schema>.<bronze_table>
+```
+
+It returns a `STRUCT<...>` of every key and its inferred type — use that as the definitive field
+list when authoring silver, then extract each key with `try_variant_get` per the rules below.
+(The notebook agent in `notebooks/agent/preset_agent.py` runs this automatically during
+introspection; the technique is here for when you author against a live table directly.)
+
 **Naming rules:**
 - **Top-level keys**: `name:` must exactly match the JSON key — preserve case, do not rename or snake_case.
 - **Nested paths**: join each path segment with `_`, preserving each segment's original casing. E.g., `$.client.ipAddress` → `client_ipAddress`, `$.client.userAgent.rawUserAgent` → `client_userAgent_rawUserAgent`.

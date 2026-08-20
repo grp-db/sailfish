@@ -14,6 +14,11 @@ source; use this file for quick field lookup and struct schema reference.
 > Do NOT infer field availability from OCSF spec knowledge or from sibling classes —
 > the DDL is the only source of truth for what columns actually exist in the table.
 
+> **`activity_id` / `activity_name` are class-specific and NOT inlined here.** Past inline values
+> in this file had errors. Use `docs/ocsf_ddl_fields/ocsf-ids.md` (verified against OCSF 1.7.0) as
+> the single authoritative source for every class's `activity_id` enum, and see
+> `6-gold-expressions.md` §1 for the mapping template.
+
 **Common mistakes that cause schema mismatches:**
 - `http_activity` and `dns_activity` do NOT have `actor.*` or `cloud.*` — do not add them even though `network_activity` does.
 - `api_activity` does NOT have `api.service` — use `api.operation` for the method name only.
@@ -218,7 +223,7 @@ Core fields:
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Open, 2=Close, 3=Refuse, 4=Fail, 5=Traffic, 6=Scan, 7=Probe, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `activity_name` | STRING | Human-readable activity name |
 | `category_name` | STRING | `"Network Activity"` |
 | `category_uid` | INT | `CAST(4 AS INT)` |
@@ -261,7 +266,7 @@ Core fields same as `network_activity` plus:
 |-------|------|-------|
 | `class_name` | STRING | `"HTTP Activity"` |
 | `class_uid` | INT | `CAST(4002 AS INT)` |
-| `activity_id` | INT | 1=Request, 2=Response, 3=Upload, 4=Download, 5=Send, 6=Receive, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `http_request.http_method` | STRING | `GET`, `POST`, `PUT`, `DELETE`, etc. |
 | `http_request.url` | STRING | Full URL or path |
 | `http_request.version` | STRING | `HTTP/1.1`, `HTTP/2` |
@@ -289,7 +294,7 @@ Core fields same as `network_activity` plus:
 |-------|------|-------|
 | `class_name` | STRING | `"DNS Activity"` |
 | `class_uid` | INT | `CAST(4003 AS INT)` |
-| `activity_id` | INT | 1=Query, 2=Response, 6=Traffic |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `query.hostname` | STRING | FQDN being queried |
 | `query.type` | STRING | Record type: `A`, `AAAA`, `CNAME`, `MX`, `TXT` |
 | `query.class` | STRING | `"IN"` (almost always literal) |
@@ -312,7 +317,7 @@ Core fields same as `network_activity` plus:
 |-------|------|-------|
 | `class_name` | STRING | `"SSH Activity"` |
 | `class_uid` | INT | `CAST(4007 AS INT)` |
-| `activity_id` | INT | 1=Open, 2=Close, 3=Send, 4=Receive |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `auth_type` | STRING | SSH auth type name: `publickey`, `password`, `keyboard-interactive` |
 | `auth_type_id` | INT | 0=Unknown, 1=Password, 2=Public Key, 99=Other |
 | `app_name` | STRING | Application name |
@@ -332,7 +337,7 @@ Core fields same as `network_activity` plus:
 |-------|------|-------|
 | `class_name` | STRING | `"DHCP Activity"` |
 | `class_uid` | INT | `CAST(4004 AS INT)` |
-| `activity_id` | INT | 1=Assign, 2=Release, 3=Renew, etc. |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `src_endpoint.ip` | STRING | Assigned IP address |
 | `src_endpoint.mac` | STRING | Client MAC address |
 | `src_endpoint.hostname` | STRING | Client hostname |
@@ -348,7 +353,7 @@ Core fields same as `network_activity` plus:
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 0=Unknown, 1=Put, 2=Get, 3=Poll, 4=Delete, 5=Rename, 6=List, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `activity_name` | STRING | Activity name (e.g., `Put`, `Get`, `Delete`) |
 | `category_name` | STRING | `"Network Activity"` |
 | `category_uid` | INT | `CAST(4 AS INT)` |
@@ -385,7 +390,7 @@ Core fields same as `network_activity` plus:
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Logon, 2=Logoff, 3=Authentication Ticket, 4=Service Ticket, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `activity_name` | STRING | `"Logon"`, `"Logoff"`, etc. |
 | `category_name` | STRING | `"Identity & Access Management"` |
 | `category_uid` | INT | `CAST(3 AS INT)` |
@@ -418,7 +423,7 @@ Plus: `user.*`, `session.*`, `src_endpoint.*`, `dst_endpoint.*`, `service.*`,
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Assign Privileges, 2=Revoke Privileges, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Identity & Access Management"` |
 | `category_uid` | INT | `CAST(3 AS INT)` |
 | `class_name` | STRING | `"Authorize Session"` |
@@ -443,7 +448,7 @@ Plus: `user.*`, `session.*`, `src_endpoint.*`, `dst_endpoint.*`, `service.*`,
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Enable, 3=Password Change, 4=Password Reset, 5=Disable, 6=Delete, 7=Attach Policy, 8=Detach Policy, 9=Lock, 10=MFA Enable, 11=MFA Disable, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Identity & Access Management"` |
 | `category_uid` | INT | `CAST(3 AS INT)` |
 | `class_name` | STRING | `"Account Change"` |
@@ -463,7 +468,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Update, 3=Delete, 4=Add User, 5=Remove User |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Identity & Access Management"` |
 | `category_uid` | INT | `CAST(3 AS INT)` |
 | `class_name` | STRING | `"Group Management"` |
@@ -485,7 +490,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Launch, 2=Terminate, 3=Open, 4=Inject, 5=Set User ID |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"System Activity"` |
 | `category_uid` | INT | `CAST(1 AS INT)` |
 | `class_name` | STRING | `"Process Activity"` |
@@ -522,7 +527,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Read, 3=Write, 4=Rename, 5=Delete, 6=Mount, 7=Unmount, 8=Encrypt, 9=Decrypt, 10=Open, 11=Modify Permissions, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"System Activity"` |
 | `category_uid` | INT | `CAST(1 AS INT)` |
 | `class_name` | STRING | `"File System Activity"` |
@@ -547,7 +552,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Read, 3=Update, 4=Delete, 5=Execute |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"System Activity"` |
 | `category_uid` | INT | `CAST(1 AS INT)` |
 | `class_name` | STRING | `"Script Activity"` |
@@ -572,7 +577,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Load, 2=Unload |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `activity_name` | STRING | Activity name (e.g., Load, Unload) |
 | `category_name` | STRING | `"System Activity"` |
 | `category_uid` | INT | `CAST(1 AS INT)` |
@@ -600,7 +605,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Update, 3=Close |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Findings"` |
 | `category_uid` | INT | `CAST(2 AS INT)` |
 | `class_name` | STRING | `"Vulnerability Finding"` |
@@ -631,7 +636,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Update, 3=Close |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Findings"` |
 | `category_uid` | INT | `CAST(2 AS INT)` |
 | `class_name` | STRING | `"Data Security Finding"` |
@@ -655,7 +660,7 @@ that have triggered an alert (e.g. GitHub Dependabot alerts, CrowdStrike detecti
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Update, 3=Close, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Findings"` |
 | `category_uid` | INT | `CAST(2 AS INT)` |
 | `class_name` | STRING | `"Detection Finding"` |
@@ -710,7 +715,7 @@ multiple detection findings into a single incident record.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Update, 3=Close, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Findings"` |
 | `category_uid` | INT | `CAST(2 AS INT)` |
 | `class_name` | STRING | `"Incident Finding"` |
@@ -758,7 +763,7 @@ Plus: `metadata.*`, `observables`, `enrichments`, `resources`, `remediations`, `
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Read, 3=Update, 4=Delete, 5=Connect |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Application Activity"` |
 | `category_uid` | INT | `CAST(6 AS INT)` |
 | `class_name` | STRING | `"API Activity"` |
@@ -793,7 +798,7 @@ Plus: `cloud.*`, `metadata.*`, `enrichments`, `observables`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Upload, 2=Download, 3=Update Access, 4=Delete, 5=Rename, 6=Copy, 7=Move, 8=Restore, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Application Activity"` |
 | `category_uid` | INT | `CAST(6 AS INT)` |
 | `class_name` | STRING | `"File Hosting Activity"` |
@@ -822,7 +827,7 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `activity_id` | INT | 1=Create, 2=Read, 3=Update, 4=Delete, 5=Query, 6=Allocate, 7=Deallocate, 99=Other |
+| `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_name` | STRING | `"Application Activity"` |
 | `category_uid` | INT | `CAST(6 AS INT)` |
 | `class_name` | STRING | `"Datastore Activity"` |

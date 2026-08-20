@@ -96,6 +96,35 @@ CASE
 END
 ```
 
+### activity_id (per-class enum) + activity_name
+
+Unlike the ids above, `activity_id` values are **class-specific** — look up the exact enum for
+the target class in `docs/ocsf_ddl_fields/ocsf-ids.md` (verified against OCSF 1.7.0). Map the
+source's action/operation field to those ids, then derive `activity_name`, `type_uid`, and
+`type_name` from it.
+
+```sql
+-- activity_id (INT) — replace conditions/ids with the target class enum
+CAST(CASE
+  WHEN <ACTIVITY_1_CONDITION> THEN 1
+  WHEN <ACTIVITY_2_CONDITION> THEN 2
+  ELSE 0                         -- 0=Unknown (use 99=Other when the class defines it)
+END AS INT)
+```
+
+```sql
+-- activity_name (STRING) — labels MUST match the class enum names in ocsf-ids.md
+CASE activity_id
+  WHEN 1 THEN '<Name for 1>'
+  WHEN 2 THEN '<Name for 2>'
+  ELSE 'Unknown'
+END
+```
+
+`type_uid` and `type_name` follow from `activity_id` — see §4 and the `type_name` rows in §5.
+When the source has no field that maps to a class activity, set `activity_id = 0` and
+`activity_name = 'Unknown'` rather than forcing a wrong id.
+
 ### Syslog severity (0–7) → OCSF severity_id / severity
 
 Common mapping when the source has a numeric severity (e.g. Cisco syslog 0–7):
@@ -333,9 +362,9 @@ Quick reference — which templates to use for each OCSF category's common field
 | Gold field | Logic |
 |---|---|
 | `action` / `action_id` | §1 action templates |
-| `activity_id` / `activity_name` | Source-specific; e.g. 1007xx for process_activity |
+| `activity_id` / `activity_name` | Source-specific; enum per class in `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_uid` / `category_name` | `CAST(1 AS INT)` / `literal: System Activity` |
-| `class_uid` | `1007` (process), `1001` (file), `1002` (script) |
+| `class_uid` | `1001` (file system), `1002` (kernel extension), `1006` (scheduled job), `1007` (process), `1009` (script) |
 | `device.*` | Dotted — use `device.*` not `src_endpoint.*` for host context |
 | `file.*` / `process.*` | Dotted; refer to ocsf for struct shapes |
 | `metadata` | Dotted or §2 metadata named_struct |

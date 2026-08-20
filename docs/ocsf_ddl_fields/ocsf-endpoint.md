@@ -18,10 +18,11 @@ All endpoint fields use the same schema. Context (e.g. “client”, “server�
 | `port` | INT | Port number. |
 | `svc_name` | STRING | Service name (e.g. `http`, `dns`). |
 | `type` | STRING | Endpoint type name. |
-| `type_id` | INT | Endpoint type ID. |
+| `type_id` | INT | Endpoint type ID: 0=Unknown, 1=Server, 2=Desktop, 3=Laptop, 4=Tablet, 5=Mobile, 6=Virtual, 7=IOT, 8=Browser, 9=Firewall, 10=Switch, 11=Hub, 12=Router, 13=IDS, 14=IPS, 15=Load Balancer, 99=Other. |
 | `uid` | STRING | Endpoint unique identifier. |
 | **`location`** | STRUCT | Geolocation (see below). |
 | `mac` | STRING | MAC address. |
+| `subnet_uid` | STRING | Subnet identifier. |
 | `vpc_uid` | STRING | VPC/network segment identifier. |
 | `zone` | STRING | Zone (e.g. availability zone). |
 
@@ -65,6 +66,7 @@ STRUCT<
     region: STRING
   >,
   mac: STRING,
+  subnet_uid: STRING,
   vpc_uid: STRING,
   zone: STRING
 >

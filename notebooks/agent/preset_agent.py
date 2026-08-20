@@ -11,7 +11,8 @@
 # MAGIC
 # MAGIC **How it works**
 # MAGIC 1. Load the preset-authoring skill (`SKILL.md` + `references/`) from a workspace path or
-# MAGIC    Unity Catalog volume.
+# MAGIC    Unity Catalog volume — and, if `ocsf_docs_path` is set, the OCSF field/enum reference
+# MAGIC    docs (`docs/ocsf_ddl_fields/`) that live outside the skill bundle.
 # MAGIC 2. Introspect the input — a UC table (`DESCRIBE` + sample rows) or a volume path of
 # MAGIC    raw log files (read file contents directly).
 # MAGIC 3. If the input is an already-built silver table and you point at an existing
@@ -83,6 +84,7 @@
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
 # MAGIC | `skill_path` | _(empty)_ | Folder containing `SKILL.md` + `references/*.md`. Required — set to the workspace path where the `dsl-lite` skill is deployed. |
+# MAGIC | `ocsf_docs_path` | _(empty)_ | Optional. Path to a copy of the repo's `docs/ocsf_ddl_fields/` folder. Those docs (authoritative `activity_id`/enum values, struct shapes) live outside the skill bundle, so `load_skill` can't see them — set this to fold them in. Most useful when emitting a `gold:` section. The IDE coding agent reads them from the repo directly and needs nothing here. |
 # MAGIC | `model_endpoint` | `databricks-claude-opus-4-7` | Serving endpoint name. Opus 4.7 is the most reliable for complex OCSF mappings; Sonnet 4.7 works and is cheaper; Llama 3.3 frequently fails YAML parse. |
 # MAGIC
 # MAGIC ### Save
@@ -103,6 +105,7 @@ dbutils.widgets.dropdown("input_layer",           "raw",    ["raw", "silver"],  
 dbutils.widgets.dropdown("target_layers",         "auto",   ["auto", "full", "bronze_silver", "gold"], "Layers to emit — auto infers from input_layer (silver→gold, raw→full)")
 dbutils.widgets.text(    "existing_preset_path",  "",                                    "(Optional, gold target) existing preset.yaml — splices the new gold: block in")
 dbutils.widgets.text(    "skill_path",            "",                                    "Skill folder (SKILL.md + references/) — path to the dsl-lite skill on this workspace")
+dbutils.widgets.text(    "ocsf_docs_path",        "",                                    "(Optional) path to a copy of docs/ocsf_ddl_fields/ — gives the agent OCSF enum values (activity_id, …) + struct shapes the refs cite")
 dbutils.widgets.text(    "model_endpoint",        "databricks-claude-opus-4-7",          "Serving endpoint name")
 dbutils.widgets.text(    "sample_rows",           "auto",                                "Rows / files to sample — integer, 'auto' (pack to prompt budget), or 'all' (no cap)")
 dbutils.widgets.text(    "sample_filter",         "",                                    "(UC-table mode) optional SQL WHERE clause body to filter sample rows, e.g. `dns_record IS NOT NULL`")
@@ -129,6 +132,7 @@ input_layer          = dbutils.widgets.get("input_layer").strip()
 target_layers_raw    = dbutils.widgets.get("target_layers").strip()
 existing_preset_path = dbutils.widgets.get("existing_preset_path").strip()
 skill_path           = dbutils.widgets.get("skill_path").rstrip("/")
+ocsf_docs_path       = dbutils.widgets.get("ocsf_docs_path").strip().rstrip("/")
 model_endpoint       = dbutils.widgets.get("model_endpoint").strip()
 sample_rows_raw      = dbutils.widgets.get("sample_rows")
 sample_filter        = dbutils.widgets.get("sample_filter").strip()
@@ -190,6 +194,17 @@ print(f"input_layer={input_layer}  →  target_layers={target_layers}")
 
 skill_context = load_skill(skill_path)
 
+# OCSF field/enum reference docs live under docs/ (outside the skill bundle), so load_skill
+# can't see them and the notebook agent otherwise can't resolve the `docs/ocsf_ddl_fields/...`
+# pointers the refs cite. If a copy is provided, fold it into skill_context — it then flows
+# into the system prompt AND compute_sample_budget with no other wiring.
+if ocsf_docs_path:
+    ocsf_docs = load_ocsf_docs(ocsf_docs_path)
+    if ocsf_docs:
+        skill_context += ("\n\n---\n\n# OCSF FIELD & ENUM REFERENCE "
+                          "(docs/ocsf_ddl_fields — authoritative activity_id/enum values + struct shapes)\n\n"
+                          + ocsf_docs)
+
 # COMMAND ----------
 
 ocsf_schemas = load_ocsf_ddl_schemas(ddl_path) if ddl_path else {}
@@ -204,7 +219,10 @@ if schema_constraints_block:
 # MAGIC ## 2. Introspect the input
 # MAGIC
 # MAGIC Two supported inputs:
-# MAGIC - **`source_table`** (UC table) — we pull schema + JSON-encoded sample rows.
+# MAGIC - **`source_table`** (UC table) — we pull schema + JSON-encoded sample rows. For any
+# MAGIC   VARIANT column we also derive the **exhaustive** merged schema via
+# MAGIC   `schema_of_variant_agg` (every key across all rows, not just the sampled ones) so
+# MAGIC   rarely-populated keys still reach the model and get plucked into silver.
 # MAGIC - **`raw_sample_path`** (volume path) — raw file contents, for `input_layer=raw`.
 # MAGIC
 # MAGIC Data stays in the workspace — only schema/samples reach the serving endpoint.

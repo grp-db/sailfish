@@ -216,6 +216,35 @@ def load_skill(skill_path: str) -> str:
     return skill_context
 
 
+def load_ocsf_docs(ocsf_docs_path: str) -> str:
+    """Concatenate the OCSF field/enum reference docs (docs/ocsf_ddl_fields/*.md) into a
+    single string for injection alongside the skill.
+
+    These live in the repo under `docs/` — outside the skill bundle — so `load_skill` never
+    sees them, and the notebook agent otherwise can't resolve the `docs/ocsf_ddl_fields/...`
+    pointers the skill references cite (authoritative enum values like `activity_id`, plus
+    struct shapes for endpoint/metadata/traffic/etc.). Point this at a workspace or volume
+    copy of the `docs/ocsf_ddl_fields/` folder to fold them in. The IDE coding agent reads
+    them from the repo directly and needs nothing here.
+    """
+    ocsf_docs_path = ocsf_docs_path.rstrip("/")
+    if not os.path.isdir(ocsf_docs_path):
+        raise NotADirectoryError(
+            f"ocsf_docs_path is not a directory: {ocsf_docs_path!r} — point it at a copy of "
+            f"the docs/ocsf_ddl_fields/ folder (the folder, not a single file)."
+        )
+    parts = []
+    for fname in sorted(os.listdir(ocsf_docs_path)):
+        if fname.endswith(".md"):
+            parts.append(f"# FILE: docs/ocsf_ddl_fields/{fname}\n\n{_read(f'{ocsf_docs_path}/{fname}')}")
+    if not parts:
+        print(f"  ⚠ ocsf_docs_path has no .md files: {ocsf_docs_path}")
+        return ""
+    block = "\n\n---\n\n".join(parts)
+    print(f"Loaded {len(parts)} OCSF doc file(s), {len(block):,} chars")
+    return block
+
+
 # =============================================================================
 # Input introspection
 # =============================================================================
@@ -234,6 +263,55 @@ def resolve_sample_rows(sample_rows_raw: str) -> tuple:
     return int(raw), False
 
 
+def _variant_columns(schema_rows: list) -> list:
+    """Column names whose declared type is VARIANT, read from DESCRIBE output.
+
+    Stops at the first `# ...` metadata row (DESCRIBE TABLE EXTENDED appends
+    `# Detailed Table Information`, `Catalog`, `Database`, … after the columns) so
+    metadata rows are never mistaken for columns.
+    """
+    variant_cols = []
+    for r in schema_rows:
+        col = (r["col_name"] or "").strip()
+        if not col or col.startswith("#"):
+            break
+        if (r["data_type"] or "").strip().lower() == "variant":
+            variant_cols.append(col)
+    return variant_cols
+
+
+def derive_variant_schemas(source_table: str, variant_cols: list,
+                           where_clause: str = "") -> str:
+    """
+    Exhaustive per-column variant schema via `schema_of_variant_agg`.
+
+    Unlike sampling N rows, this aggregates the merged VARIANT schema across ALL rows
+    (optionally filtered by `where_clause`), so rarely-populated keys are still surfaced
+    to the model and can be plucked into silver. One aggregate scan per variant column;
+    no row data leaves the workspace.
+    """
+    if not variant_cols:
+        return ""
+    where_sql = f"WHERE {where_clause}" if (where_clause or "").strip() else ""
+    blocks = []
+    for col in variant_cols:
+        try:
+            row = spark.sql(
+                f"SELECT schema_of_variant_agg(`{col}`) AS s FROM {source_table} {where_sql}"
+            ).collect()[0]
+            blocks.append(f"`{col}` (merged across all rows):\n{row['s']}")
+            print(f"  variant schema: derived exhaustive schema for `{col}` via schema_of_variant_agg")
+        except Exception as e:  # noqa: BLE001 — surface but don't abort introspection
+            print(f"  ⚠ schema_of_variant_agg failed for `{col}` ({e}); "
+                  f"falling back to sampled rows for that column")
+    if not blocks:
+        return ""
+    return (
+        "\n\n── EXHAUSTIVE VARIANT SCHEMA (schema_of_variant_agg — every key, "
+        "not just sampled rows) ──\n" + "\n\n".join(blocks)
+    )
+
+
 def introspect_table(source_table: str, n_sample, where_clause: str = "") -> dict:
     """
     DESCRIBE + JSON-encoded sample rows from a UC table.
@@ -241,12 +319,19 @@ def introspect_table(source_table: str, n_sample, where_clause: str = "") -> dic
     n_sample=None disables LIMIT. where_clause (optional SQL WHERE body — no leading
     `WHERE`) filters rows before sampling; useful to skip rows where key columns are
     NULL so the model sees meaningful data (e.g. `dns_record IS NOT NULL`).
+
+    For any VARIANT column, the exhaustive merged schema (across ALL rows) is appended
+    to `schema_text` so keys absent from the sampled rows still reach the model.
     """
     schema_rows = spark.sql(f"DESCRIBE TABLE EXTENDED {source_table}").collect()
     schema_text = "\n".join(
         f"{r['col_name']:40s} {r['data_type'] or '':30s} {r['comment'] or ''}"
         for r in schema_rows if r['col_name']
     )
+    # Enumerate VARIANT internals exhaustively — DESCRIBE only shows `data VARIANT`,
+    # and N sampled rows miss rare keys. Appended to schema_text so it flows into both
+    # the prompt and compute_sample_budget without extra wiring.
+    schema_text += derive_variant_schemas(source_table, _variant_columns(schema_rows), where_clause)
     where_sql = f"WHERE {where_clause}" if (where_clause or "").strip() else ""
     if n_sample is None:
         print(f"  ⚠ sample_rows=all → collecting every row of {source_table}. "
