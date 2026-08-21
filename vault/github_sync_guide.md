@@ -91,6 +91,15 @@ Expected output of `git branch -a`: you should see `remotes/origin/main` and `re
 
 Use this when origin has **not diverged** from upstream (i.e. no one has committed directly to the customer repo since the last sync).
 
+First confirm origin hasn't diverged — if this prints any commits, stop and use the PR flow instead:
+
+```bash
+git fetch origin
+git log origin/main --not upstream/main --oneline   # commits only on the customer repo
+```
+
+If that output is empty, proceed:
+
 ```bash
 git fetch upstream
 git merge upstream/main -X theirs
@@ -149,6 +158,27 @@ gh pr create --title "sync upstream main $(date +%Y-%m-%d)" --base main
 | `bundles/customers/` | `git checkout --ours <file>` — keep customer version |
 
 After resolving all conflicts: `git add . && git merge --continue`
+
+---
+
+## Troubleshooting
+
+### "Updates were rejected because the tip of your current branch is behind"
+
+`origin` (the customer repo) has commit(s) your local branch doesn't have — someone committed directly to the customer repo, so it has **diverged**. This means the "Direct push (simple case)" path no longer applies. Do **not** force-push over `main`. Switch to the **Sync — Via PR** flow above, which branches from `origin/main` and pushes a *new* branch (a new branch is never rejected for being "behind").
+
+### "Merging is not possible because you have unmerged files"
+
+A previous merge is still half-finished — git won't start a new merge while conflict markers from the last one are unresolved. Check the state, then abandon the stuck merge (safe, non-destructive) and restart cleanly:
+
+```bash
+git status          # shows files still marked as unmerged
+git merge --abort   # discard the incomplete merge, back to a clean tree
+```
+
+Then re-run the **Sync — Via PR** flow from step 1.
+
+> These two errors usually appear together: the push is rejected (branch behind), then an attempt to merge/pull to catch up fails because an earlier conflicted merge was never completed. `git merge --abort` clears the second error; branching from `origin/main` avoids the first.
 
 ---
 
