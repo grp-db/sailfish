@@ -1,6 +1,6 @@
-# Contributing to Sailfish
+# Contributing to Sailfish · DSL Lite
 
-Sailfish is a Databricks Forward Deployed Engineering accelerator for Databricks employees, team members, and customers building cybersecurity data pipelines. This guide covers adding new pipeline presets, bundles, and maintaining the framework.
+**Sailfish** (a.k.a. **DSL Lite**) is a Databricks Forward Deployed Engineering accelerator for Databricks employees, team members, and customers building cybersecurity data pipelines. This guide covers adding new pipeline presets, bundles, and maintaining the framework.
 
 ---
 
