@@ -1,6 +1,6 @@
 # Genie — preset mapping & authoring
 
-Two Genie-based tools for building DSL Lite / SAILFISH presets **without** the IDE coding
+Two Genie-based tools for building Sailfish presets **without** the IDE coding
 agent. Both lean on Genie's real strength: querying the *live* bronze landing table and OCSF
 gold tables in the customer's workspace — including enumerating the whole VARIANT payload with
 `schema_of_variant_agg` (every key, not a sample).

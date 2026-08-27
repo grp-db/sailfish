@@ -1,6 +1,6 @@
 # Databricks notebook source
 """
-DSL Lite / SAILFISH — Start OCSF Gold Pipelines
+Sailfish — Start OCSF Gold Pipelines
 
 Resumes all DLT pipelines whose name contains pipeline_filter and whose
 pipeline spec targets the specified catalog and gold database.
@@ -12,7 +12,7 @@ pipelines before maintenance.
 # COMMAND ----------
 
 dbutils.widgets.text("catalog_name",      "dsl_lite", "Catalog")
-dbutils.widgets.text("pipeline_filter",   "DSL Lite", "Pipeline Name Filter")
+dbutils.widgets.text("pipeline_filter",   "Sailfish", "Pipeline Name Filter")
 dbutils.widgets.text("creator_user_name", "",         "Creator User/SP (blank = all)")
 dbutils.widgets.dropdown("dry_run", "NO", ["YES", "NO"], "Dry Run (YES = preview only)")
 

@@ -1,7 +1,7 @@
 resources:
   jobs:
     github_audit_logs_sss:
-      name: "[${bundle.target}] DSL Lite - GitHub Audit Logs (SSS)"
+      name: "[${bundle.target}] Sailfish - GitHub Audit Logs (SSS)"
 
       job_clusters:
         - job_cluster_key: pipeline_cluster

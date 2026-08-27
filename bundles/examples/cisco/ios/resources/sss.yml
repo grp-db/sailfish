@@ -1,7 +1,7 @@
 resources:
   jobs:
     cisco_ios_sss:
-      name: "[${bundle.target}] DSL Lite - Cisco IOS (SSS)"
+      name: "[${bundle.target}] Sailfish - Cisco IOS (SSS)"
 
       job_clusters:
         - job_cluster_key: pipeline_cluster

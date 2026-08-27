@@ -1,6 +1,6 @@
 # Databricks notebook source
 """
-DSL Lite - OCSF Table Creation
+Sailfish - OCSF Table Creation
 
 ⚠️  DESTRUCTIVE: This notebook runs CREATE OR REPLACE on all 25 OCSF gold tables.
    Every existing table is DROPPED and recreated from scratch — all data is lost.

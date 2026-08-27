@@ -1,6 +1,6 @@
 # Databricks notebook source
 """
-DSL Lite / SAILFISH — DDL Backfills
+Sailfish — DDL Backfills
 
 Applies two historical backfills to existing OCSF gold table rows:
 

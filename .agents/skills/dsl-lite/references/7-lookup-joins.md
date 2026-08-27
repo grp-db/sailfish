@@ -1,4 +1,4 @@
-# DSL Lite — Lookup Joins Reference
+# Sailfish — Lookup Joins Reference
 
 Stream-static joins that enrich raw logs with reference data (geolocation, user directories, threat intel).
 

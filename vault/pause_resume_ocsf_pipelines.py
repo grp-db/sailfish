@@ -1,5 +1,5 @@
 """
-DSL Lite / SAILFISH — Pause & Resume OCSF Gold Pipelines
+Sailfish — Pause & Resume OCSF Gold Pipelines
 
 Identifies all DLT pipelines that have actually written to OCSF gold tables
 by inspecting Delta table history, then stops or resumes them as a group.
@@ -15,7 +15,7 @@ Execution order for a full DDL upgrade:
   5. Run cell 5 (resume)
 
 Why Delta history instead of spec.target:
-  All DSL Lite DAB templates set schema: ${var.gold_database} at the pipeline
+  All Sailfish DAB templates set schema: ${var.gold_database} at the pipeline
   level regardless of whether the pipeline writes gold flows. spec.target
   therefore cannot distinguish gold from bronze/silver-only pipelines.
   Delta history contains the actual pipelineId for every commit — reliable.

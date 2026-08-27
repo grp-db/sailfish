@@ -3,7 +3,7 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # DSL Lite — Preset Author Agent
+# MAGIC # Sailfish — Preset Author Agent
 # MAGIC
 # MAGIC Generate a `preset.yaml` from either a Unity Catalog table or raw log files on a
 # MAGIC volume, using the **Databricks Foundation Model API**. Runs entirely inside your
@@ -310,7 +310,7 @@ sample_fenced = (f"```{sample['fence']}\n{sample['block']}\n```"
 
 if target_layers == "gold":
     system_prompt = (
-        "You are a DSL Lite preset author. You produce ONLY a valid YAML document — "
+        "You are a Sailfish preset author. You produce ONLY a valid YAML document — "
         "no prose, no code fences, no commentary outside the YAML. The input UC table is "
         "ALREADY the silver layer (parsed, typed, normalized). You MUST emit ONLY a top-level "
         "`gold:` key mapping silver columns to OCSF classes. DO NOT emit `bronze:` or `silver:` "
@@ -354,7 +354,7 @@ Mode-specific requirements (silver → gold-only):
 """
 elif target_layers == "bronze_silver":
     system_prompt = (
-        "You are a DSL Lite preset author. You produce ONLY a valid YAML document — "
+        "You are a Sailfish preset author. You produce ONLY a valid YAML document — "
         "no prose, no code fences, no commentary outside the YAML. You MUST emit ONLY "
         "top-level `bronze:` and `silver:` keys. DO NOT emit a `gold:` key — the gold "
         "(OCSF) layer will be authored in a follow-up pass once the silver table exists "
@@ -388,7 +388,7 @@ Mode-specific requirements (raw → bronze + silver only):
 """
 else:  # target_layers == "full"
     system_prompt = (
-        "You are a DSL Lite preset author. You produce ONLY a valid preset.yaml file — "
+        "You are a Sailfish preset author. You produce ONLY a valid preset.yaml file — "
         "no prose, no code fences, no commentary outside the YAML. "
         "Follow every convention in the skill reference below exactly.\n\n"
         + skill_context

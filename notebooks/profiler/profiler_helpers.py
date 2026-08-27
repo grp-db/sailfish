@@ -3,7 +3,7 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # DSL Lite Profiler — Helper Functions
+# MAGIC # Sailfish Profiler — Helper Functions
 # MAGIC
 # MAGIC Loaded via `%run ./profiler_helpers` from `pipeline_profiler`.
 # MAGIC Requires `%run ../explorer/explorer_helpers` to be loaded first
@@ -291,7 +291,7 @@ def write_report(
     filepath = os.path.join(report_path.rstrip("/"), filename)
 
     lines = []
-    lines.append(f"# DSL Lite Pipeline Profiler Report")
+    lines.append(f"# Sailfish Pipeline Profiler Report")
     lines.append(f"\n**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
     if source_table:
         lines.append(f"  \n**Source table:** `{source_table}`")
@@ -345,4 +345,4 @@ def write_report(
     return filepath
 
 
-print("✓ DSL Lite profiler helpers loaded")
+print("✓ Sailfish profiler helpers loaded")

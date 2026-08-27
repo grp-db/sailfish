@@ -1,6 +1,6 @@
 # Databricks notebook source
 # MAGIC """
-# MAGIC DSL Lite - Spark Structured Streaming (SSS) Medallion Execution
+# MAGIC Sailfish - Spark Structured Streaming (SSS) Medallion Execution
 # MAGIC
 # MAGIC Combined execution of Bronze → Silver → Gold layers in a single notebook.
 # MAGIC

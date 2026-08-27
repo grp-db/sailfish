@@ -1,11 +1,11 @@
-# DSL Lite — Gold Table Field Reference
+# Sailfish — Gold Table Field Reference
 
 **OCSF Version: 1.7.0** — All table schemas, class_uid values, category_uid values, and enum IDs
 in this document correspond to OCSF 1.7.0. The DDL source of truth is `notebooks/ddl/create_ocsf_tables.py`.
 Always set `metadata.version: "1.7.0"` in every gold table.
 
 Per-table field listings for all supported OCSF event classes. Each section shows the dot-path
-field names used in the gold `fields:` block (DSL Lite auto-builds nested structs from dot-paths).
+field names used in the gold `fields:` block (Sailfish auto-builds nested structs from dot-paths).
 The OCSF templates at `ocsf/<category>/<table>.yaml` are the authoritative copy-paste
 source; use this file for quick field lookup and struct schema reference.
 

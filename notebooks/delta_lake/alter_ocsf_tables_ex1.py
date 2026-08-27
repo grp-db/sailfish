@@ -1,11 +1,11 @@
 # Databricks notebook source
 """
-DSL Lite / SAILFISH — OCSF Schema Upgrade
+Sailfish — OCSF Schema Upgrade
 
 Applies incremental ALTER TABLE changes to existing OCSF gold tables.
 Safe to re-run — columns that already exist are skipped silently.
 
-Run this after any DSL Lite upgrade that adds new columns to the base OCSF DDL,
+Run this after any Sailfish upgrade that adds new columns to the base OCSF DDL,
 then follow with comment_ocsf_tables.py and cluster_ocsf_tables.py.
 
 Execution order:

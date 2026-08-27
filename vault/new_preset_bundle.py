@@ -3,7 +3,7 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## DSL Lite — New Preset Bundle
+# MAGIC ## Sailfish — New Preset Bundle
 # MAGIC Creates a pipeline preset directory and a Databricks Asset Bundle scaffold for a new log source.
 # MAGIC
 # MAGIC | Widget | Example | Purpose |
@@ -78,4 +78,4 @@ print(f"Preset  : pipelines/customers/{source}/{source_type}/preset.yaml")
 print(f"Bundle  : bundles/customers/{source}/{source_type}/databricks.yml")
 print(f"Pipeline: bundles/customers/{source}/{source_type}/resources/sdp.yml")
 print()
-print(f"Pipeline name will be: [<target>] DSL Lite - {vendor} {log_type} (SDP)")
+print(f"Pipeline name will be: [<target>] Sailfish - {vendor} {log_type} (SDP)")

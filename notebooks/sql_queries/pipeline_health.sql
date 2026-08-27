@@ -2,7 +2,7 @@
 -- MAGIC %md
 -- MAGIC # Pipeline Health & Log Monitoring
 -- MAGIC
--- MAGIC Operational monitoring queries for the DSL Lite / SAILFISH OCSF gold layer.
+-- MAGIC Operational monitoring queries for the Sailfish OCSF gold layer.
 -- MAGIC These queries do not hunt for threats — they monitor the health of the data pipeline:
 -- MAGIC ingestion lag, volume trends, field completeness, and source coverage.
 -- MAGIC
@@ -15,8 +15,8 @@
 -- MAGIC **Key metadata fields used across all tables:**
 -- MAGIC - `metadata.log_name` — source log stream identifier
 -- MAGIC - `metadata.log_provider` — vendor name
--- MAGIC - `metadata.reporter.name` — DSL Lite pipeline / SDP graph name
--- MAGIC - `metadata.processed_time` — when DSL Lite wrote the gold record
+-- MAGIC - `metadata.reporter.name` — Sailfish pipeline / SDP graph name
+-- MAGIC - `metadata.processed_time` — when Sailfish wrote the gold record
 -- MAGIC - `time` — original event time
 
 -- COMMAND ----------
@@ -246,7 +246,7 @@ ORDER BY mins_since_last_event DESC
 -- MAGIC %md
 -- MAGIC ## 5. Pipeline Reporter Coverage
 -- MAGIC
--- MAGIC Shows which DSL Lite SDP pipeline names (`metadata.reporter.name`) are writing to each
+-- MAGIC Shows which Sailfish SDP pipeline names (`metadata.reporter.name`) are writing to each
 -- MAGIC table. Helps verify that every expected pipeline is active and hasn't silently stopped.
 
 -- COMMAND ----------

@@ -3,7 +3,7 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # DSL Lite — Pipeline Profiler
+# MAGIC # Sailfish — Pipeline Profiler
 # MAGIC
 # MAGIC Use this notebook to validate and compare pipelines before deployment.
 # MAGIC It covers four checks that can be run independently or all at once:
@@ -65,7 +65,7 @@
 # COMMAND ----------
 
 dbutils.widgets.text(    "source_table",      "",      "Source / Legacy Table")
-dbutils.widgets.text(    "target_table",      "",      "Target / DSL Lite Table")
+dbutils.widgets.text(    "target_table",      "",      "Target / Sailfish Table")
 dbutils.widgets.text(    "preset_file",       "",      "Preset File Path")
 dbutils.widgets.text(    "sample_data_path",  "",      "Sample Data Path (blank → autoloader.inputs[0])")
 dbutils.widgets.dropdown("checks", "all",

@@ -1,6 +1,6 @@
 # Databricks notebook source
 """
-DSL Lite / SAILFISH — Bundle Deploy
+Sailfish — Bundle Deploy
 
 Discovers and deploys one or more customer pipeline bundles before resuming
 OCSF gold pipelines after a DDL maintenance window.

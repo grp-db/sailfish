@@ -1,7 +1,7 @@
 resources:
   pipelines:
     cloudflare_gateway_dns_sdp:
-      name: "[${bundle.target}] DSL Lite - Cloudflare Gateway DNS (SDP)"
+      name: "[${bundle.target}] Sailfish - Cloudflare Gateway DNS (SDP)"
 
       libraries:
         - file:

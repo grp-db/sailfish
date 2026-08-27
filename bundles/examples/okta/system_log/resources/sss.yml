@@ -1,7 +1,7 @@
 resources:
   jobs:
     okta_system_log_sss:
-      name: "[${bundle.target}] DSL Lite - Okta System Log (SSS)"
+      name: "[${bundle.target}] Sailfish - Okta System Log (SSS)"
 
       job_clusters:
         - job_cluster_key: pipeline_cluster

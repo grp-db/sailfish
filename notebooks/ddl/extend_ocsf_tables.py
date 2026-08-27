@@ -1,6 +1,6 @@
 # Databricks notebook source
 """
-DSL Lite / SAILFISH — Customer DDL Extensions
+Sailfish — Customer DDL Extensions
 
 Applies customer-specific schema extensions to existing OCSF gold tables.
 Uses ALTER TABLE (non-destructive) — safe to run at any time without touching

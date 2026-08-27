@@ -1,6 +1,6 @@
-# DSL Lite — Architecture Reference
+# Sailfish — Architecture Reference
 
-DSL Lite implements a three-layer medallion architecture optimized for cybersecurity data pipelines. Each layer serves a specific purpose in the data transformation journey from raw logs to OCSF-compliant analytics-ready tables.
+Sailfish implements a three-layer medallion architecture optimized for cybersecurity data pipelines. Each layer serves a specific purpose in the data transformation journey from raw logs to OCSF-compliant analytics-ready tables.
 
 ---
 
@@ -26,11 +26,11 @@ DSL Lite implements a three-layer medallion architecture optimized for cybersecu
 
 ## Example Pipeline Graph
 
-The following screenshot shows an example pipeline graph (bronze → silver → gold) as rendered in Databricks when using DSL Lite with a preset such as GitHub Audit Logs:
+The following screenshot shows an example pipeline graph (bronze → silver → gold) as rendered in Databricks when using Sailfish with a preset such as GitHub Audit Logs:
 
 ![Example pipeline graph (bronze, silver, gold)](../sdp_pipeline_graph.png)
 
-*Figure: Example DSL Lite pipeline graph showing Auto Loader (bronze), silver transform, and multiple OCSF gold table sinks.*
+*Figure: Example Sailfish pipeline graph showing Auto Loader (bronze), silver transform, and multiple OCSF gold table sinks.*
 
 ---
 
@@ -156,7 +156,7 @@ Gold layer tables include an OCSF `metadata` STRUCT that provides critical conte
 | `metadata.log_name` | `literal: <source_type>` — must match the preset's `sourcetype` value exactly | Log type name | `"conn"`, `"ios"`, `"gateway_dns"`, `"vpc_flowlogs"` |
 | `metadata.log_format` | `literal: JSON` (or `syslog`, `CSV`) | Original format of the source data | `"JSON"`, `"syslog"`, `"CSV"` |
 | `metadata.log_version` | `literal: "<source>@<source_type>:version@1.0"` | Schema version for change tracking | `"zeek@conn:version@1.0"` |
-| `metadata.processed_time` | `expr: CURRENT_TIMESTAMP()` | When DSL Lite processed the event | `2026-02-03T14:30:00Z` |
+| `metadata.processed_time` | `expr: CURRENT_TIMESTAMP()` | When Sailfish processed the event | `2026-02-03T14:30:00Z` |
 | `metadata.logged_time` | `from: time` | Original event timestamp | `2026-02-03T14:29:45Z` |
 
 ### Schema Version Tracking

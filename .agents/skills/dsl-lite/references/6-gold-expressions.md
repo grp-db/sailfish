@@ -1,4 +1,4 @@
-# DSL Lite — Gold Layer SQL Expression Templates
+# Sailfish — Gold Layer SQL Expression Templates
 
 Blueprint for OCSF gold mappings: standard CASE WHEN patterns for IDs/names and named_struct for nested fields. Use in pipeline YAML `gold[].fields[]` with `name` + `expr`, `literal`, or `from`. Nested structs can be built from dotted names (e.g. `metadata.version`) or a single `expr` with `named_struct`. Class- or source-specific edge cases → see table templates in `ocsf/` and preset YAML examples.
 

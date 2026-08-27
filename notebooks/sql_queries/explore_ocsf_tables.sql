@@ -2,7 +2,7 @@
 -- MAGIC %md
 -- MAGIC # Explore OCSF Tables — Day 1 Orientation
 -- MAGIC
--- MAGIC Start here if you are new to DSL Lite / SAILFISH or are onboarding a new log source.
+-- MAGIC Start here if you are new to Sailfish or are onboarding a new log source.
 -- MAGIC These queries answer the first questions every analyst asks:
 -- MAGIC
 -- MAGIC - **What tables have data?** → Query 1

@@ -1,7 +1,7 @@
 resources:
   pipelines:
     <source>_<source_type>_sdp:
-      name: "[${bundle.target}] DSL Lite - <SOURCE> <SOURCE_TYPE> (SDP)"
+      name: "[${bundle.target}] Sailfish - <SOURCE> <SOURCE_TYPE> (SDP)"
 
       libraries:
         - file:

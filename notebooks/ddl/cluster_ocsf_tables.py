@@ -1,6 +1,6 @@
 # Databricks notebook source
 """
-DSL Lite / SAILFISH — OCSF Liquid Clustering Setup
+Sailfish — OCSF Liquid Clustering Setup
 
 Applies liquid clustering (CLUSTER BY) to all OCSF gold tables.
 Safe to run against existing tables — no data loss, no schema changes.

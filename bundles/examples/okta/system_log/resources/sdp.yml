@@ -1,7 +1,7 @@
 resources:
   pipelines:
     okta_system_log_sdp:
-      name: "[${bundle.target}] DSL Lite - Okta System Log (SDP)"
+      name: "[${bundle.target}] Sailfish - Okta System Log (SDP)"
 
       libraries:
         - file:

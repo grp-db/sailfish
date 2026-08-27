@@ -1,4 +1,4 @@
-# DSL Lite — Advanced Configuration
+# Sailfish — Advanced Configuration
 
 ---
 
@@ -23,7 +23,7 @@ Skipping layers is done by **not including those tasks** in your job configurati
 
 ```json
 {
-  "name": "DSL Lite Gold Only",
+  "name": "Sailfish Gold Only",
   "tasks": [
     {
       "task_key": "gold",
@@ -62,7 +62,7 @@ Skipping layers is done using the `skip_bronze` and `skip_silver` parameters:
 
 ```json
 {
-  "name": "DSL Lite Gold Only (Medallion)",
+  "name": "Sailfish Gold Only (Medallion)",
   "tasks": [
     {
       "task_key": "medallion",
@@ -601,7 +601,7 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
 
 > ⚠️ **Gold *will* duplicate — the DELETE in step 4 is mandatory, not optional.** Confirmed in testing: whether you full-refresh **Silver only** or **Bronze and Silver together**, the cascade reaches the Gold sink and re-appends the entire history on top of the existing rows. The sink is append-only (`create_sink` + `append_flow`) — it has no truncate or merge semantics — so both the old-version and new-version copies coexist until you run the version-scoped `DELETE`. Skipping step 4 leaves every Gold row duplicated.
 
-> **Why duplicates happen at all — it's the sink, not full refresh in general.** DSL Lite writes Gold via a Delta **sink** (`create_sink` + `append_flow`) rather than a managed **streaming table** (`create_streaming_table`). This is deliberate: a sink lets *many independent pipelines* append into the same shared OCSF Gold table (e.g. `network_activity` fed by cisco, zeek, and aws pipelines at once), which a single-owner streaming table cannot do. The tradeoff is that a sink is **not** truncated by a full-refresh cascade — only re-appended to. If Gold were instead a streaming table, a full refresh would cascade down and **truncate + rebuild** it, producing no duplicates and making the step-4 `DELETE` unnecessary. So the manual cleanup here is the cost of Gold's shared-writer design, not a limitation of full refresh itself.
+> **Why duplicates happen at all — it's the sink, not full refresh in general.** Sailfish writes Gold via a Delta **sink** (`create_sink` + `append_flow`) rather than a managed **streaming table** (`create_streaming_table`). This is deliberate: a sink lets *many independent pipelines* append into the same shared OCSF Gold table (e.g. `network_activity` fed by cisco, zeek, and aws pipelines at once), which a single-owner streaming table cannot do. The tradeoff is that a sink is **not** truncated by a full-refresh cascade — only re-appended to. If Gold were instead a streaming table, a full refresh would cascade down and **truncate + rebuild** it, producing no duplicates and making the step-4 `DELETE` unnecessary. So the manual cleanup here is the cost of Gold's shared-writer design, not a limitation of full refresh itself.
 
 ---
 
@@ -663,7 +663,7 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
 
 ```json
 {
-  "name": "DSL Lite Medallion Pipeline",
+  "name": "Sailfish Medallion Pipeline",
   "tasks": [
     {
       "task_key": "bronze",
@@ -713,7 +713,7 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
 
 ```json
 {
-  "name": "DSL Lite Medallion Pipeline (Combined)",
+  "name": "Sailfish Medallion Pipeline (Combined)",
   "tasks": [
     {
       "task_key": "medallion",
@@ -741,7 +741,7 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
 
 ### Renaming Columns (Delta Column Mapping)
 
-All DSL Lite tables are created with `delta.minReaderVersion = 3` and `delta.minWriterVersion = 7`, which satisfies the minimum requirements for Delta column mapping. You can rename any column — including nested OCSF struct fields — with two metadata-only `ALTER TABLE` statements and **no data rewrite**.
+All Sailfish tables are created with `delta.minReaderVersion = 3` and `delta.minWriterVersion = 7`, which satisfies the minimum requirements for Delta column mapping. You can rename any column — including nested OCSF struct fields — with two metadata-only `ALTER TABLE` statements and **no data rewrite**.
 
 **Step 1 — enable column mapping on the table** (one-time per table):
 ```sql

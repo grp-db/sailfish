@@ -1,7 +1,7 @@
 resources:
   pipelines:
     aws_vpc_flowlogs_sdp:
-      name: "[${bundle.target}] DSL Lite - AWS VPC Flow Logs (SDP)"
+      name: "[${bundle.target}] Sailfish - AWS VPC Flow Logs (SDP)"
 
       libraries:
         - file:

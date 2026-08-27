@@ -128,7 +128,7 @@ extend_tables:
 # new_tables:
 #   endpoint_inventory:
 #     fields:
-#       - {name: dsl_id,    type: STRING,    comment: "DSL Lite lineage ID"}
+#       - {name: dsl_id,    type: STRING,    comment: "Sailfish lineage ID"}
 #       - {name: hostname,  type: STRING,    comment: "Endpoint hostname"}
 #       - {name: ip,        type: STRING,    comment: "Last known IP address"}
 #       - {name: os,        type: STRING,    comment: "Operating system"}

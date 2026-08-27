@@ -3,10 +3,10 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # DSL Lite — Preset Mapping Genie (reusable template)
+# MAGIC # Sailfish — Preset Mapping Genie (reusable template)
 # MAGIC
 # MAGIC Stand up a **Genie Space** purpose-built to help a security data engineer author the
-# MAGIC **silver → gold OCSF mapping** of a DSL Lite / SAILFISH preset — the hard part of preset
+# MAGIC **silver → gold OCSF mapping** of a Sailfish preset — the hard part of preset
 # MAGIC authoring — using natural language over the *live* tables in the customer's workspace.
 # MAGIC
 # MAGIC This is the companion to `notebooks/agent/preset_agent.py`. The agent **writes** the
@@ -178,7 +178,7 @@ def build_serialized_space(bronze: str, gold: list, var: str) -> dict:
     text_instructions = [{
         "id": "30000000000000000000000000000001",
         "content": [
-            "You are a data-engineering assistant for building DSL Lite / SAILFISH OCSF presets. ",
+            "You are a data-engineering assistant for building Sailfish OCSF presets. ",
             "Your job is to help the user enumerate every field in a bronze landing table's VARIANT ",
             "payload and map those fields to the correct columns of one or more OCSF gold tables.\n\n",
 
@@ -245,7 +245,7 @@ create_payload = {
     "title": space_title,
     "description": (
         f"Field enumeration and OCSF mapping assistant for {bronze_table} → {gold_list_str}. "
-        "Built from the DSL Lite reusable preset-mapping Genie template."
+        "Built from the Sailfish reusable preset-mapping Genie template."
     ),
     "parent_path": parent_path,
     "serialized_space": json.dumps(serialized_space),  # must be a JSON-encoded string

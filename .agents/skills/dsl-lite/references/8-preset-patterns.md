@@ -1,6 +1,6 @@
-# DSL Lite — Advanced Preset Patterns
+# Sailfish — Advanced Preset Patterns
 
-Detailed patterns and edge cases found across DSL Lite presets. Read the relevant section when
+Detailed patterns and edge cases found across Sailfish presets. Read the relevant section when
 working on a specific type of preset or encountering an unfamiliar pattern.
 
 ## Table of Contents

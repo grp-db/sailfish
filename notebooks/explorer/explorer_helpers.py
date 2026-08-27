@@ -3,10 +3,10 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # DSL Lite Explorer — Helper Functions
+# MAGIC # Sailfish Explorer — Helper Functions
 # MAGIC
 # MAGIC Loaded via `%run ./explorer_helpers` from `preset_explorer`.
-# MAGIC Provides batch equivalents of the core DSL Lite transformation functions
+# MAGIC Provides batch equivalents of the core Sailfish transformation functions
 # MAGIC and the bronze / silver / gold execution functions used by the explorer.
 
 # COMMAND ----------
@@ -294,7 +294,7 @@ def generate_struct(k: str, v) -> str:
 
 
 def generate_field_exprs(fields: list) -> list:
-    """Convert a list of DSL Lite field configs to Spark SQL selectExpr strings."""
+    """Convert a list of Sailfish field configs to Spark SQL selectExpr strings."""
     new_cols = []
     nested = {}
     for f in fields:
@@ -876,4 +876,4 @@ def run_gold(config: dict, silver_dfs: dict, display_limit: int = 50,
             print(f"  ❌ Error processing gold table '{gold_name}': {e}")
 
 
-print("✓ DSL Lite explorer helpers loaded")
+print("✓ Sailfish explorer helpers loaded")

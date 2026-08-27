@@ -1,4 +1,4 @@
-# DSL Lite — Data Policy
+# Sailfish — Data Policy
 
 `data_policy` carries organization context through Silver to Gold, where it fans out to `metadata.log_source` and `metadata.reporter` in OCSF.
 

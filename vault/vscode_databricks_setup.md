@@ -1,6 +1,6 @@
 # VS Code + Databricks CLI Setup — Local Laptop (macOS & Windows)
 
-This guide sets up local development for DSL Lite using **VS Code** and the **Databricks CLI** on a local laptop. Use it when you want to edit presets/bundles locally and run or deploy against a Databricks workspace from your own machine.
+This guide sets up local development for Sailfish using **VS Code** and the **Databricks CLI** on a local laptop. Use it when you want to edit presets/bundles locally and run or deploy against a Databricks workspace from your own machine.
 
 > This is the local-laptop workflow. If you deploy from a **Databricks cluster terminal** instead, see [`github_sync_guide.md`](github_sync_guide.md) for that path — the CLI auth here still applies, but the cluster terminal is ephemeral.
 
@@ -19,7 +19,7 @@ Authentication uses **OAuth (user-to-machine)** throughout — do not use person
 
 ## 1. Install the Databricks CLI
 
-> Not the legacy `pip install databricks-cli` (the old Python package). Install the modern binary below. DSL Lite bundles set `engine: direct`, which requires CLI **v1.0+** — install a recent version.
+> Not the legacy `pip install databricks-cli` (the old Python package). Install the modern binary below. Sailfish bundles set `engine: direct`, which requires CLI **v1.0+** — install a recent version.
 
 ### macOS (Homebrew — preferred)
 
@@ -247,4 +247,4 @@ Install **GitHub Pull Requests** (`github.vscode-pull-request-github`) to open a
 
 - OAuth tokens expire — re-run `databricks auth login … --profile <name>` to refresh.
 - Never commit `~/.databrickscfg` to version control.
-- For deploying DSL Lite bundles once authenticated, see [`../bundles/README.md`](../bundles/README.md).
+- For deploying Sailfish bundles once authenticated, see [`../bundles/README.md`](../bundles/README.md).

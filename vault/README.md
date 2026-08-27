@@ -1,6 +1,6 @@
 # Vault — Operational Scripts & Guides
 
-Utility scripts for scaffolding, validating, and maintaining DSL Lite presets and OCSF templates, plus reference guides and customer materials.
+Utility scripts for scaffolding, validating, and maintaining Sailfish presets and OCSF templates, plus reference guides and customer materials.
 
 ---
 
@@ -81,7 +81,7 @@ Modifies templates in place — review changes before committing.
 
 ## lookups/
 
-Reference data for stream-static lookup joins in DSL Lite presets.
+Reference data for stream-static lookup joins in Sailfish presets.
 
 | File | Purpose |
 |---|---|
@@ -98,5 +98,5 @@ See `.agents/skills/dsl-lite/references/9-data-policy.md` (Pattern B) for the fu
 |---|---|
 | `github_sync_guide.md` | Repo mirroring workflow for customer environments without GitHub access |
 | `vscode_databricks_setup.md` | Local-laptop VS Code + Databricks CLI setup (macOS & Windows) |
-| `DSL_Lite_Primer.html` | Customer-facing primer (HTML) |
-| `DSL Lite — Cybersecurity Data & AI Engineering Accelerator.pdf` | Customer-facing deck (PDF) |
+| `Sailfish_Primer.html` | Customer-facing primer (HTML) |
+| `Sailfish · DSL Lite — Cybersecurity Data Engineering & Agentic AI Accelerator.pdf` | Customer-facing deck (PDF) |

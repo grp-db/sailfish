@@ -1,5 +1,5 @@
 # File Hosting Activity → OCSF File Hosting Activity
-# Format: DSL Lite gold field template
+# Format: Sailfish gold field template
 # Covers: upload, download, delete, copy, restore, integrity attestation events for hosted storage
 # Documentation: https://schema.ocsf.io/1.7.0/classes/file_hosting_activity
 

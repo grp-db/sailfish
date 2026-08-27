@@ -1,4 +1,4 @@
-# DSL Lite — Complete Preset YAML Structure Reference
+# Sailfish — Complete Preset YAML Structure Reference
 
 Full annotated reference for all preset.yaml options. Delete or comment sections you don't need.
 

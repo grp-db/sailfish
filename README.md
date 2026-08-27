@@ -1,4 +1,4 @@
-# DSL Lite · SAILFISH
+# Sailfish
 ### Cybersecurity Data Engineering & Agentic AI on Databricks
 
 > **🏗️ Databricks Accelerator** · **🛡️ Cybersecurity Data Engineering** · **🤖 Agentic AI**
@@ -9,13 +9,13 @@
 
 ## Overview
 
-**DSL Lite** (a.k.a. **SAILFISH**) is a reusable Databricks accelerator for cybersecurity data engineering. Preset YAML files drive a Bronze → Silver → Gold medallion pipeline that normalizes raw security logs into [OCSF](https://schema.ocsf.io/) 1.7.0-compliant gold tables — production-grade pipelines with minimal configuration.
+**Sailfish** (a.k.a. **DSL Lite**) is a reusable Databricks accelerator for cybersecurity data engineering. Preset YAML files drive a Bronze → Silver → Gold medallion pipeline that normalizes raw security logs into [OCSF](https://schema.ocsf.io/) 1.7.0-compliant gold tables — production-grade pipelines with minimal configuration.
 
 ---
 
-## What is SAILFISH?
+## What is Sailfish?
 
-| | Word | What it means in DSL Lite |
+| | Word | What it means in Sailfish |
 |--|------|--------------------------|
 | **S** | **Security** | Normalizes any security log source into [OCSF](https://schema.ocsf.io/) 1.7.0 gold tables across 23 event classes — an open, schema-enforced data foundation in Unity Catalog for detection engineering, threat hunting, and compliance. |
 | **A** | **Agentic** | Built-in AI coding assistant context drives preset authoring; the [Preset Agent](notebooks/agent/preset_agent.py) generates first-draft YAML from raw logs or UC table schemas and the [Preset Explorer](notebooks/explorer/preset_explorer.py) iterates on it interactively — onboarding a new source in minutes, not hours. |
@@ -30,13 +30,13 @@
 
 ## Architecture
 
-DSL Lite implements a **Bronze** (ingest & amend) → **Silver** (parse & curate) → **Gold** (map & normalize to OCSF) medallion architecture optimized for security data pipelines.
+Sailfish implements a **Bronze** (ingest & amend) → **Silver** (parse & curate) → **Gold** (map & normalize to OCSF) medallion architecture optimized for security data pipelines.
 
 <p align="center">
   <img src="docs/sdp_pipeline_graph.png" alt="Example pipeline graph (bronze, silver, gold)" width="360"/>
 </p>
 
-*Figure: Example DSL Lite pipeline graph showing Auto Loader (bronze), silver transform, and multiple OCSF gold table sinks.*
+*Figure: Example Sailfish pipeline graph showing Auto Loader (bronze), silver transform, and multiple OCSF gold table sinks.*
 
 > For full architecture details, data flow examples, OCSF metadata field mappings, and performance guidelines see [docs/dsl_lite_features/architecture.md](docs/dsl_lite_features/architecture.md).
 
@@ -104,7 +104,7 @@ databricks bundle run cisco_ios_sdp -t dev
 
 ## Supported Data Sources
 
-DSL Lite ingests from file-based sources via Databricks Auto Loader:
+Sailfish ingests from file-based sources via Databricks Auto Loader:
 - **Cloud Storage**: S3, ADLS Gen2, Google Cloud Storage
 - **Databricks Volumes**: Unity Catalog volumes
 - **Log Formats**: JSON, JSON Lines, CSV, Parquet, Avro, text/syslog, and more

@@ -1,4 +1,4 @@
-# DSL Lite / SAILFISH — Preset Authoring Brief (for Genie)
+# Sailfish — Preset Authoring Brief (for Genie)
 
 > **Purpose.** Paste this whole file into a Databricks Genie conversation (ideally a Space
 > scoped to your bronze landing table + target OCSF gold tables — see

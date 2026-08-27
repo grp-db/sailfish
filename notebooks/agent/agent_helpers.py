@@ -3,7 +3,7 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # DSL Lite Agent — Helper Functions
+# MAGIC # Sailfish Agent — Helper Functions
 # MAGIC
 # MAGIC Loaded via `%run ./agent_helpers` from `preset_agent`. Encapsulates the reusable
 # MAGIC building blocks — skill loading, input introspection, sample packing, prompt
@@ -786,4 +786,4 @@ def write_preset(output_path: str, final_yaml: str, overwrite: bool) -> None:
     print(f"Wrote {len(final_yaml):,} chars → {output_path}")
 
 
-print("✓ DSL Lite agent helpers loaded")
+print("✓ Sailfish agent helpers loaded")

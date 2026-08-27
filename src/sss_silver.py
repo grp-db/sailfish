@@ -1,6 +1,6 @@
 # Databricks notebook source
 # MAGIC """
-# MAGIC DSL Lite - Silver Layer Execution
+# MAGIC Sailfish - Silver Layer Execution
 # MAGIC
 # MAGIC Built with 💜 by Databricks Forward Deployed Engineering
 # MAGIC

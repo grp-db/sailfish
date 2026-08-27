@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Validate DSL Lite preset YAML files for structural correctness.
+Validate Sailfish preset YAML files for structural correctness.
 
 Checks:
   - Required top-level keys are present (name, autoloader, bronze, silver, gold)

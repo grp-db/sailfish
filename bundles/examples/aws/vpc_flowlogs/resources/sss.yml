@@ -1,7 +1,7 @@
 resources:
   jobs:
     aws_vpc_flowlogs_sss:
-      name: "[${bundle.target}] DSL Lite - AWS VPC Flow Logs (SSS)"
+      name: "[${bundle.target}] Sailfish - AWS VPC Flow Logs (SSS)"
 
       job_clusters:
         - job_cluster_key: pipeline_cluster

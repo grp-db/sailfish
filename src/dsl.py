@@ -1,5 +1,5 @@
 """
-DSL Lite - Core Logic
+Sailfish - Core Logic
 
 Built with 💜 by Databricks Forward Deployed Engineering
 

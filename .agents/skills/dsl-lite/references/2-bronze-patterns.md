@@ -1,4 +1,4 @@
-# DSL Lite — Bronze Layer Patterns
+# Sailfish — Bronze Layer Patterns
 
 Deep reference for bronze layer configuration.
 

@@ -1,7 +1,7 @@
 resources:
   jobs:
     cloudflare_gateway_dns_sss:
-      name: "[${bundle.target}] DSL Lite - Cloudflare Gateway DNS (SSS)"
+      name: "[${bundle.target}] Sailfish - Cloudflare Gateway DNS (SSS)"
 
       job_clusters:
         - job_cluster_key: pipeline_cluster

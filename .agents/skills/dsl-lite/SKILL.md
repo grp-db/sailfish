@@ -1,15 +1,15 @@
 ---
 name: dsl-lite
 description: >
-  Develop, modify, and improve DSL Lite (a.k.a. SAILFISH) data ingestion presets — YAML-based
+  Develop, modify, and improve Sailfish data ingestion presets — YAML-based
   declarative ETL pipelines that transform raw security logs through Bronze/Silver/Gold layers into
   OCSF-normalized tables. Use when working with `preset.yaml` files, adding gold tables, mapping
   events to OCSF classes, adding lookup joins, creating new data sources, or modifying any file
   under `pipelines/`. Also use when the user mentions presets, data ingestion, OCSF mapping, gold
-  tables, silver transforms, bronze layer, `preset.yaml`, DSL Lite, or SAILFISH.
+  tables, silver transforms, bronze layer, `preset.yaml`, Sailfish, or DSL Lite.
 ---
 
-# DSL Lite Preset Development (a.k.a. SAILFISH)
+# Sailfish Preset Development (a.k.a. DSL Lite)
 
 ## What Is a Preset
 
@@ -223,7 +223,7 @@ See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for t
 
 ## Lookup Joins
 
-DSL Lite supports stream-static joins at bronze or silver to enrich data with reference tables (IP geolocation, user directories, threat intelligence).
+Sailfish supports stream-static joins at bronze or silver to enrich data with reference tables (IP geolocation, user directories, threat intelligence).
 
 ```yaml
 bronze:

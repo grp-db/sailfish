@@ -1,7 +1,7 @@
 resources:
   pipelines:
     github_audit_logs_sdp:
-      name: "[${bundle.target}] DSL Lite - GitHub Audit Logs (SDP)"
+      name: "[${bundle.target}] Sailfish - GitHub Audit Logs (SDP)"
 
       libraries:
         - file:

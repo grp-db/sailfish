@@ -1,6 +1,6 @@
-# DSL Lite — Declarative Automation Bundles
+# Sailfish — Declarative Automation Bundles
 
-Each subdirectory under `bundles/examples/` and `bundles/customers/` is a self-contained Declarative Automation Bundle for a single DSL Lite pipeline. Bundles are isolated by `source/source_type`, matching the structure of the `pipelines/` directory.
+Each subdirectory under `bundles/examples/` and `bundles/customers/` is a self-contained Declarative Automation Bundle for a single Sailfish pipeline. Bundles are isolated by `source/source_type`, matching the structure of the `pipelines/` directory.
 
 ```
 bundles/

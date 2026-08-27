@@ -1,6 +1,6 @@
 # Databricks notebook source
 # MAGIC """
-# MAGIC DSL Lite - Gold Layer (OCSF) Execution
+# MAGIC Sailfish - Gold Layer (OCSF) Execution
 # MAGIC
 # MAGIC Built with 💜 by Databricks Forward Deployed Engineering
 # MAGIC

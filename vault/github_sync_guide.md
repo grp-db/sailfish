@@ -1,4 +1,4 @@
-# GitHub Sync Guide — Mirroring DSL Lite to a Customer Repo
+# GitHub Sync Guide — Mirroring Sailfish to a Customer Repo
 
 This guide covers syncing `grp-db/dsl_lite` to a customer-owned GitHub repo. Use it when a customer cannot access the internal repo directly but needs a copy in their own GitHub organization.
 

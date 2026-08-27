@@ -1,7 +1,7 @@
 resources:
   pipelines:
     cisco_ios_sdp:
-      name: "[${bundle.target}] DSL Lite - Cisco IOS (SDP)"
+      name: "[${bundle.target}] Sailfish - Cisco IOS (SDP)"
 
       libraries:
         - file:

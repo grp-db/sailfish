@@ -1,6 +1,6 @@
 # Databricks notebook source
 """
-DSL Lite / SAILFISH — OCSF Column Comment Backfill
+Sailfish — OCSF Column Comment Backfill
 
 Propagates column descriptions to existing OCSF gold tables using ALTER TABLE.
 Non-destructive — no schema changes, no data movement, safe to run at any time.
@@ -89,7 +89,7 @@ _COMMON_COMMENTS = {
     "metadata.correlation_uid":     "Identifier linking correlated events (e.g., session ID, request chain ID, transaction ID).",
     "metadata.event_code":          "The vendor-specific event code, rule ID, or event type string.",
     "metadata.logged_time":         "The timestamp when the event was logged by the source system.",
-    "metadata.processed_time":      "The timestamp when DSL Lite processed and normalized this event.",
+    "metadata.processed_time":      "The timestamp when Sailfish processed and normalized this event.",
     "metadata.modified_time":       "The timestamp when this event record was last modified.",
     "metadata.original_time":       "The raw time string from the original log before timestamp normalization.",
     "metadata.sequence":            "The event sequence number within a batch or session, used for ordering.",
@@ -98,7 +98,7 @@ _COMMON_COMMENTS = {
     "metadata.product.name":        "The source product name (e.g., Azure Active Directory, Okta Identity Engine).",
     "metadata.product.vendor_name": "The source product vendor name.",
     "metadata.product.version":     "The source product version.",
-    "metadata.reporter.name":       "The reporting system name (e.g., the DSL Lite pipeline name or SDP graph name).",
+    "metadata.reporter.name":       "The reporting system name (e.g., the Sailfish pipeline name or SDP graph name).",
     "metadata.reporter.uid":        "The unique identifier of the reporting system.",
     "metadata.reporter.org.name":   "The organization name of the reporting system.",
     "metadata.reporter.org.uid":    "The organization UID of the reporting system.",

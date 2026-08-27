@@ -1,7 +1,7 @@
 resources:
   jobs:
     zeek_conn_sss:
-      name: "[${bundle.target}] DSL Lite - Zeek Conn (SSS)"
+      name: "[${bundle.target}] Sailfish - Zeek Conn (SSS)"
 
       job_clusters:
         - job_cluster_key: pipeline_cluster

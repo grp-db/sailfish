@@ -3,7 +3,7 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # DSL Lite — Interactive Preset Explorer
+# MAGIC # Sailfish — Interactive Preset Explorer
 # MAGIC
 # MAGIC Use this notebook to interactively develop and validate preset YAML configurations
 # MAGIC **without** running a full SDP or SSS pipeline. Each layer (Bronze → Silver → Gold)

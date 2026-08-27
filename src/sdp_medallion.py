@@ -1,5 +1,5 @@
 """
-DSL Lite - Spark Declarative Pipeline (SDP) Execution
+Sailfish - Spark Declarative Pipeline (SDP) Execution
 
 Lightweight security data pipeline framework for processing logs into OCSF-compliant tables.
 

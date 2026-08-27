@@ -1,5 +1,5 @@
 """
-DSL Lite - Utility Functions
+Sailfish - Utility Functions
 
 Helper functions for table name resolution, secret substitution, and OCSF sink management.
 
