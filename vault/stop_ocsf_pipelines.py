@@ -7,6 +7,12 @@ pipeline spec targets the specified catalog and gold database.
 
 Run this before DDL upgrades (alter → comment → cluster → backfill) to avoid
 Delta transaction conflicts. Use start_ocsf_pipelines.py to resume afterward.
+
+Note: the pipeline_filter default is "Sailfish", matching pipelines deployed
+from the current bundles. Pipelines deployed before the Sailfish rebrand are
+named "DSL Lite - ..." — for those, set pipeline_filter to "DSL Lite" (or
+redeploy to rename them). Verify the match count before running destructive
+DDL; pause_resume_ocsf_pipelines.py matches by Delta history and is unaffected.
 """
 
 # COMMAND ----------

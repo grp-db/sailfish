@@ -7,6 +7,12 @@ pipeline spec targets the specified catalog and gold database.
 
 Run this after DDL upgrades are complete. Use stop_ocsf_pipelines.py to stop
 pipelines before maintenance.
+
+Note: the pipeline_filter default is "Sailfish", matching pipelines deployed
+from the current bundles. Pipelines deployed before the Sailfish rebrand are
+named "DSL Lite - ..." — for those, set pipeline_filter to "DSL Lite" (or
+redeploy to rename them). pause_resume_ocsf_pipelines.py matches by Delta
+history/pipelineId and is unaffected by the name change.
 """
 
 # COMMAND ----------
