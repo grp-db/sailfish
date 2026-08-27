@@ -2,7 +2,7 @@
 
 This folder is the home for **customer-private** Databricks Asset Bundles.
 Anything you add to a subdirectory under here is **gitignored** — it will not
-be staged, committed, or pushed to the public `dsl_lite` repo.
+be staged, committed, or pushed to the public `sailfish` repo.
 
 ## Layout
 

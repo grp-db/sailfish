@@ -17,7 +17,7 @@
 # MAGIC
 # MAGIC **Typical migration workflow:**
 # MAGIC 1. Set `source_table` to the legacy table being replaced
-# MAGIC 2. Set `target_table` to the new dsl_lite gold table
+# MAGIC 2. Set `target_table` to the new sailfish gold table
 # MAGIC 3. Set `checks` to `all` and click **Run All**
 # MAGIC 4. Review the diff — confirm no required columns are missing or regressed
 # MAGIC 5. Optionally set `report_path` to a Volume path to save a Markdown report
@@ -36,7 +36,7 @@
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
 # MAGIC | `source_table` | _(empty)_ | Legacy / existing table to compare against (e.g. `catalog.schema.old_dns_logs`). |
-# MAGIC | `target_table` | _(empty)_ | New dsl_lite gold table (e.g. `catalog.schema.dns_activity`). |
+# MAGIC | `target_table` | _(empty)_ | New sailfish gold table (e.g. `catalog.schema.dns_activity`). |
 # MAGIC
 # MAGIC ### Preset (E2E Sample Run)
 # MAGIC | Widget | Default | Purpose |

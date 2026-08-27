@@ -19,7 +19,7 @@
 -- COMMAND ----------
 
 -- ── Configuration ── update catalog/schema then run this cell ─────────────
-USE CATALOG dsl_lite;
+USE CATALOG sailfish;
 USE SCHEMA ocsf;
 
 

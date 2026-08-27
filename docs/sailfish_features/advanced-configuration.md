@@ -28,10 +28,10 @@ Skipping layers is done by **not including those tasks** in your job configurati
     {
       "task_key": "gold",
       "notebook_task": {
-        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_gold",
+        "notebook_path": "/Workspace/Users/user@email.com/sailfish/src/sss_gold",
         "base_parameters": {
           "silver_database": "dsl_lite.cisco",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/sailfish/pipelines/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/sailfish/checkpoints/gold",
           "continuous": "False"
         }
@@ -67,14 +67,14 @@ Skipping layers is done using the `skip_bronze` and `skip_silver` parameters:
     {
       "task_key": "medallion",
       "notebook_task": {
-        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_medallion",
+        "notebook_path": "/Workspace/Users/user@email.com/sailfish/src/sss_medallion",
         "base_parameters": {
           "bronze_database": "dsl_lite.cisco",
           "silver_database": "dsl_lite.cisco",
           "gold_database": "dsl_lite.ocsf",
           "skip_bronze": "True",
           "skip_silver": "True",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/sailfish/pipelines/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/sailfish/checkpoints",
           "continuous": "False"
         }
@@ -90,7 +90,7 @@ Skipping layers is done using the `skip_bronze` and `skip_silver` parameters:
 {
   "configuration": {
     "dsl_lite.silver_database_name": "silver",
-    "dsl_lite.config_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
+    "dsl_lite.config_file": "/Workspace/Users/user@email.com/sailfish/pipelines/cisco/ios/preset.yaml",
     "dsl_lite.skip_bronze": "true",
     "dsl_lite.skip_silver": "true"
   }
@@ -668,10 +668,10 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
     {
       "task_key": "bronze",
       "notebook_task": {
-        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_bronze",
+        "notebook_path": "/Workspace/Users/user@email.com/sailfish/src/sss_bronze",
         "base_parameters": {
           "bronze_database": "dsl_lite.cisco",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/sailfish/pipelines/examples/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/sailfish/checkpoints/bronze",
           "continuous": "False"
         }
@@ -681,11 +681,11 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
       "task_key": "silver",
       "depends_on": [{"task_key": "bronze"}],
       "notebook_task": {
-        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_silver",
+        "notebook_path": "/Workspace/Users/user@email.com/sailfish/src/sss_silver",
         "base_parameters": {
           "bronze_database": "dsl_lite.cisco",
           "silver_database": "dsl_lite.cisco",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/sailfish/pipelines/examples/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/sailfish/checkpoints/silver",
           "continuous": "False"
         }
@@ -695,11 +695,11 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
       "task_key": "gold",
       "depends_on": [{"task_key": "silver"}],
       "notebook_task": {
-        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_gold",
+        "notebook_path": "/Workspace/Users/user@email.com/sailfish/src/sss_gold",
         "base_parameters": {
           "silver_database": "dsl_lite.cisco",
           "gold_database": "dsl_lite.ocsf",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/sailfish/pipelines/examples/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/sailfish/checkpoints/gold",
           "continuous": "False"
         }
@@ -718,14 +718,14 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
     {
       "task_key": "medallion",
       "notebook_task": {
-        "notebook_path": "/Workspace/Users/user@email.com/dsl_lite/src/sss_medallion",
+        "notebook_path": "/Workspace/Users/user@email.com/sailfish/src/sss_medallion",
         "base_parameters": {
           "bronze_database": "dsl_lite.cisco",
           "silver_database": "dsl_lite.cisco",
           "gold_database": "dsl_lite.ocsf",
           "skip_bronze": "False",
           "skip_silver": "False",
-          "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
+          "preset_file": "/Workspace/Users/user@email.com/sailfish/pipelines/examples/cisco/ios/preset.yaml",
           "checkpoints_location": "/Volumes/sailfish/checkpoints",
           "continuous": "False"
         }

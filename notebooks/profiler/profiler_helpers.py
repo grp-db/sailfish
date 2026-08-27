@@ -49,7 +49,7 @@ def compare_schemas(table_a: str, table_b: str, flatten: bool = False,
     Returns the result DataFrame for report generation.
 
     table_a: source / legacy table
-    table_b: target / new dsl_lite table
+    table_b: target / new sailfish table
     flatten: if True, recurse into nested struct fields
     ignore_case: if True, match column names case-insensitively (abc == aBc)
     """

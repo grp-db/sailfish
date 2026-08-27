@@ -8,7 +8,7 @@
 # MAGIC
 # MAGIC | Widget | Example | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `REPO_ROOT` | `/Workspace/Users/me/dsl_lite` | Absolute path to the repo root |
+# MAGIC | `REPO_ROOT` | `/Workspace/Users/me/sailfish` | Absolute path to the repo root |
 # MAGIC | `SOURCE` | `aws` | Lowercase source identifier — used in file paths and bundle names |
 # MAGIC | `SOURCE_TYPE` | `vpc_flowlogs` | Lowercase source type identifier — used in file paths and bundle names |
 # MAGIC | `VENDOR` | `AWS` | Title label — replaces `<SOURCE>` in pipeline/bundle names |
@@ -16,7 +16,7 @@
 
 # COMMAND ----------
 
-dbutils.widgets.text("REPO_ROOT",     "/Workspace/Users/me/dsl_lite", "Repo Root (absolute path)")
+dbutils.widgets.text("REPO_ROOT",     "/Workspace/Users/me/sailfish", "Repo Root (absolute path)")
 dbutils.widgets.text("SOURCE",        "aws",            "Source (lowercase, e.g. aws, gcp, okta)")
 dbutils.widgets.text("SOURCE_TYPE",   "vpc_flowlogs",   "Source Type (lowercase, e.g. cloudtrail, vpc_flowlogs)")
 dbutils.widgets.text("VENDOR",         "AWS",            "Vendor title (e.g. AWS, GCP, Okta)")

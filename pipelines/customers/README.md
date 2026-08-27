@@ -2,7 +2,7 @@
 
 This folder is the home for **customer-private** preset YAML files. Anything you
 add to a subdirectory under here is **gitignored** — it will not be staged,
-committed, or pushed to the public `dsl_lite` repo.
+committed, or pushed to the public `sailfish` repo.
 
 ## Layout
 

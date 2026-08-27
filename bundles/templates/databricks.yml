@@ -126,7 +126,7 @@ targets:
       trigger_pause_status: PAUSED
       # tags:
       #   environment: ${bundle.target}
-      #   project:     dsl_lite
+      #   project:     sailfish
       #   team:        ""
 
   stg:
@@ -145,7 +145,7 @@ targets:
       trigger_pause_status: PAUSED
       # tags:
       #   environment: ${bundle.target}
-      #   project:     dsl_lite
+      #   project:     sailfish
       #   team:        ""
 
   prd:
@@ -164,7 +164,7 @@ targets:
       trigger_pause_status: UNPAUSED
       # tags:
       #   environment: ${bundle.target}
-      #   project:     dsl_lite
+      #   project:     sailfish
       #   team:        ""
     # ── Email alerts (prd only) ───────────────────────────────────────────────
     # Overrides the pipeline resource for this target only, so dev/stg stay silent.
