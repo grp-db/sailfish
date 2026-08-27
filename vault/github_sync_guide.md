@@ -1,19 +1,19 @@
 # GitHub Sync Guide — Mirroring Sailfish to a Customer Repo
 
-This guide covers syncing `grp-db/dsl_lite` to a customer-owned GitHub repo. Use it when a customer cannot access the internal repo directly but needs a copy in their own GitHub organization.
+This guide covers syncing `grp-db/sailfish` to a customer-owned GitHub repo. Use it when a customer cannot access the internal repo directly but needs a copy in their own GitHub organization.
 
-> This is one deployment pattern — not required for all customers. If the customer can access `grp-db/dsl_lite` directly (or uses DABs pointing at the internal repo), skip this.
+> This is one deployment pattern — not required for all customers. If the customer can access `grp-db/sailfish` directly (or uses DABs pointing at the internal repo), skip this.
 
 ---
 
 ## How it works
 
 ```
-[grp-db/dsl_lite] ──fetch upstream──► [local clone] ──push origin──► [customer repo]
+[grp-db/sailfish] ──fetch upstream──► [local clone] ──push origin──► [customer repo]
     (upstream)                                                             (origin)
 ```
 
-### Customer-only files (never exist in grp-db/dsl_lite)
+### Customer-only files (never exist in grp-db/sailfish)
 
 The following paths exist **only in the customer repo** and must never be overwritten by a sync:
 
@@ -43,18 +43,18 @@ alias git='git -c safe.directory=*'
 This must be re-run each time you open a new terminal session (it is not persisted). Add it as step 0 in your setup block so it is never forgotten.
 
 ```bash
-# 1. Clone dsl_lite — this becomes your upstream source
-git clone https://github.com/grp-db/dsl_lite.git
-cd dsl_lite
+# 1. Clone sailfish — this becomes your upstream source
+git clone https://github.com/grp-db/sailfish.git
+cd sailfish
 
 # 2. Rename the clone's origin to upstream
 git remote rename origin upstream
 
-# 3. Disable push on upstream so you never accidentally push to dsl_lite
+# 3. Disable push on upstream so you never accidentally push to sailfish
 git remote set-url --push upstream DISABLED
 
 # 4. Add the customer repo as origin
-git remote add origin https://<token>@github.com/<customer-org>/dsl_lite.git
+git remote add origin https://<token>@github.com/<customer-org>/sailfish.git
 
 # 5. Set git identity
 git config user.email "<email>"
@@ -144,7 +144,7 @@ gh pr create --title "sync upstream main $(date +%Y-%m-%d)" --base main
 ```
 
 > **Why branch from `origin/main` and not local `main`?**
-> After cloning dsl_lite, local `main` is based on upstream — not the customer repo. If you create the sync branch from local `main`, the merge will say "already up to date" because it's comparing upstream to upstream. Always start the sync branch from `origin/main`.
+> After cloning sailfish, local `main` is based on upstream — not the customer repo. If you create the sync branch from local `main`, the merge will say "already up to date" because it's comparing upstream to upstream. Always start the sync branch from `origin/main`.
 
 ---
 

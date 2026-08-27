@@ -189,14 +189,14 @@ Like the Databricks auth above, prefer **OAuth over a PAT**. VS Code has native 
 **Option A — from VS Code:**
 
 1. Command Palette → **Git: Clone**.
-2. Paste the URL — e.g. `https://github.com/grp-db/dsl_lite.git` (or your customer/`origin` repo).
+2. Paste the URL — e.g. `https://github.com/grp-db/sailfish.git` (or your customer/`origin` repo).
 3. Choose a local folder → **Open** the cloned repo when prompted.
 
 **Option B — terminal:**
 
 ```bash
-git clone https://github.com/grp-db/dsl_lite.git
-code dsl_lite
+git clone https://github.com/grp-db/sailfish.git
+code sailfish
 ```
 
 ### 6.4 Set your commit identity (first time on a machine)
