@@ -38,7 +38,7 @@ OPTIMIZE:
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name", "dsl_lite", "Catalog")
+dbutils.widgets.text("catalog_name", "sailfish", "Catalog")
 dbutils.widgets.text("gold_database", "ocsf", "Gold Database")
 dbutils.widgets.dropdown("run_optimize", "NO", ["YES", "NO"], "Run OPTIMIZE before CLUSTER BY (YES on first run)")
 

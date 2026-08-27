@@ -17,7 +17,7 @@ DDL; pause_resume_ocsf_pipelines.py matches by Delta history and is unaffected.
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name",      "dsl_lite", "Catalog")
+dbutils.widgets.text("catalog_name",      "sailfish", "Catalog")
 dbutils.widgets.text("pipeline_filter",   "Sailfish", "Pipeline Name Filter")
 dbutils.widgets.text("creator_user_name", "",         "Creator User/SP (blank = all)")
 dbutils.widgets.dropdown("dry_run", "NO", ["YES", "NO"], "Dry Run (YES = preview only)")

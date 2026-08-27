@@ -16,7 +16,7 @@ Execution order:
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name",  "dsl_lite", "Catalog")
+dbutils.widgets.text("catalog_name",  "sailfish", "Catalog")
 dbutils.widgets.text("gold_database", "ocsf",     "Gold Database")
 
 # COMMAND ----------

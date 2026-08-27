@@ -48,11 +48,11 @@ Common OCSF Field Patterns:
 # COMMAND ----------
 
 dbutils.widgets.dropdown("confirm_recreate_tables", "NO", ["YES", "NO"], "⚠️ Confirm: Recreate all OCSF tables (will DROP existing data)")
-dbutils.widgets.text("confirm_catalog_name", "", "⚠️ Type the catalog name to confirm (e.g. dsl_lite)")
+dbutils.widgets.text("confirm_catalog_name", "", "⚠️ Type the catalog name to confirm (e.g. sailfish)")
 
 # COMMAND ----------
 
-catalog_name = 'dsl_lite'
+catalog_name = 'sailfish'
 gold_database = 'ocsf'
 bronze_database = 'bronze' # or name of vendor oem (i.e. cisco)
 silver_database = 'silver' # or name of vendor oem (i.e. cisco)

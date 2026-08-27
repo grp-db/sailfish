@@ -32,7 +32,7 @@ Skipping layers is done by **not including those tasks** in your job configurati
         "base_parameters": {
           "silver_database": "dsl_lite.cisco",
           "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
-          "checkpoints_location": "/Volumes/dsl_lite/checkpoints/gold",
+          "checkpoints_location": "/Volumes/sailfish/checkpoints/gold",
           "continuous": "False"
         }
       }
@@ -75,7 +75,7 @@ Skipping layers is done using the `skip_bronze` and `skip_silver` parameters:
           "skip_bronze": "True",
           "skip_silver": "True",
           "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/cisco/ios/preset.yaml",
-          "checkpoints_location": "/Volumes/dsl_lite/checkpoints",
+          "checkpoints_location": "/Volumes/sailfish/checkpoints",
           "continuous": "False"
         }
       }
@@ -538,7 +538,7 @@ Unlike SDP, SSS does not have a built-in API for selective checkpoint resets. Th
 
 ```python
 # Delete checkpoint for a specific gold stream via dbutils
-dbutils.fs.rm("/Volumes/dsl_lite/checkpoints/gold-network_activity", recurse=True)
+dbutils.fs.rm("/Volumes/sailfish/checkpoints/gold-network_activity", recurse=True)
 ```
 
 5. **Restart** the job — the stream replays from the beginning and writes records tagged with the new schema version
@@ -672,7 +672,7 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
         "base_parameters": {
           "bronze_database": "dsl_lite.cisco",
           "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
-          "checkpoints_location": "/Volumes/dsl_lite/checkpoints/bronze",
+          "checkpoints_location": "/Volumes/sailfish/checkpoints/bronze",
           "continuous": "False"
         }
       }
@@ -686,7 +686,7 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
           "bronze_database": "dsl_lite.cisco",
           "silver_database": "dsl_lite.cisco",
           "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
-          "checkpoints_location": "/Volumes/dsl_lite/checkpoints/silver",
+          "checkpoints_location": "/Volumes/sailfish/checkpoints/silver",
           "continuous": "False"
         }
       }
@@ -700,7 +700,7 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
           "silver_database": "dsl_lite.cisco",
           "gold_database": "dsl_lite.ocsf",
           "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
-          "checkpoints_location": "/Volumes/dsl_lite/checkpoints/gold",
+          "checkpoints_location": "/Volumes/sailfish/checkpoints/gold",
           "continuous": "False"
         }
       }
@@ -726,7 +726,7 @@ Run this on **one pipeline first**, verify the full cycle, then repeat for the o
           "skip_bronze": "False",
           "skip_silver": "False",
           "preset_file": "/Workspace/Users/user@email.com/dsl_lite/pipelines/examples/cisco/ios/preset.yaml",
-          "checkpoints_location": "/Volumes/dsl_lite/checkpoints",
+          "checkpoints_location": "/Volumes/sailfish/checkpoints",
           "continuous": "False"
         }
       }

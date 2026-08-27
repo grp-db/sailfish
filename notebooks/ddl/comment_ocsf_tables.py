@@ -22,7 +22,7 @@ Columns absent from a given table are silently skipped (UNRESOLVED_COLUMN is cau
 
 # COMMAND ----------
 
-dbutils.widgets.text("catalog_name", "dsl_lite", "Catalog")
+dbutils.widgets.text("catalog_name", "sailfish", "Catalog")
 dbutils.widgets.text("gold_database", "ocsf", "Gold Database")
 
 # COMMAND ----------

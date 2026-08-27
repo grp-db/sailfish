@@ -26,7 +26,7 @@ import time
 
 w = WorkspaceClient()
 
-CATALOG = "dsl_lite"
+CATALOG = "sailfish"
 SCHEMA  = "ocsf"
 
 GOLD_TABLES = [
