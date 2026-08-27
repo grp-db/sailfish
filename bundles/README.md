@@ -29,7 +29,7 @@ Each bundle deploys and operates independently — changes to one pipeline never
   ```
 - **Unity Catalog** — required for all modes
 - **DBR 16.0+ / Spark 4.1+** — required for SDP mode
-- **dsl_lite available in Databricks Workspace** — the bundle references source files by workspace path (see `repo_path` below); the repo must be accessible in the workspace via Repos or Workspace Files
+- **sailfish available in Databricks Workspace** — the bundle references source files by workspace path (see `repo_path` below); the repo must be accessible in the workspace via Repos or Workspace Files
 - **OCSF gold tables created** — run [`notebooks/ddl/create_ocsf_tables.py`](../../notebooks/ddl/create_ocsf_tables.py) once per environment before deploying any pipeline. Bronze/silver schemas are not created automatically — either run `CREATE DATABASE IF NOT EXISTS` yourself, or enable `resources/db.yml` (see [Creating the vendor schema](#creating-the-vendor-schema-optional) below) to have the bundle create it on deploy.
 
 ---
@@ -118,7 +118,7 @@ databricks bundle deploy -t <target>
 cd bundles/examples/cisco/ios
 
 # 1. Set repo_path, workspace host, and catalog variables in databricks.yml
-#    repo_path example: /Workspace/Repos/user@domain.com/dsl_lite
+#    repo_path example: /Workspace/Repos/user@domain.com/sailfish
 #    Update autoloader.inputs path in preset.yaml to your UC Volume (CHANGE ME)
 
 # 2. Validate
@@ -183,18 +183,18 @@ The bundle path (`bundles/examples/` or `bundles/customers/`) and the pipeline p
 
 ---
 
-### `repo_path` — workspace path to dsl_lite
+### `repo_path` — workspace path to sailfish
 
 The bundle references all source files (`sdp_medallion.py`, `sss_bronze.py`, preset YAMLs, etc.) by their absolute workspace path via `${var.repo_path}`. This avoids DABs sync boundary restrictions — the bundle deploys the pipeline/job *configuration* and points it at code that already lives in your workspace.
 
-Set `repo_path` to wherever dsl_lite is accessible in your workspace:
+Set `repo_path` to wherever sailfish is accessible in your workspace:
 
 ```yaml
 # Databricks Repos checkout:
-repo_path: /Workspace/Repos/user@domain.com/dsl_lite
+repo_path: /Workspace/Repos/user@domain.com/sailfish
 
 # Workspace Files upload:
-repo_path: /Workspace/Users/user@domain.com/dsl_lite
+repo_path: /Workspace/Users/user@domain.com/sailfish
 ```
 
 Set this per-target in `databricks.yml`:
@@ -203,10 +203,10 @@ Set this per-target in `databricks.yml`:
 targets:
   dev:
     variables:
-      repo_path: /Workspace/Repos/user@domain.com/dsl_lite
+      repo_path: /Workspace/Repos/user@domain.com/sailfish
   prd:
     variables:
-      repo_path: /Workspace/Repos/svc-account@domain.com/dsl_lite
+      repo_path: /Workspace/Repos/svc-account@domain.com/sailfish
 ```
 
 ### Catalog routing in SDP
