@@ -1,11 +1,11 @@
-# Sailfish
+# Sailfish · DSL Lite
 ### Cybersecurity Data Engineering & Agentic AI on Databricks
 
 > **🏗️ Databricks Accelerator** · **🛡️ Cybersecurity Data Engineering** · **🤖 Agentic AI**
 >
 > Built by Databricks Forward Deployed Engineering
 >
-> **Builder & Author:** Garrett R Peternel, Sr FDE | *Cybersecurity Data Engineering & Agentic AI @ Databricks*
+> **Builder & Author:** Garrett R Peternel | *Cybersecurity Data Engineering & Agentic AI, FDE @ Databricks*
 
 ## Overview
 
