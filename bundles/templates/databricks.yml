@@ -36,14 +36,14 @@ include:
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── File sync ──────────────────────────────────────────────────────────────────
-# Syncs src/ and pipelines/ from the repo root. The bundle lives under
+# Syncs src/ and this bundle's own preset directory from the repo root. The bundle lives under
 # bundles/<collection>/<source>/<source_type>/ — four levels deep — so paths
 # walk four `..` segments up to the repo root.
 sync:
   paths:
     - .
     - ../../../../src
-    - ../../../../pipelines
+    - ../../../../pipelines/<collection>/<source>/<source_type>
 # ─────────────────────────────────────────────────────────────────────────────
 
 variables:

@@ -46,7 +46,7 @@ sync:
   paths:
     - .
     - ../../../../src
-    - ../../../../pipelines
+    - ../../../../pipelines/examples/github/audit_logs
 # ─────────────────────────────────────────────────────────────────────────────
 
 variables:
