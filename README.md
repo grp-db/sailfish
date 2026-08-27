@@ -38,14 +38,14 @@ Sailfish implements a **Bronze** (ingest & amend) → **Silver** (parse & curate
 
 *Figure: Example Sailfish pipeline graph showing Auto Loader (bronze), silver transform, and multiple OCSF gold table sinks.*
 
-> For full architecture details, data flow examples, OCSF metadata field mappings, and performance guidelines see [docs/dsl_lite_features/architecture.md](docs/dsl_lite_features/architecture.md).
+> For full architecture details, data flow examples, OCSF metadata field mappings, and performance guidelines see [docs/sailfish_features/architecture.md](docs/sailfish_features/architecture.md).
 
 ---
 
 ## Project Structure
 
 ```
-dsl_lite/
+sailfish/
 ├── src/              # Python engine (DSL core, SDP + SSS entry points)
 ├── pipelines/        # Preset YAML configurations
 │   ├── starters/     #   21 ready-to-use presets — AWS, Azure, GCP, Cloudflare, Microsoft Defender, Zscaler ZIA

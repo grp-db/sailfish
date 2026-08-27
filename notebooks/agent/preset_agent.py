@@ -34,7 +34,7 @@
 # MAGIC - Foundation Model API access enabled on the workspace (a pay-per-token serving
 # MAGIC   endpoint such as `databricks-meta-llama-3-3-70b-instruct`).
 # MAGIC - The skill bundle uploaded to a workspace folder or UC volume — typically a copy of
-# MAGIC   `.agents/skills/dsl-lite/` from this repo.
+# MAGIC   `.agents/skills/sailfish/` from this repo.
 # MAGIC - One of: `SELECT` on the source UC table, or `READ VOLUME` on the raw-sample volume.
 # MAGIC
 # MAGIC > **⚠️ Serverless environment version**
@@ -83,7 +83,7 @@
 # MAGIC ### Environment
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `skill_path` | _(empty)_ | Folder containing `SKILL.md` + `references/*.md`. Required — set to the workspace path where the `dsl-lite` skill is deployed. |
+# MAGIC | `skill_path` | _(empty)_ | Folder containing `SKILL.md` + `references/*.md`. Required — set to the workspace path where the `sailfish` skill is deployed. |
 # MAGIC | `ocsf_docs_path` | _(empty)_ | Optional. Path to a copy of the repo's `docs/ocsf_ddl_fields/` folder. Those docs (authoritative `activity_id`/enum values, struct shapes) live outside the skill bundle, so `load_skill` can't see them — set this to fold them in. Most useful when emitting a `gold:` section. The IDE coding agent reads them from the repo directly and needs nothing here. |
 # MAGIC | `model_endpoint` | `databricks-claude-opus-4-7` | Serving endpoint name. Opus 4.7 is the most reliable for complex OCSF mappings; Sonnet 4.7 works and is cheaper; Llama 3.3 frequently fails YAML parse. |
 # MAGIC
@@ -104,7 +104,7 @@ dbutils.widgets.text(    "ocsf_classes",          "",                           
 dbutils.widgets.dropdown("input_layer",           "raw",    ["raw", "silver"],           "Input layer — raw = volume of raw files; silver = UC table already parsed")
 dbutils.widgets.dropdown("target_layers",         "auto",   ["auto", "full", "bronze_silver", "gold"], "Layers to emit — auto infers from input_layer (silver→gold, raw→full)")
 dbutils.widgets.text(    "existing_preset_path",  "",                                    "(Optional, gold target) existing preset.yaml — splices the new gold: block in")
-dbutils.widgets.text(    "skill_path",            "",                                    "Skill folder (SKILL.md + references/) — path to the dsl-lite skill on this workspace")
+dbutils.widgets.text(    "skill_path",            "",                                    "Skill folder (SKILL.md + references/) — path to the sailfish skill on this workspace")
 dbutils.widgets.text(    "ocsf_docs_path",        "",                                    "(Optional) path to a copy of docs/ocsf_ddl_fields/ — gives the agent OCSF enum values (activity_id, …) + struct shapes the refs cite")
 dbutils.widgets.text(    "model_endpoint",        "databricks-claude-opus-4-7",          "Serving endpoint name")
 dbutils.widgets.text(    "sample_rows",           "auto",                                "Rows / files to sample — integer, 'auto' (pack to prompt budget), or 'all' (no cap)")

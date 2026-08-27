@@ -13,7 +13,7 @@ Supports three extension types (all defined in a single YAML file):
   extend_tables:    Add columns or update comments on specific tables
 
 YAML format reference:
-  .agents/skills/dsl-lite/references/customer-extensions.md
+  .agents/skills/sailfish/references/customer-extensions.md
   ocsf/extensions/<customer>/extensions.yaml
 
 Operations are idempotent:

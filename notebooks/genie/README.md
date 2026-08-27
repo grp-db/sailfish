@@ -8,7 +8,7 @@ gold tables in the customer's workspace — including enumerating the whole VARI
 | File | What it is | Use it to |
 |---|---|---|
 | `preset_genie_builder.py` | Databricks notebook that stands up a **Genie Space** from a reusable template, scoped to a bronze table + its target OCSF gold table(s). | **Explore & map** — chat with the data to enumerate payload fields, measure coverage, see gold columns, and get variant→OCSF mapping suggestions. |
-| `preset_authoring_brief.md` | A condensed, self-contained authoring guide distilled from the `dsl-lite` skill. | **Author with Genie** — paste it into a Genie conversation and ask it to *generate / redefine / validate* a `preset.yaml`. |
+| `preset_authoring_brief.md` | A condensed, self-contained authoring guide distilled from the `sailfish` skill. | **Author with Genie** — paste it into a Genie conversation and ask it to *generate / redefine / validate* a `preset.yaml`. |
 
 ## Which do I use?
 
@@ -22,9 +22,9 @@ gold tables in the customer's workspace — including enumerating the whole VARI
 ## Honest limits of Genie-as-author
 
 Genie is a natural-language→SQL engine, not a file-authoring agent. It *can* follow the pasted
-brief and emit YAML as a text answer, but the full `dsl-lite` skill (SKILL.md + 9 references) is
+brief and emit YAML as a text answer, but the full `sailfish` skill (SKILL.md + 9 references) is
 too large to paste and would degrade Genie's reliability — which is why the brief is condensed.
-For complex, multi-class presets, the notebook agent or the IDE coding agent (`.agents/skills/dsl-lite`)
+For complex, multi-class presets, the notebook agent or the IDE coding agent (`.agents/skills/sailfish`)
 remain the stronger authoring paths. Genie shines at the **discovery + mapping** step and at
 quick **redefine / validate** passes.
 

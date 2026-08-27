@@ -88,7 +88,7 @@ Reference data for stream-static lookup joins in Sailfish presets.
 | `data_policy_lookup.sql` | DDL + INSERT example for the data policy lookup table (`feed_id STRING, data_policy VARIANT`) |
 | `data_policy_lookup_example.yaml` | Full preset example showing the data policy lookup join and gold OCSF mapping |
 
-See `.agents/skills/dsl-lite/references/9-data-policy.md` (Pattern B) for the full join configuration and gold mapping.
+See `.agents/skills/sailfish/references/9-data-policy.md` (Pattern B) for the full join configuration and gold mapping.
 
 ---
 

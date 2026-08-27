@@ -1,5 +1,5 @@
 ---
-name: dsl-lite
+name: sailfish
 description: >
   Develop, modify, and improve Sailfish data ingestion presets — YAML-based
   declarative ETL pipelines that transform raw security logs through Bronze/Silver/Gold layers into
@@ -41,7 +41,7 @@ Pipelines (SDP) — no Python changes required.
 2. **Sample data** in `raw_logs/<source>/<source_type>/` — understand the raw format
 3. **OCSF templates** in `ocsf/` — ready-made field lists for all 25 event classes
 4. **Preset template** at `pipelines/templates/preset.yaml` — annotated starter template
-5. **Architecture doc** at `docs/dsl_lite_features/architecture.md` — layer schemas, data flow
+5. **Architecture doc** at `docs/sailfish_features/architecture.md` — layer schemas, data flow
 6. **Reference files** bundled with this skill (see below)
 
 ---

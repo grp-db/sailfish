@@ -12,14 +12,14 @@ Sailfish *(Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure
 - `pipelines/templates/preset.yaml` — Annotated scaffold for new presets
 - `bundles/` — Declarative Automation Bundle definitions for deployment
 - `ocsf/` — Ready-made OCSF field lists for all 25 event classes; `extensions/` subfolder for customer DDL extensions
-- `docs/dsl_lite_features/` — Architecture overview and advanced deployment configuration
+- `docs/sailfish_features/` — Architecture overview and advanced deployment configuration
 - `docs/ocsf_ddl_fields/` — DDL and field reference for common OCSF structs (metadata, endpoint, ids, cloud, connection_info, traffic, enrichments, IAM)
 - `notebooks/explorer/` — Interactive preset development and testing (`preset_explorer.py`)
 - `notebooks/agent/` — Foundation-model-powered preset agent (`preset_agent.py`)
 - `notebooks/profiler/` — Pipeline validation notebook (`pipeline_profiler.py`): schema diff, data profile, E2E sample run, OCSF coverage
 - `notebooks/ddl/` — OCSF table DDL and customer DDL extension support (`create_ocsf_tables.py`)
 - `vault/` — Preset validators, template sync scripts, source-lookup utilities, internal guides
-- `.agents/skills/dsl-lite/` — AI skill bundle (SKILL.md + 9 reference files) covering all aspects of preset development
+- `.agents/skills/sailfish/` — AI skill bundle (SKILL.md + 9 reference files) covering all aspects of preset development
 - `raw_logs/` — Sample log files for testing presets
 
 ## Working on Presets
@@ -30,7 +30,7 @@ Presets are YAML files that define how raw logs flow through the three layers:
 - **Silver** — parse structured fields from `value` (text) or `data` VARIANT (JSON)
 - **Gold** — map silver columns to OCSF-compliant field paths using dot notation
 
-Start by copying the closest matching preset from `pipelines/starters/` as a base, then iterate using `notebooks/explorer/preset_explorer.py` against real sample data. Use the `dsl-lite` skill when developing or modifying presets — it contains the complete annotated YAML structure, bronze/silver/gold patterns, OCSF mapping reference, lookup join docs, SQL expression templates, and DNS scenario patterns.
+Start by copying the closest matching preset from `pipelines/starters/` as a base, then iterate using `notebooks/explorer/preset_explorer.py` against real sample data. Use the `sailfish` skill when developing or modifying presets — it contains the complete annotated YAML structure, bronze/silver/gold patterns, OCSF mapping reference, lookup join docs, SQL expression templates, and DNS scenario patterns.
 
 ## Key Conventions
 

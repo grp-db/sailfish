@@ -89,7 +89,7 @@ bronze:
 | 6 | `data` / `value` | VARIANT / STRING | **Preset** — `"data"` (JSON) or `"value"` (text) |
 | 7 | `_metadata` | STRUCT | **Engine** — contains `file_name`, `file_path`, `file_size`, `file_modification_time` |
 | 8 | `processed_time` | TIMESTAMP | **Engine** — `CURRENT_TIMESTAMP()` |
-| 9 | `data_policy` | STRUCT | **Preset** — optional; declared in `bronze.postTransform` for enterprise deployments requiring org context, data classification, and PII tracking. See [references/9-data-policy.md](../../.agents/skills/dsl-lite/references/9-data-policy.md). |
+| 9 | `data_policy` | STRUCT | **Preset** — optional; declared in `bronze.postTransform` for enterprise deployments requiring org context, data classification, and PII tracking. See [references/9-data-policy.md](../../.agents/skills/sailfish/references/9-data-policy.md). |
 
 **Do NOT declare `date`, `_metadata`, `processed_time`, or `dsl_id` in `preTransform`** — the engine injects them automatically. Duplicates cause pipeline failures.
 
@@ -143,7 +143,7 @@ Bronze (value STRING) → Silver (from_csv to parse) → Gold (map to OCSF)
 
 ## OCSF Metadata Field Mapping
 
-Gold layer tables include an OCSF `metadata` STRUCT that provides critical context about the event's origin, processing, and schema versioning. All 9 required metadata fields must be explicitly declared by the preset author in the gold `fields:` block — the engine does not auto-populate them. See [ref 4](../../.agents/skills/dsl-lite/references/4-gold-ocsf-mapping.md) for the required field list and [OCSF 1.7.0 compliance](https://schema.ocsf.io/1.7.0/objects/metadata).
+Gold layer tables include an OCSF `metadata` STRUCT that provides critical context about the event's origin, processing, and schema versioning. All 9 required metadata fields must be explicitly declared by the preset author in the gold `fields:` block — the engine does not auto-populate them. See [ref 4](../../.agents/skills/sailfish/references/4-gold-ocsf-mapping.md) for the required field list and [OCSF 1.7.0 compliance](https://schema.ocsf.io/1.7.0/objects/metadata).
 
 ### Metadata Field Mappings
 

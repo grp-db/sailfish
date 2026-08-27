@@ -3,7 +3,7 @@
 # Join key: feed_id extracted from the S3/volume path prefix via REGEXP_EXTRACT.
 #
 # Lookup table DDL:  vault/lookups/data_policy_lookup.sql
-# Full reference:    .agents/skills/dsl-lite/references/9-data-policy.md (Pattern B)
+# Full reference:    .agents/skills/sailfish/references/9-data-policy.md (Pattern B)
 
 name: zeek_conn
 title: "Zeek Conn"
