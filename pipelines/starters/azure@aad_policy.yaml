@@ -1,3 +1,15 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DISCLAIMER: This preset is a starting point and is subject to change. Validate
+# every layer against your own data before production use:
+#   • Bronze — the source format (file type, delivery method) may differ from what
+#     this preset assumes.
+#   • Silver — the raw schema and data structure can vary by vendor log version.
+#   • Gold  — OCSF field mappings are subject to change; verify against the
+#     current OCSF schema.
+# Consult the vendor's log documentation to confirm which log format/version you
+# have, and use AI agents such as Databricks Genie to help verify format, schema,
+# and mapping correctness.
+# ═══════════════════════════════════════════════════════════════════════════════
 # Azure AD / Entra ID – Audit Logs (Policy & Governance subset) → OCSF Entity Management (3004)
 # Format: JSON (exported from Azure Monitor to a storage account, one object per line)
 # Documentation:
