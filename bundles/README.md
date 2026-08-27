@@ -30,7 +30,7 @@ Each bundle deploys and operates independently — changes to one pipeline never
 - **Unity Catalog** — required for all modes
 - **DBR 16.0+ / Spark 4.1+** — required for SDP mode
 - **sailfish available in Databricks Workspace** — the bundle references source files by workspace path (see `repo_path` below); the repo must be accessible in the workspace via Repos or Workspace Files
-- **OCSF gold tables created** — run [`notebooks/ddl/create_ocsf_tables.py`](../../notebooks/ddl/create_ocsf_tables.py) once per environment before deploying any pipeline. Bronze/silver schemas are not created automatically — either run `CREATE DATABASE IF NOT EXISTS` yourself, or enable `resources/db.yml` (see [Creating the vendor schema](#creating-the-vendor-schema-optional) below) to have the bundle create it on deploy.
+- **OCSF gold tables created** — run [`notebooks/ddl/create_ocsf_tables.py`](../notebooks/ddl/create_ocsf_tables.py) once per environment before deploying any pipeline. Bronze/silver schemas are not created automatically — either run `CREATE DATABASE IF NOT EXISTS` yourself, or enable `resources/db.yml` (see [Creating the vendor schema](#creating-the-vendor-schema-optional) below) to have the bundle create it on deploy.
 
 ---
 
@@ -80,7 +80,7 @@ bundle:
 
 The **direct** engine deploys resources straight through the Databricks REST APIs instead of Terraform — no `terraform` binary or provider download, so deploys are faster and work in locked-down networks with no egress to the HashiCorp/Terraform registry. It is the CLI default on v1.12+, but every bundle pins it explicitly so behavior is identical regardless of which CLI version deploys it.
 
-New bundles scaffolded from `bundles/templates/` or the [New Preset Bundle notebook](../../vault/new_preset_bundle.py) include it automatically — nothing extra to do.
+New bundles scaffolded from `bundles/templates/` or the [New Preset Bundle notebook](../vault/new_preset_bundle.py) include it automatically — nothing extra to do.
 
 ### Converting an existing (Terraform-deployed) bundle
 
@@ -270,7 +270,7 @@ resources:
 
 Notes:
 - `catalog_name` requires `bronze_catalog` to be set to a real Unity Catalog catalog — it cannot be left blank like the SDP-only default.
-- This resource only creates the bronze/silver schema, not the gold (`ocsf`) schema, which is shared across every pipeline and created once via [`notebooks/ddl/create_ocsf_tables.py`](../../notebooks/ddl/create_ocsf_tables.py).
+- This resource only creates the bronze/silver schema, not the gold (`ocsf`) schema, which is shared across every pipeline and created once via [`notebooks/ddl/create_ocsf_tables.py`](../notebooks/ddl/create_ocsf_tables.py).
 - `lifecycle.prevent_destroy: true` stops `databricks bundle destroy` from dropping the schema (and the data in it) when you tear down a pipeline.
 
 ---
@@ -398,9 +398,9 @@ Then set `sss_checkpoints_base` in `databricks.yml` to point to it.
 
 ## Adding a New Bundle
 
-The fastest way to scaffold a new preset + bundle is the **[New Preset Bundle notebook](../../vault/new_preset_bundle.py)**. Run it in your workspace with `SOURCE`, `SOURCE_TYPE`, `VENDOR`, and `LOG_TYPE` set — it creates the full directory structure and fills in all placeholders automatically.
+The fastest way to scaffold a new preset + bundle is the **[New Preset Bundle notebook](../vault/new_preset_bundle.py)**. Run it in your workspace with `SOURCE`, `SOURCE_TYPE`, `VENDOR`, and `LOG_TYPE` set — it creates the full directory structure and fills in all placeholders automatically.
 
-For a manual step-by-step walkthrough see **[CONTRIBUTING.md](../../CONTRIBUTING.md#adding-a-new-pipeline)**.
+For a manual step-by-step walkthrough see **[CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-new-pipeline)**.
 
 Templates for all four bundle files (`databricks.yml`, `sdp.yml`, `sss.yml`, `db.yml`) also live in `bundles/templates/` if you prefer to copy and edit directly.
 

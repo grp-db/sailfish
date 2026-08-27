@@ -286,7 +286,7 @@ No `prefix` — the column arrives in bronze as `data_policy` and is carried for
         ))
 ```
 
-See [references/9-data-policy.md](references/9-data-policy.md) for field reference, enum values, and Pattern A (inline postTransform).
+See [references/9-data-policy.md](9-data-policy.md) for field reference, enum values, and Pattern A (inline postTransform).
 
 ---
 
