@@ -17,10 +17,10 @@
 
 | | Word | What it means in Sailfish |
 |--|------|--------------------------|
-| **S** | **Security** | Normalizes any security log source into [OCSF](https://schema.ocsf.io/) 1.7.0 gold tables across 23 event classes — an open, schema-enforced data foundation in Unity Catalog for detection engineering, threat hunting, and compliance. |
+| **S** | **Security** | Normalizes any security log source into [OCSF](https://schema.ocsf.io/) 1.7.0 gold tables across 25 event classes — an open, schema-enforced data foundation in Unity Catalog for detection engineering, threat hunting, and compliance. |
 | **A** | **Agentic** | Built-in AI coding assistant context drives preset authoring; the [Preset Agent](notebooks/agent/preset_agent.py) generates first-draft YAML from raw logs or UC table schemas and the [Preset Explorer](notebooks/explorer/preset_explorer.py) iterates on it interactively — onboarding a new source in minutes, not hours. |
 | **I** | **Intelligence** | Built on the Databricks Data Intelligence Platform — Unity Catalog governs every gold table and Genie Agents enables natural language querying over normalized security data semantics. |
-| **L** | **Lakehouse** | Bronze → Silver → Gold on Delta Lake — ACID transactions, time travel, and liquid clustering in one open, cloud-agnostic format; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) provisions 23 typed gold tables governed by Unity Catalog. |
+| **L** | **Lakehouse** | Bronze → Silver → Gold on Delta Lake — ACID transactions, time travel, and liquid clustering in one open, cloud-agnostic format; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) provisions 25 typed gold tables governed by Unity Catalog. |
 | **F** | **Fast** | Databricks Auto Loader + Spark Declarative Pipelines with continuous or `availableNow` micro-batch ingestion; `dsl_id` deterministic deduplication via optional `eventId` makes reruns and backfills safe without duplicating rows. |
 | **I** | **Integrative** | One preset YAML is the single integration point for any cybersecurity vendor log from cloud-agnostic object storage — curating and reshaping heterogeneous data sources into a shared OCSF schema so every vendor feeds the same analytics framework. |
 | **S** | **Secure** | Serverless compute, Unity Catalog RBAC on every gold table, and DAB `run_as` service principals enforce least-privilege execution; raw logs never leave the customer environment during agentic preset authoring. |
@@ -65,7 +65,7 @@ sailfish/
 │   ├── delta_lake/   #   Delta Lake maintenance utilities (ALTER TABLE, DDL backfill)
 │   ├── sql_queries/  #   OCSF detection & hunting queries (auth, network, IAM, findings, threat)
 │   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes
-├── ocsf/             # OCSF field templates (23 event classes + extensions)
+├── ocsf/             # OCSF field templates (25 event classes + extensions)
 ├── docs/             # Architecture and advanced configuration guides
 ├── vault/            # Operational scripts and guides
 └── raw_logs/         # Sample logs for local development

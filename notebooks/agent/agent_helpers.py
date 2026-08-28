@@ -131,6 +131,64 @@ def load_ocsf_ddl_schemas(ddl_path: str) -> dict:
     return schemas
 
 
+def _split_cols_quoted(col_block: str) -> list:
+    """Split column defs on top-level commas, ignoring commas inside <>/()
+    nesting and inside single-quoted COMMENT strings."""
+    defs, cur, depth, inq = [], [], 0, False
+    for ch in col_block:
+        if inq:
+            cur.append(ch)
+            if ch == "'":
+                inq = False
+        elif ch == "'":
+            inq = True
+            cur.append(ch)
+        elif ch in "<(":
+            depth += 1
+            cur.append(ch)
+        elif ch in ">)":
+            depth -= 1
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            s = "".join(cur).strip()
+            if s:
+                defs.append(s)
+            cur = []
+        else:
+            cur.append(ch)
+    s = "".join(cur).strip()
+    if s:
+        defs.append(s)
+    return defs
+
+
+def load_ocsf_schemas_from_docs(schema_docs_path: str) -> dict:
+    """
+    Parse OCSF gold column names from the schema-doc SSOT (docs/schemas/*.md).
+    Each file carries a ```sql fenced block of `name TYPE COMMENT '...'` column
+    defs. Returns {table_name: [col_name, ...]} — same shape as
+    load_ocsf_ddl_schemas, so it drops straight into build_ocsf_schema_constraints.
+    """
+    import os
+    import glob
+
+    schemas = {}
+    for path in sorted(glob.glob(os.path.join(schema_docs_path, "*.md"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        if name.lower() == "readme":
+            continue
+        with open(path, "r") as f:
+            text = f.read()
+        m = re.search(r"```sql\n(.*?)\n```", text, re.S)
+        if not m:
+            continue
+        cols = [_parse_col_name(d) for d in _split_cols_quoted(m.group(1))]
+        schemas[name] = [c for c in cols if c]
+
+    print(f"  Loaded OCSF schemas from docs: {len(schemas)} table(s)")
+    return schemas
+
+
 def build_ocsf_schema_constraints(ocsf_classes: list, ocsf_schemas: dict) -> str:
     """
     Build a schema constraints block for injection into the agent prompt.

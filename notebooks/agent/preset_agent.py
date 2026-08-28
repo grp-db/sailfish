@@ -71,7 +71,8 @@
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
 # MAGIC | `source_docs` | _(empty)_ | Vendor field documentation injected after sample data. Accepts a **URL** (fetched at runtime, best-effort) or **pasted text** (schema tables, field descriptions, enum values). Fall back to pasted text if the URL fetch fails (e.g. outbound access blocked). |
-# MAGIC | `ddl_path` | _(empty)_ | Workspace path to `notebooks/ddl/create_ocsf_tables.py` — **must include the `.py` extension**. When set, the agent is constrained to only generate gold fields that exist in the enforced Delta DDL — prevents invented OCSF fields that would fail on pipeline deployment. |
+# MAGIC | `schema_docs_path` | _(empty)_ | **Preferred.** Path to a copy of the repo's `docs/schemas/` folder — the OCSF gold schema source of truth. When set, the agent is constrained to only generate gold fields defined there, preventing invented OCSF fields that fail on pipeline deployment. |
+# MAGIC | `ddl_path` | _(empty)_ | Fallback for `schema_docs_path`. Workspace path to `notebooks/ddl/create_ocsf_tables.py` — **must include the `.py` extension**. Same constraint effect, sourced from the DDL notebook instead. Ignored when `schema_docs_path` is set. |
 # MAGIC
 # MAGIC ### Sampling (raw mode especially)
 # MAGIC | Widget | Default | Purpose |
@@ -111,7 +112,8 @@ dbutils.widgets.text(    "sample_rows",           "auto",                       
 dbutils.widgets.text(    "sample_filter",         "",                                    "(UC-table mode) optional SQL WHERE clause body to filter sample rows, e.g. `dns_record IS NOT NULL`")
 dbutils.widgets.text(    "max_file_bytes",        "65536",                               "(Raw mode) max bytes per file; 0 disables both per-file and cumulative caps — full opt-out")
 dbutils.widgets.text(    "source_docs",           "",                                    "(Optional) vendor docs URL (fetched at runtime) or pasted text — schema tables, field descriptions, enum values")
-dbutils.widgets.text(    "ddl_path",              "",                                    "(Optional) path to create_ocsf_tables.py — constrains gold fields to DDL-defined columns only")
+dbutils.widgets.text(    "schema_docs_path",      "",                                    "(Preferred) path to docs/schemas/ — OCSF gold schema SSOT; constrains gold fields to defined columns")
+dbutils.widgets.text(    "ddl_path",              "",                                    "(Fallback) path to create_ocsf_tables.py — used only when schema_docs_path is blank")
 dbutils.widgets.text(    "output_path",           "",                                    "(Optional) full path to write preset.yaml")
 dbutils.widgets.dropdown("overwrite",             "false", ["false", "true"],           "Allow overwrite if output_path already exists")
 dbutils.widgets.dropdown("data_policy",          "false", ["false", "true"],           "(Optional) Add data_policy block — org context and data classification for enterprise deployments")
@@ -139,6 +141,7 @@ sample_filter        = dbutils.widgets.get("sample_filter").strip()
 max_file_bytes       = int(dbutils.widgets.get("max_file_bytes").strip() or "65536")
 source_docs          = dbutils.widgets.get("source_docs").strip()
 ddl_path             = dbutils.widgets.get("ddl_path").strip()
+schema_docs_path     = dbutils.widgets.get("schema_docs_path").strip().rstrip("/")
 output_path          = dbutils.widgets.get("output_path").strip()
 data_policy          = dbutils.widgets.get("data_policy").strip().lower() == "true"
 
@@ -207,7 +210,14 @@ if ocsf_docs_path:
 
 # COMMAND ----------
 
-ocsf_schemas = load_ocsf_ddl_schemas(ddl_path) if ddl_path else {}
+# Gold schema source of truth = docs/schemas/ (preferred). ddl_path is a fallback
+# for older deployments that only have the DDL notebook on the workspace.
+if schema_docs_path:
+    ocsf_schemas = load_ocsf_schemas_from_docs(schema_docs_path)
+elif ddl_path:
+    ocsf_schemas = load_ocsf_ddl_schemas(ddl_path)
+else:
+    ocsf_schemas = {}
 schema_constraints_block = build_ocsf_schema_constraints(ocsf_classes, ocsf_schemas) if ocsf_schemas else ""
 if schema_constraints_block:
     print(f"  OCSF schema constraints: {len(schema_constraints_block):,} chars "

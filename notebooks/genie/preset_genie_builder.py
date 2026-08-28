@@ -53,6 +53,7 @@
 # MAGIC | `parent_path` | _(empty)_ | Workspace folder to create the Agent in (e.g. `/Workspace/Users/you@co.com/genie_spaces`). Required. |
 # MAGIC | `space_title` | _(empty)_ | Agent title. Blank → derived from the bronze table name. |
 # MAGIC | `profile` | _(empty)_ | CLI profile. Blank → cluster identity (the normal in-workspace case). Set only when running against a remote profile. |
+# MAGIC | `schema_docs_path` | _(empty)_ | Optional. Path to a copy of the repo's `docs/schemas/` folder (the gold schema SSOT). When set, each target gold table's authoritative column definitions are injected into the Genie Agent's instructions so it maps to the exact OCSF columns. |
 
 # COMMAND ----------
 
@@ -63,6 +64,7 @@ dbutils.widgets.text("warehouse_id",   "", "SQL warehouse id to attach")
 dbutils.widgets.text("parent_path",    "", "Workspace folder for the Agent")
 dbutils.widgets.text("space_title",    "", "(Optional) Agent title — blank = derived")
 dbutils.widgets.text("profile",        "", "(Optional) CLI profile — blank = cluster identity")
+dbutils.widgets.text("schema_docs_path", "", "(Optional) path to docs/schemas/ — inject target gold schema into instructions")
 
 # COMMAND ----------
 
@@ -77,6 +79,7 @@ warehouse_id   = dbutils.widgets.get("warehouse_id").strip()
 parent_path    = dbutils.widgets.get("parent_path").strip().rstrip("/")
 space_title    = dbutils.widgets.get("space_title").strip()
 profile        = dbutils.widgets.get("profile").strip()
+schema_docs_path = dbutils.widgets.get("schema_docs_path").strip().rstrip("/")
 
 assert bronze_table, "bronze_table is required"
 assert gold_tables, "gold_tables is required (comma-separated OCSF gold tables)"
@@ -118,7 +121,28 @@ print(f"profile        : {profile or '(cluster identity)'}")
 
 # COMMAND ----------
 
-def build_serialized_space(bronze: str, gold: list, var: str) -> dict:
+def load_gold_schema_block(schema_docs_path: str, gold: list) -> str:
+    """Read each target gold table's authoritative column definitions from the
+    schema-doc SSOT (docs/schemas/<table>.md) and return them for injection into
+    the Genie Agent's instructions."""
+    import os
+    import re as _re
+
+    out = []
+    for gt in gold:
+        leaf = gt.split(".")[-1]
+        path = os.path.join(schema_docs_path, f"{leaf}.md")
+        if not os.path.exists(path):
+            print(f"  ⚠ no schema doc for {gt} at {path} — skipping")
+            continue
+        with open(path, "r") as f:
+            m = _re.search(r"```sql\n(.*?)\n```", f.read(), _re.S)
+        if m:
+            out.append(f"\n-- {gt}\n{m.group(1)}")
+    return "\n".join(out)
+
+
+def build_serialized_space(bronze: str, gold: list, var: str, gold_schema_block: str = "") -> dict:
     gold0 = gold[0]
     gold_str = ", ".join(gold)
 
@@ -203,6 +227,12 @@ def build_serialized_space(bronze: str, gold: list, var: str) -> dict:
         ],
     }]
 
+    if gold_schema_block:
+        text_instructions[0]["content"].append(
+            "\n\nTARGET OCSF GOLD SCHEMA (authoritative column definitions — map source "
+            "fields ONLY to these columns; do not invent columns):\n" + gold_schema_block
+        )
+
     return {
         "version": 2,
         "config": {"sample_questions": sample_questions},
@@ -214,7 +244,10 @@ def build_serialized_space(bronze: str, gold: list, var: str) -> dict:
     }
 
 
-serialized_space = build_serialized_space(bronze_table, gold_tables, variant_column)
+gold_schema_block = load_gold_schema_block(schema_docs_path, gold_tables) if schema_docs_path else ""
+if gold_schema_block:
+    print(f"  injected target gold schema from docs/schemas/ ({len(gold_schema_block):,} chars)")
+serialized_space = build_serialized_space(bronze_table, gold_tables, variant_column, gold_schema_block)
 print(json.dumps(serialized_space, indent=2)[:3000] + "\n...")
 
 # COMMAND ----------
