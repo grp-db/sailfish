@@ -95,15 +95,15 @@ def create_silver_table(tr_conf: Dict[str, Any]):
 
 # COMMAND ----------
 
-for tr_conf in sl_conf.get('transform', []):
-    create_silver_table(tr_conf)
+silver_streams = [create_silver_table(tr_conf) for tr_conf in sl_conf.get('transform', [])]
 
 # COMMAND ----------
 
 if not is_continuous:
     print("Waiting for Silver streams to finish...")
-    while len(spark.streams.active):
-        time.sleep(5)
+    for s in silver_streams:
+        s.awaitTermination()  # blocks until done; raises StreamingQueryException if the stream failed
+    print("✅ Silver streams completed")
 else:
     spark.streams.awaitAnyTermination()
 

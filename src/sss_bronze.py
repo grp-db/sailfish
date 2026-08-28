@@ -58,15 +58,15 @@ def start_bronze_flow(input: str, add_opts: Optional[dict] = None):
     return stream
 
 # Load data from specified locations
-for inp in config_data['autoloader']['inputs']:
-    start_bronze_flow(inp)
+bronze_streams = [start_bronze_flow(inp) for inp in config_data['autoloader']['inputs']]
 
 # COMMAND ----------
 
 if not is_continuous:
     print("Waiting for Bronze streams to finish...")
-    while len(spark.streams.active):
-        time.sleep(5)
+    for s in bronze_streams:
+        s.awaitTermination()  # blocks until done; raises StreamingQueryException if the stream failed
+    print("✅ Bronze streams completed")
 else:
     spark.streams.awaitAnyTermination()
 

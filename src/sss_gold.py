@@ -121,15 +121,15 @@ def create_gold_table(tr_conf: Dict[str, Any]):
 
 # COMMAND ----------
 
-for gold_table in config_data.get('gold', []):
-    create_gold_table(gold_table)
+gold_streams = [create_gold_table(gold_table) for gold_table in config_data.get('gold', [])]
 
 # COMMAND ----------
 
 if not is_continuous:
     print("Waiting for Gold streams to finish...")
-    while len(spark.streams.active):
-        time.sleep(5)
+    for s in gold_streams:
+        s.awaitTermination()  # blocks until done; raises StreamingQueryException if the stream failed
+    print("✅ Gold streams completed")
 else:
     spark.streams.awaitAnyTermination()
 

@@ -8,6 +8,7 @@ import re
 import yaml
 from pathlib import Path
 from typing import Set, Dict, List, Tuple
+import sys
 
 def extract_table_fields(py_file: Path, table_name: str) -> Set[str]:
     """Extract field names from a CREATE TABLE statement in the Python file."""
@@ -197,8 +198,10 @@ def main():
         for table, fields in sorted(all_missing.items()):
             print(f"  - {table}: {len(fields)} missing fields")
     
-    return all_results
+    return 1 if total_missing else 0
 
 if __name__ == '__main__':
-    main()
+    # Non-zero exit when any required OCSF field is missing, so this works as a CI
+    # drift gate (matches check_preset_fields.py).
+    sys.exit(main())
 

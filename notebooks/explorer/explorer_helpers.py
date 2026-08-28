@@ -806,7 +806,14 @@ def run_gold(config: dict, silver_dfs: dict, display_limit: int = 50,
                 df = spark.read.table(input_ref)
             elif input_ref and input_ref in silver_dfs:
                 df = silver_dfs[input_ref]
+            elif input_ref:
+                # Named input that matches no silver transform — surface it instead of
+                # silently falling back to an arbitrary silver DataFrame.
+                print(f"  ⚠️  gold '{gold_name}': input '{input_ref}' not found in silver "
+                      f"transforms ({', '.join(silver_dfs.keys()) or 'none'}) — skipping")
+                continue
             elif silver_dfs:
+                # No input specified — default to the sole/first silver DataFrame.
                 df = next(iter(silver_dfs.values()))
             else:
                 print(f"  ⚠️  No silver DataFrame found for input '{input_ref}' — skipping")

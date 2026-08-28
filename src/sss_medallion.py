@@ -292,10 +292,8 @@ print(f"Started {len(gold_streams)} gold stream(s)")
 
 if not is_continuous:
     print("Waiting for all streams to finish...")
-    while len(spark.streams.active):
-        active_count = len(spark.streams.active)
-        print(f"  Active streams: {active_count}")
-        time.sleep(5)
+    for s in bronze_streams + silver_streams + gold_streams:
+        s.awaitTermination()  # blocks until done; raises StreamingQueryException if the stream failed
     print("✅ All streams completed!")
 else:
     print("Running continuously. Streams will run until manually stopped.")

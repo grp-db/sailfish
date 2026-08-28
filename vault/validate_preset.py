@@ -154,6 +154,10 @@ def validate_preset(path: Path) -> list[str]:
         input_table = g.get("input")
         if not input_table:
             errors.append(f"  ✗  gold '{g_name}': missing 'input'")
+        elif "." in str(input_table):
+            # Fully-qualified table (catalog.db.table) — the engine reads it directly
+            # (make_gold_table/create_gold_table), so it need not match a silver transform.
+            pass
         elif silver_table_names and input_table not in silver_table_names:
             errors.append(
                 f"  ✗  gold '{g_name}': input '{input_table}' not found in silver transforms "
