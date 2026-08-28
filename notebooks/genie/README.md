@@ -1,7 +1,13 @@
-# Genie — preset mapping & authoring
+# Genie
 
-Two Genie-based tools for building Sailfish presets **without** the IDE coding
-agent. Both lean on Genie's real strength: querying the *live* bronze landing table and OCSF
+Genie assets for Sailfish, in two flavors:
+
+- **Build presets with Genie** (builder-facing) — use Genie to explore a source and author its
+  `preset.yaml` mapping, without the IDE coding agent. → `preset_genie_builder.py`, `preset_authoring_brief.md`
+- **Query your OCSF data with Genie** (analyst / customer-facing) — ready-to-paste questions for
+  the normalized gold tables. → **[`genie_starter_prompts.md`](genie_starter_prompts.md)**
+
+The builder tools lean on Genie's real strength: querying the *live* bronze landing table and OCSF
 gold tables in the customer's workspace — including enumerating the whole VARIANT payload with
 `schema_of_variant_agg` (every key, not a sample).
 
@@ -9,6 +15,7 @@ gold tables in the customer's workspace — including enumerating the whole VARI
 |---|---|---|
 | `preset_genie_builder.py` | Databricks notebook that stands up a **Genie Agent** from a reusable template, scoped to a bronze table + its target OCSF gold table(s). | **Explore & map** — chat with the data to enumerate payload fields, measure coverage, see gold columns, and get variant→OCSF mapping suggestions. |
 | `preset_authoring_brief.md` | A condensed, self-contained authoring guide distilled from the `sailfish` skill. | **Author with Genie** — paste it into a Genie conversation and ask it to *generate / redefine / validate* a `preset.yaml`. |
+| `genie_starter_prompts.md` | A copy-paste library of natural-language Genie questions for the OCSF gold tables, grouped by use case (auth, network, endpoint, findings, hunting, compliance, data quality). | **Query your data** — hand to a customer/analyst to get value from the gold tables fast; seed a Genie Agent's `sample_questions` from a curated subset. |
 
 ## Which do I use?
 
