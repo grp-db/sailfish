@@ -78,7 +78,7 @@ GOLD_TABLES = [
 active_pipeline_ids = set()
 for tbl in GOLD_TABLES:
     try:
-        history = spark.sql(f"DESCRIBE HISTORY `{CATALOG}`.`{SCHEMA}`.`{tbl}` LIMIT 50")
+        history = spark.sql(f"DESCRIBE HISTORY `{CATALOG}`.`{SCHEMA}`.`{tbl}`")
         ids = [
             row.operationParameters.get("pipelineId")
             for row in history.collect()

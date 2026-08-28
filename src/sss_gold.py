@@ -30,7 +30,6 @@ if preset_file == "" or checkpoints_location == "":
 
 # COMMAND ----------
 
-import time
 from typing import Dict, Any
 
 from dsl import load_config_file, make_gold_table

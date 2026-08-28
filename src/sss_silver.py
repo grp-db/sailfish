@@ -33,7 +33,6 @@ if silver_database == "":
 
 # COMMAND ----------
 
-import time
 from typing import Dict, Any
 
 from dsl import load_config_file, make_silver_table
@@ -82,7 +81,7 @@ def create_silver_table(tr_conf: Dict[str, Any]):
     df = make_silver_table(bronze_input, tr_conf)
     writer = df.writeStream \
         .option("checkpointLocation", f"{checkpoints_location}/silver-{sanitize_string_for_flow_name(tr_name)}") \
-        .queryName(f"silver-{tr_name}")
+        .queryName(f"silver-{sanitize_string_for_flow_name(tr_name)}")
 
     cluster_by = tr_conf.get("clusterBy", ["time"])
     if cluster_by:

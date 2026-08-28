@@ -33,6 +33,7 @@ OCSF_SCHEMA = {
     'vulnerability_finding': ('Findings', 2, 'Vulnerability Finding', 2002),  # Note: 2002 per OCSF schema
     'data_security_finding': ('Findings', 2, 'Data Security Finding', 2006),  # Note: 2006 per OCSF schema
     'detection_finding': ('Findings', 2, 'Detection Finding', 2004),
+    'incident_finding': ('Findings', 2, 'Incident Finding', 2005),
     
     # Identity & Access Management [3]
     'account_change': ('Identity & Access Management', 3, 'Account Change', 3001),
@@ -48,6 +49,7 @@ OCSF_SCHEMA = {
     'dns_activity': ('Network Activity', 4, 'DNS Activity', 4003),
     'dhcp_activity': ('Network Activity', 4, 'DHCP Activity', 4004),
     'ssh_activity': ('Network Activity', 4, 'SSH Activity', 4007),
+    'ftp_activity': ('Network Activity', 4, 'FTP Activity', 4008),
     'email_activity': ('Network Activity', 4, 'Email Activity', 4009),
     
     # Application Activity [6]

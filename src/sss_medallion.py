@@ -41,7 +41,6 @@ if preset_file == "" or checkpoints_location == "":
 
 # COMMAND ----------
 
-import time
 from typing import Optional, Dict, Any
 
 from dsl import load_config_file, read_bronze_stream, make_silver_table, make_gold_table
@@ -136,6 +135,11 @@ silver_tables = {}
 # MAGIC ## Bronze Layer
 
 # COMMAND ----------
+
+# Initialize per-layer stream lists up front so the final await loop is safe even
+# when a layer is skipped (skip_bronze / skip_silver leave the list empty).
+bronze_streams = []
+silver_streams = []
 
 if not skip_bronze:
     bronze_table_name = f"{bronze_database}.`{config_data.get('bronze', {}).get('name') or config_data['name']}`"

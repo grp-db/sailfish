@@ -26,7 +26,6 @@ if bronze_database == "" or preset_file == "" or checkpoints_location == "":
 
 # COMMAND ----------
 
-import time
 from typing import Optional, Dict, Any
 
 from dsl import load_config_file, read_bronze_stream
@@ -47,7 +46,7 @@ def start_bronze_flow(input: str, add_opts: Optional[dict] = None):
     df = read_bronze_stream(config_data, input, add_opts)
     writer = df.writeStream \
         .option("checkpointLocation", f"{checkpoints_location}/bronze-{sanitize_string_for_flow_name(input)}") \
-        .queryName(f"bronze-{input}")
+        .queryName(f"bronze-{sanitize_string_for_flow_name(input)}")
 
     if bronze_cluster_by:
         writer = writer.clusterBy(*bronze_cluster_by)
