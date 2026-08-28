@@ -50,7 +50,11 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
     clf_opts = {}
     schema = ""
     for k, v in (al_conf.get("cloudFiles") or {}).items():
-        if k == "schemaHintsFile":  # TODO: add handling of schemaHintsFile
+        if k == "schemaHintsFile":
+            # TODO: support schemaHintsFile — read the file and pass its contents as
+            # cloudFiles.schemaHints. Until then, warn instead of silently ignoring it.
+            print(f"  ⚠️  cloudFiles.schemaHintsFile is not yet supported and is being ignored "
+                  f"(value: {v}). Use inline cloudFiles.schemaHints for now.")
             continue
         if k == "schema":
             schema = v
@@ -62,9 +66,13 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
     reader = SparkSession.getActiveSession().readStream.format("cloudFiles").options(**al_opts)
     if "schema" in al_conf:
         schema = al_conf['schema']
+    if al_conf.get("schemaFile"):
+        # TODO: support schemaFile — read the file and use its contents as the reader
+        # schema. Until then, warn instead of silently ignoring it.
+        print(f"  ⚠️  autoloader.schemaFile is not yet supported and is being ignored "
+              f"(value: {al_conf['schemaFile']}). Provide an inline 'schema' for now.")
     if schema:
         reader = reader.schema(schema)
-    # TODO: add handling of schemaFile
     df = reader.load(input)
 
     # bodyField: deserialize a binary/string column as JSON → data: VARIANT.
@@ -75,7 +83,6 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
         other_cols = [c if c == "_metadata" else f"`{c}`" for c in df.columns if c != body_field]
         df = df.selectExpr(*other_cols, f"parse_json(CAST(`{body_field}` AS STRING)) as data")
 
-    # TODO: copy implementation
     pre_transforms = bronze_conf.get('preTransform', [])
     if pre_transforms:
         # Auto-inject _metadata into the first preTransform pass.
@@ -412,8 +419,8 @@ def apply_lookups(df: DataFrame, lookups: List[Dict[str, Any]]) -> DataFrame:
     return result_df
 
 
-# TODO: make sure that we handle data in the same order as described in the docs:
-# https://docs.sl.antimatter.io/preset-development/notebook-preset-development-tool#232-order-of-operations
+# TODO: verify the transform order-of-operations here (lookups -> filter ->
+# temporaryFields -> fields) matches the intended preset semantics.
 def make_silver_table(bronze_table_name: str, tr_conf: Dict[str, Any]) -> DataFrame:
     df = SparkSession.getActiveSession().readStream.option("skipChangeCommits", "true").table(bronze_table_name)
     
