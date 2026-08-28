@@ -378,6 +378,17 @@ def apply_lookups(df: DataFrame, lookups: List[Dict[str, Any]]) -> DataFrame:
         main_df_alias = result_df.alias("main")
         lookup_df_alias = lookup_df.alias("lookup")
         
+        # Stream-static joins support only inner and left-outer (with the stream on the
+        # left). right/full-outer fail at runtime on a streaming source, so reject them
+        # here with a clear message instead of deep inside Spark. Batch/explorer runs
+        # (static DataFrame) still allow all four join types.
+        if join_type in ('right', 'full') and result_df.isStreaming:
+            raise Exception(
+                f"Lookup '{lookup_name}': join type '{join_type}' is not supported on a "
+                f"streaming source — Spark stream-static joins allow only 'inner' and 'left'. "
+                f"Use 'left' or 'inner' (or restructure the lookup)."
+            )
+
         if join_type == 'left':
             joined_df = main_df_alias.join(lookup_df_alias, join_expr, 'left')
         elif join_type == 'inner':

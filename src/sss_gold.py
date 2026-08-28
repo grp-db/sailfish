@@ -101,9 +101,14 @@ def create_gold_table(tr_conf: Dict[str, Any]):
         silver_table_name = silver_tables[input_name]
     
     df = make_gold_table(silver_table_name, tr_conf)
+    # Key the checkpoint + queryName on flow_name (defaults to tr_name) so multiple gold
+    # flows targeting the SAME OCSF class get distinct checkpoints/streams instead of
+    # colliding — matches sss_medallion.py. For a single-flow table flow_name == tr_name
+    # and sanitize is a no-op, so existing checkpoints are preserved.
+    flow_name = tr_conf.get("flow_name", tr_name)
     writer = df.writeStream \
-        .option("checkpointLocation", f"{checkpoints_location}/gold-{tr_name}") \
-        .queryName(f"gold-{tr_name}")
+        .option("checkpointLocation", f"{checkpoints_location}/gold-{sanitize_string_for_flow_name(flow_name)}") \
+        .queryName(f"gold-{sanitize_string_for_flow_name(flow_name)}")
 
     cluster_by = tr_conf.get("clusterBy")
     if cluster_by:
