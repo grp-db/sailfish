@@ -1,6 +1,6 @@
 # Sailfish — Preset Authoring Brief (for Genie)
 
-> **Purpose.** Paste this whole file into a Databricks Genie conversation (ideally a Space
+> **Purpose.** Paste this whole file into a Databricks Genie conversation (ideally an Agent
 > scoped to your bronze landing table + target OCSF gold tables — see
 > `preset_genie_builder.py`). It turns Genie into a preset author/validator: Genie uses its
 > own SQL to discover the schema, then emits a `preset.yaml`. This is the *no-coding-agent*

@@ -5,12 +5,12 @@
 # MAGIC %md
 # MAGIC # Sailfish — Preset Mapping Genie (reusable template)
 # MAGIC
-# MAGIC Stand up a **Genie Space** purpose-built to help a security data engineer author the
+# MAGIC Stand up a **Genie Agent** purpose-built to help a security data engineer author the
 # MAGIC **silver → gold OCSF mapping** of a Sailfish preset — the hard part of preset
 # MAGIC authoring — using natural language over the *live* tables in the customer's workspace.
 # MAGIC
 # MAGIC This is the companion to `notebooks/agent/preset_agent.py`. The agent **writes** the
-# MAGIC preset YAML; this Genie Space **explores** the data so you (or the agent) map every field
+# MAGIC preset YAML; this Genie Agent **explores** the data so you (or the agent) map every field
 # MAGIC correctly. It shines exactly where the notebook agent struggles — gzipped source files, or
 # MAGIC a variant payload too large/nested to eyeball — because Genie queries the landed bronze
 # MAGIC table directly and can enumerate the **entire** variant schema with `schema_of_variant_agg`
@@ -22,7 +22,7 @@
 # MAGIC 2. It builds a `serialized_space` from the reusable template below — table list, curated
 # MAGIC    SQL assets (exhaustive field list, per-field coverage, OCSF target columns, enum value
 # MAGIC    exploration), sample questions, and mapping-focused instructions.
-# MAGIC 3. It creates the Genie Space in a workspace folder you choose and prints its URL.
+# MAGIC 3. It creates the Genie Agent in a workspace folder you choose and prints its URL.
 # MAGIC
 # MAGIC **Reusable, not per-source:** one template, driven by widgets. Point it at any
 # MAGIC `<source>_<type>_bronze` + its OCSF gold tables per engagement — nothing here is hardcoded
@@ -35,8 +35,8 @@
 # MAGIC **Prerequisites**
 # MAGIC - The bronze table already exists (land the source with Auto Loader first — for gzipped
 # MAGIC   files this is the reliable path).
-# MAGIC - A SQL warehouse id to attach to the Space.
-# MAGIC - A workspace folder for the Space that **already exists** (this notebook creates it for you
+# MAGIC - A SQL warehouse id to attach to the Agent.
+# MAGIC - A workspace folder for the Agent that **already exists** (this notebook creates it for you
 # MAGIC   via `workspace mkdirs`, but the parent tree must be reachable).
 
 # COMMAND ----------
@@ -50,8 +50,8 @@
 # MAGIC | `gold_tables` | _(empty)_ | Target OCSF gold table(s), comma-separated `catalog.schema.table`. Required. First one is treated as the primary in sample questions. |
 # MAGIC | `variant_column` | `data` | Name of the VARIANT payload column on the bronze table. |
 # MAGIC | `warehouse_id` | _(empty)_ | SQL warehouse id to attach. Required. List with `databricks warehouses list`. |
-# MAGIC | `parent_path` | _(empty)_ | Workspace folder to create the Space in (e.g. `/Workspace/Users/you@co.com/genie_spaces`). Required. |
-# MAGIC | `space_title` | _(empty)_ | Space title. Blank → derived from the bronze table name. |
+# MAGIC | `parent_path` | _(empty)_ | Workspace folder to create the Agent in (e.g. `/Workspace/Users/you@co.com/genie_spaces`). Required. |
+# MAGIC | `space_title` | _(empty)_ | Agent title. Blank → derived from the bronze table name. |
 # MAGIC | `profile` | _(empty)_ | CLI profile. Blank → cluster identity (the normal in-workspace case). Set only when running against a remote profile. |
 
 # COMMAND ----------
@@ -60,8 +60,8 @@ dbutils.widgets.text("bronze_table",   "", "Bronze table (catalog.schema.table)"
 dbutils.widgets.text("gold_tables",    "", "OCSF gold table(s), comma-separated")
 dbutils.widgets.text("variant_column", "data", "VARIANT payload column name")
 dbutils.widgets.text("warehouse_id",   "", "SQL warehouse id to attach")
-dbutils.widgets.text("parent_path",    "", "Workspace folder for the Space")
-dbutils.widgets.text("space_title",    "", "(Optional) Space title — blank = derived")
+dbutils.widgets.text("parent_path",    "", "Workspace folder for the Agent")
+dbutils.widgets.text("space_title",    "", "(Optional) Agent title — blank = derived")
 dbutils.widgets.text("profile",        "", "(Optional) CLI profile — blank = cluster identity")
 
 # COMMAND ----------
@@ -81,7 +81,7 @@ profile        = dbutils.widgets.get("profile").strip()
 assert bronze_table, "bronze_table is required"
 assert gold_tables, "gold_tables is required (comma-separated OCSF gold tables)"
 assert warehouse_id, "warehouse_id is required — list with `databricks warehouses list`"
-assert parent_path, "parent_path is required (workspace folder for the Space)"
+assert parent_path, "parent_path is required (workspace folder for the Agent)"
 
 if not space_title:
     # e.g. catalog.schema.okta_system_log_bronze → "OCSF Preset Mapping — okta_system_log"
@@ -106,7 +106,7 @@ print(f"profile        : {profile or '(cluster identity)'}")
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## The reusable template — **edit this cell to tune the Genie Space**
+# MAGIC ## The reusable template — **edit this cell to tune the Genie Agent**
 # MAGIC
 # MAGIC Everything mapping-specific lives in `build_serialized_space`. The three lists follow the
 # MAGIC Genie `serialized_space` contract:
@@ -233,7 +233,7 @@ print(f"✅ parent folder ready: {parent_path}")
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Create the Genie Space
+# MAGIC ## Create the Genie Agent
 # MAGIC
 # MAGIC The create payload carries `serialized_space` as a JSON **string**. We write the whole
 # MAGIC payload to a temp file and pass it with `--json @file` — no shell-quoting gymnastics.
@@ -267,7 +267,7 @@ if create.returncode != 0:
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Result — open the Space
+# MAGIC ## Result — open the Agent
 
 # COMMAND ----------
 
@@ -282,11 +282,11 @@ except Exception:
 if space_id and workspace_url:
     url = f"https://{workspace_url}/genie/rooms/{space_id}"
     displayHTML(
-        f'<p>✅ Genie Space created: <b>{space_title}</b></p>'
+        f'<p>✅ Genie Agent created: <b>{space_title}</b></p>'
         f'<p>🔗 <a href="{url}" target="_blank">{url}</a></p>'
     )
 else:
-    print(f"✅ Genie Space created: {space_title}")
+    print(f"✅ Genie Agent created: {space_title}")
     print(f"space_id: {space_id or '(parse the create output above)'}")
 
 # COMMAND ----------
@@ -294,7 +294,7 @@ else:
 # MAGIC %md
 # MAGIC ## Next steps
 # MAGIC
-# MAGIC 1. Open the Space and ask: *"List every field in the bronze payload and its inferred type."*
+# MAGIC 1. Open the Agent and ask: *"List every field in the bronze payload and its inferred type."*
 # MAGIC    Confirm the exhaustive field list looks complete.
 # MAGIC 2. Ask it to *propose a mapping* to your gold table, then use the distinct-values query to
 # MAGIC    pin down enum ids (`activity_id`, `severity_id`, …).

@@ -19,7 +19,7 @@
 |--|------|--------------------------|
 | **S** | **Security** | Normalizes any security log source into [OCSF](https://schema.ocsf.io/) 1.7.0 gold tables across 23 event classes — an open, schema-enforced data foundation in Unity Catalog for detection engineering, threat hunting, and compliance. |
 | **A** | **Agentic** | Built-in AI coding assistant context drives preset authoring; the [Preset Agent](notebooks/agent/preset_agent.py) generates first-draft YAML from raw logs or UC table schemas and the [Preset Explorer](notebooks/explorer/preset_explorer.py) iterates on it interactively — onboarding a new source in minutes, not hours. |
-| **I** | **Intelligence** | Built on the Databricks Data Intelligence Platform — Unity Catalog governs every gold table and Genie Spaces enables natural language querying over normalized security data semantics. |
+| **I** | **Intelligence** | Built on the Databricks Data Intelligence Platform — Unity Catalog governs every gold table and Genie Agents enables natural language querying over normalized security data semantics. |
 | **L** | **Lakehouse** | Bronze → Silver → Gold on Delta Lake — ACID transactions, time travel, and liquid clustering in one open, cloud-agnostic format; the [OCSF DDL](notebooks/ddl/create_ocsf_tables.py) provisions 23 typed gold tables governed by Unity Catalog. |
 | **F** | **Fast** | Databricks Auto Loader + Spark Declarative Pipelines with continuous or `availableNow` micro-batch ingestion; `dsl_id` deterministic deduplication via optional `eventId` makes reruns and backfills safe without duplicating rows. |
 | **I** | **Integrative** | One preset YAML is the single integration point for any cybersecurity vendor log from cloud-agnostic object storage — curating and reshaping heterogeneous data sources into a shared OCSF schema so every vendor feeds the same analytics framework. |
@@ -60,6 +60,7 @@ sailfish/
 │   ├── ddl/          #   OCSF gold table creation + customer DDL extensions
 │   ├── explorer/     #   interactive preset development
 │   ├── agent/        #   agentic preset authoring
+│   ├── genie/        #   Genie Agent preset mapping & authoring (no coding agent)
 │   ├── profiler/     #   schema diff, data profile, OCSF coverage
 │   ├── delta_lake/   #   Delta Lake maintenance utilities (ALTER TABLE, DDL backfill)
 │   ├── sql_queries/  #   OCSF detection & hunting queries (auth, network, IAM, findings, threat)
@@ -92,6 +93,7 @@ databricks bundle run cisco_ios_sdp -t dev
 - **[OCSF DDL](notebooks/ddl/create_ocsf_tables.py)** — creates the OCSF gold tables in Unity Catalog; run once per environment before deploying any pipeline. Supports customer DDL extensions for adding custom columns.
 - **[Preset Agent](notebooks/agent/preset_agent.py)** — generates a first-draft `preset.yaml` from a UC table or raw log samples via the Databricks Foundation Model API; useful when raw data cannot leave the customer environment.
 - **[Preset Explorer](notebooks/explorer/preset_explorer.py)** — run bronze, silver, and gold transforms in batch against sample data, preview outputs, and iterate on YAML before production deployment.
+- **[Preset Mapping Genie](notebooks/genie/preset_genie_builder.py)** — stands up a **Genie Agent** scoped to a bronze table and its OCSF gold target(s) to explore the live payload, measure field coverage, and suggest variant→OCSF mappings; the no-coding-agent path for discovery and mapping. See [notebooks/genie/README.md](notebooks/genie/README.md).
 - **[Pipeline Profiler](notebooks/profiler/pipeline_profiler.py)** — schema diff, null-rate profile, E2E sample run, and OCSF coverage check. Outputs a timestamped Markdown report to a Volume path.
 - **[SQL Queries](notebooks/sql_queries/)** — ready-to-run detection and threat hunting queries across OCSF event classes: authentication, network, IAM, endpoint, findings, and correlation.
 - **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); import directly into any Databricks workspace.
