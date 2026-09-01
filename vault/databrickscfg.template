@@ -1,0 +1,56 @@
+# ============================================================================
+# Databricks CLI config template  ->  copy into ~/.databrickscfg
+# ----------------------------------------------------------------------------
+# One profile per workspace, each using service-principal OAuth (M2M).
+# The CLI auto-detects auth type from client_id + client_secret -- you do NOT
+# need to set auth_type. Because the bundle's `host` is "", the PROFILE decides
+# which workspace a deploy lands in, so keep profile names 1:1 with workspaces.
+#
+# See vault/vscode_databricks_setup.md for the full VSCode walkthrough.
+#
+# Usage (matches the dev/stg/prd targets in each bundle's databricks.yml):
+#   databricks bundle deploy -t dev --profile customer-dev
+#   databricks bundle deploy -t stg --profile customer-stg
+#   databricks bundle deploy -t prd --profile customer-prd
+#
+# Do NOT also export DATABRICKS_CLIENT_ID / _SECRET / _HOST in the shell --
+# env vars + --profile conflict, and the VSCode Databricks extension injects
+# its own DATABRICKS_* vars into integrated terminals. Pick the profile and
+# clear the env first:
+#   unset DATABRICKS_HOST DATABRICKS_CLIENT_ID DATABRICKS_CLIENT_SECRET \
+#         DATABRICKS_TOKEN DATABRICKS_CONFIG_PROFILE
+#
+# Verify identity before deploying (should print the SP's application id):
+#   databricks current-user me --profile customer-stg
+#   databricks auth describe   --profile customer-stg
+#
+# NOTE: keep real client_secret values OUT of this repo. This file holds
+# placeholders only; the filled-in copy lives at ~/.databrickscfg.
+# ============================================================================
+
+[customer-dev]
+host          = https://<customer-dev-workspace>.cloud.databricks.com
+client_id     = <dev-sp-application-id>
+client_secret = <dev-sp-oauth-secret>
+
+[customer-stg]
+host          = https://<customer-stg-workspace>.cloud.databricks.com
+client_id     = <stg-sp-application-id>
+client_secret = <stg-sp-oauth-secret>
+
+[customer-prd]
+host          = https://<customer-prd-workspace>.cloud.databricks.com
+client_id     = <prd-sp-application-id>
+client_secret = <prd-sp-oauth-secret>
+
+# ----------------------------------------------------------------------------
+# DEFAULT points at DEV only, on purpose. The bundles pin `profile: DEFAULT`
+# on every target, so a bare deploy that forgets --profile falls back to here.
+# Keeping DEFAULT == dev means a forgotten flag can only ever hit the dev
+# workspace, never stg or prd. ALWAYS pass --profile customer-stg / customer-prd
+# for those targets. NEVER point DEFAULT at stg or prd.
+# ----------------------------------------------------------------------------
+[DEFAULT]
+host          = https://<customer-dev-workspace>.cloud.databricks.com
+client_id     = <dev-sp-application-id>
+client_secret = <dev-sp-oauth-secret>
