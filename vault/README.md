@@ -116,5 +116,6 @@ See `.agents/skills/sailfish/references/9-data-policy.md` (Pattern B) for the fu
 | `github_sync_guide.md` | Repo mirroring workflow for customer environments without GitHub access |
 | `vscode_databricks_setup.md` | Local-laptop VS Code + Databricks CLI setup (macOS & Windows) |
 | `databrickscfg.template` | `~/.databrickscfg` template — per-workspace service-principal (M2M) profiles for dev/stg/prd, with DEFAULT pinned to dev |
+| `run_sdp_from_cli.md` | Operating an SDP pipeline from the CLI — start/stop/monitor/refresh a run, `bundle run` vs `pipelines start-update`, SP ownership |
 | `Sailfish_Primer.html` | Customer-facing primer (HTML) |
 | `Sailfish · DSL Lite — Cybersecurity Data Engineering & Agentic AI Accelerator.pdf` | Customer-facing deck (PDF) |
