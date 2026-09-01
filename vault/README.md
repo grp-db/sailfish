@@ -68,6 +68,21 @@ Modifies templates in place — review changes before committing.
 
 ---
 
+## Pipeline & Deployment Ops
+
+These are Databricks notebooks for the DDL-maintenance lifecycle (stop pipelines → run DDL → deploy → resume). Run them in the workspace; the CLI/SDK authenticate automatically using the cluster identity.
+
+### `pause_resume_ocsf_pipelines.py`
+Identifies every SDP pipeline that has actually written to the OCSF gold tables (by inspecting Delta table history, not `spec.target`), then stops or resumes them as a group. The reliable choice for wrapping a DDL upgrade — matches by `pipelineId`, so it's unaffected by the DSL Lite → Sailfish rename. Run cells individually (stop, poll, DDL work, resume); the `dry_run` switch gates both stop and resume.
+
+### `stop_ocsf_pipelines.py` / `start_ocsf_pipelines.py`
+Stop (before) and resume (after) SDP pipelines by **name filter** + catalog/gold database. Simpler than the Delta-history approach but name-based: `pipeline_filter` defaults to `Sailfish`; pre-rebrand pipelines are named `DSL Lite - ...` (set the filter accordingly). Both support a `dry_run` preview — verify the match count before running destructive DDL.
+
+### `bundle_deploy.py`
+Discovers and deploys one or more customer bundles (`bundles/customers/<source>/<source_type>/databricks.yml`) from within the workspace, typically between the DDL step and resuming pipelines. `filter` takes a comma-separated list of `<source>/<source_type>` paths, or blank to deploy all.
+
+---
+
 ## When to Use
 
 | Situation | Script |
@@ -76,6 +91,8 @@ Modifies templates in place — review changes before committing.
 | Adding a new OCSF event class to DDL | `check_template_fields.py` → `add_missing_fields.py` |
 | Need canonical OCSF category/class UIDs | Reference `standardize_category_class.py` mapping table |
 | Starting a new source/source_type from scratch | `new_preset_bundle.py` notebook |
+| Running a DDL upgrade against gold tables | `pause_resume_ocsf_pipelines.py` (stop → DDL → `bundle_deploy.py` → resume) |
+| Stopping/resuming pipelines by name | `stop_ocsf_pipelines.py` / `start_ocsf_pipelines.py` |
 
 ---
 
@@ -98,5 +115,6 @@ See `.agents/skills/sailfish/references/9-data-policy.md` (Pattern B) for the fu
 |---|---|
 | `github_sync_guide.md` | Repo mirroring workflow for customer environments without GitHub access |
 | `vscode_databricks_setup.md` | Local-laptop VS Code + Databricks CLI setup (macOS & Windows) |
+| `databrickscfg.template` | `~/.databrickscfg` template — per-workspace service-principal (M2M) profiles for dev/stg/prd, with DEFAULT pinned to dev |
 | `Sailfish_Primer.html` | Customer-facing primer (HTML) |
 | `Sailfish · DSL Lite — Cybersecurity Data Engineering & Agentic AI Accelerator.pdf` | Customer-facing deck (PDF) |
