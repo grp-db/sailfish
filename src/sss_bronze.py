@@ -28,7 +28,7 @@ if bronze_database == "" or preset_file == "" or checkpoints_location == "":
 
 from typing import Optional, Dict, Any
 
-from dsl import load_config_file, read_bronze_stream
+from dsl import load_config_file, read_bronze_stream, expand_inputs
 from utils import sanitize_string_for_flow_name
 
 # COMMAND ----------
@@ -56,8 +56,14 @@ def start_bronze_flow(input: str, add_opts: Optional[dict] = None):
     stream = writer.toTable(bronze_table_name)
     return stream
 
-# Load data from specified locations
-bronze_streams = [start_bronze_flow(inp) for inp in config_data['autoloader']['inputs']]
+# Load data from specified locations. expand_inputs flattens each entry (string
+# path, or a {path, options} mapping whose path may be a single string or a list)
+# into (path, options) pairs — so per-input Auto Loader options (e.g. a path-specific
+# pathGlobFilter) override the global options — and raises on duplicate/colliding paths.
+bronze_streams = [
+    start_bronze_flow(path, add_opts)
+    for path, add_opts in expand_inputs(config_data['autoloader']['inputs'])
+]
 
 # COMMAND ----------
 

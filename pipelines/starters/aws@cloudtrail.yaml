@@ -20,12 +20,37 @@ description: "AWS CloudTrail management and data event logs — API activity rec
 author: "Databricks Community"
 
 autoloader:
+  # An input entry may be a plain path string, or a {path, options} mapping
+  # carrying per-input Auto Loader options that override autoloader.options for
+  # those paths only. 'path' may be a single string or a LIST of paths that share
+  # one 'options' block (each path still becomes its own stream/checkpoint — the
+  # list is just YAML sugar so you don't repeat the same options per path). This
+  # lets one preset ingest feeds that need different file filtering into the same
+  # bronze table.
   inputs:
-    - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail/   # CHANGE ME
+    # ── Feeds 1 & 2: mixed buckets ────────────────────────────────────────────
+    # cloudtrail + digest + insight files share these paths, so filter by
+    # filename to keep only regular CloudTrail event files (*CloudTrail_*),
+    # excluding *CloudTrail-Digest* and *CloudTrail-Insight*.
+    - path:
+        - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail/     # CHANGE ME
+        - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail_2/   # CHANGE ME
+      options:
+        pathGlobFilter: "*CloudTrail_*"
+    # ── Feeds 3 & 4: pure CloudTrail feeds ────────────────────────────────────
+    # These paths contain only CloudTrail event files (no digest/insight mixed
+    # in) and their filenames are opaque (random ids), so there is nothing to
+    # filter on — the path itself guarantees the contents, and every file is
+    # ingested. If a feed here turns out to also mix in digest/insight, uncomment
+    # the options block below to filter it. All four feeds land in one bronze table.
+    - path:
+        - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail_3/   # CHANGE ME
+        - /Volumes/<catalog>/<schema>/raw/aws/cloudtrail_4/   # CHANGE ME
+      # options:
+      #   pathGlobFilter: "*CloudTrail_*"
   format: json
   options:
-    multiLine: "true"
-    pathGlobFilter: "*CloudTrail_*"   # exclude digest files sharing the same bucket
+    multiLine: "true"   # global base options; per-input options merge on top
 
 bronze:
   name: aws_cloudtrail_bronze
@@ -34,7 +59,19 @@ bronze:
   eventId: "try_variant_get(data, '$.eventID', 'STRING')"
   preTransform:
     -
-      - "explode(try_variant_get(data, '$.Records', 'ARRAY<VARIANT>')) as data"
+      # Tolerate both payload shapes across feeds (and within a feed):
+      #   {"Records":[e1,e2,...]}  → explode the array → one row per event
+      #   a single event object    → wrap as array(data) → explodes to itself
+      # Without the COALESCE, an unwrapped file yields a null Records array and
+      # explode(null) drops the event silently. multiLine=true means each file is
+      # one JSON value, so both shapes load cleanly under loadAsSingleVariant.
+      #
+      # The CASE guard only wraps an unwrapped payload that actually looks like a
+      # CloudTrail event (has eventID or eventTime). Non-event JSON — a digest
+      # fragment or a stray object in an unfiltered feed — resolves to NULL, so
+      # explode(NULL) drops it instead of emitting a junk row with null time. This
+      # keeps content-level protection even where a feed has no pathGlobFilter.
+      - "explode(COALESCE(try_variant_get(data, '$.Records', 'ARRAY<VARIANT>'), CASE WHEN try_variant_get(data, '$.eventID', 'STRING') IS NOT NULL OR try_variant_get(data, '$.eventTime', 'STRING') IS NOT NULL THEN array(data) END)) as data"
     -
       - CAST('aws' AS STRING) AS source
       - CAST('cloudtrail' AS STRING) AS sourcetype

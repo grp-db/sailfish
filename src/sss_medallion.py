@@ -43,7 +43,7 @@ if preset_file == "" or checkpoints_location == "":
 
 from typing import Optional, Dict, Any
 
-from dsl import load_config_file, read_bronze_stream, make_silver_table, make_gold_table
+from dsl import load_config_file, read_bronze_stream, make_silver_table, make_gold_table, expand_inputs
 from utils import sanitize_string_for_flow_name
 
 # COMMAND ----------
@@ -161,10 +161,12 @@ if not skip_bronze:
         stream = writer.toTable(bronze_table_name)
         return stream
     
-    # Load data from specified locations
+    # Load data from specified locations. expand_inputs flattens each entry into
+    # (path, options) pairs — so per-input Auto Loader options override the global
+    # autoloader.options for those paths — and raises on duplicate/colliding paths.
     bronze_streams = []
-    for inp in config_data['autoloader']['inputs']:
-        bronze_streams.append(start_bronze_flow(inp))
+    for path, add_opts in expand_inputs(config_data['autoloader']['inputs']):
+        bronze_streams.append(start_bronze_flow(path, add_opts))
     
     print(f"Started {len(bronze_streams)} bronze stream(s)")
 else:
