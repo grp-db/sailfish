@@ -9,8 +9,8 @@ Copyright © Databricks, Inc.
 from yaml import safe_load
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import broadcast, col as spark_col, explode_outer, from_json, to_json, expr
-from typing import Optional, Dict, Any, List, Union
-from utils import substitute_secrets
+from typing import Optional, Dict, Any, List, Tuple, Union
+from utils import substitute_secrets, sanitize_string_for_flow_name
 
 
 def load_config_file(config_file: str):
@@ -22,6 +22,84 @@ def load_config_file(config_file: str):
         raise Exception(f"Can't read config file {config_file}" )
 
     return config_data
+
+
+def normalize_input(entry: Union[str, Dict[str, Any]]) -> List[Tuple[str, Optional[Dict[str, Any]]]]:
+    """Normalize an ``autoloader.inputs`` entry into a list of ``(path, options)`` pairs.
+
+    An entry may be:
+      • a plain string path — options come solely from ``autoloader.options``;
+      • a mapping ``{path: <str>, options: {...}}`` — one path with per-input options; or
+      • a mapping ``{path: [<str>, ...], options: {...}}`` — several paths that
+        share one ``options`` block (avoids repeating the same options per path).
+
+    ``options`` is optional and is passed to ``read_bronze_stream`` as ``add_opts``,
+    which merges on top of ``autoloader.options`` (highest precedence), so it
+    overrides or extends the global options for those paths only. One pair is
+    returned per path so each path remains its own bronze stream/flow (with its
+    own checkpoint) — a list under one ``options`` block is purely YAML sugar, not
+    a single merged stream.
+
+    This lets a single preset route different input paths to different Auto Loader
+    options — e.g. a ``pathGlobFilter`` on mixed feeds while other pure feeds
+    ingest unfiltered — while still writing to one shared bronze table.
+    """
+    if isinstance(entry, str):
+        return [(entry, None)]
+    if isinstance(entry, dict):
+        raw_path = entry.get("path")
+        opts = entry.get("options")
+        if opts is not None and not isinstance(opts, dict):
+            raise ValueError(
+                f"autoloader.inputs entry 'options' must be a mapping, "
+                f"got {type(opts).__name__}: {entry!r}"
+            )
+        if isinstance(raw_path, str):
+            paths = [raw_path]
+        elif isinstance(raw_path, list):
+            paths = raw_path
+        else:
+            paths = []
+        if not paths or not all(isinstance(p, str) and p for p in paths):
+            raise ValueError(
+                f"autoloader.inputs entry 'path' must be a non-empty string or a "
+                f"non-empty list of non-empty strings: {entry!r}"
+            )
+        return [(p, opts) for p in paths]
+    raise ValueError(
+        f"autoloader.inputs entry must be a string or a mapping, "
+        f"got {type(entry).__name__}: {entry!r}"
+    )
+
+
+def expand_inputs(inputs: List[Union[str, Dict[str, Any]]]) -> List[Tuple[str, Optional[Dict[str, Any]]]]:
+    """Expand every ``autoloader.inputs`` entry into a flat list of ``(path, options)``
+    pairs — one per path — for the pipeline runners to turn into bronze streams/flows.
+
+    Beyond ``normalize_input``, this enforces cross-entry safety at runtime: each path
+    becomes a stream keyed by ``sanitize_string_for_flow_name`` (the last 64 alphanumeric
+    chars). Two paths that are identical, or that collapse to the same key, would silently
+    share a checkpoint (SSS) or register a duplicate flow name (SDP), corrupting state or
+    failing the pipeline. We raise here rather than let that happen — the vault validator
+    catches the same issue pre-deploy, but this protects runs that skip the validator.
+    """
+    pairs: List[Tuple[str, Optional[Dict[str, Any]]]] = []
+    for entry in inputs:
+        pairs.extend(normalize_input(entry))
+    seen_paths: set = set()
+    keys: Dict[str, str] = {}
+    for path, _ in pairs:
+        if path in seen_paths:
+            raise ValueError(f"autoloader.inputs: duplicate path {path!r}")
+        seen_paths.add(path)
+        key = sanitize_string_for_flow_name(path)
+        if key in keys and keys[key] != path:
+            raise ValueError(
+                f"autoloader.inputs: {keys[key]!r} and {path!r} collapse to the same "
+                f"flow/checkpoint name {key!r} — make their trailing path segments distinct"
+            )
+        keys.setdefault(key, path)
+    return pairs
 
 
 

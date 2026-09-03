@@ -15,7 +15,7 @@ from pyspark.sql import DataFrame, SparkSession, Column
 from typing import Optional, Dict, Any, List, Union
 
 from utils import get_qualified_table_name, sanitize_string_for_flow_name, get_ocsf_sink, substitute_secrets
-from dsl import load_config_file, read_bronze_stream, make_silver_table, make_gold_table
+from dsl import load_config_file, read_bronze_stream, make_silver_table, make_gold_table, expand_inputs
 
 config_file = spark.conf.get("dsl_lite.config_file", "")
 config_data = load_config_file(config_file)
@@ -58,9 +58,11 @@ if not skip_bronze:
         def flow():
             return read_bronze_stream(config_data, input, add_opts)
 
-    # Load data from specified locations
-    for inp in config_data['autoloader']['inputs']:
-        create_bronze_flow(inp)
+    # Load data from specified locations. expand_inputs flattens each entry into
+    # (path, options) pairs — so per-input Auto Loader options override the global
+    # autoloader.options for those paths — and raises on duplicate/colliding paths.
+    for path, add_opts in expand_inputs(config_data['autoloader']['inputs']):
+        create_bronze_flow(path, add_opts)
 else:
     # Skip bronze - get bronze table name for silver to reference existing bronze
     bronze_table_name = get_qualified_table_name(

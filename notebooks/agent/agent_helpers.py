@@ -685,7 +685,14 @@ def build_preset_header(*, model_endpoint: str, source_name: str, source_type: s
     autoloader_path = ""
     try:
         inputs = preset_parsed.get("autoloader", {}).get("inputs") or []
-        autoloader_path = inputs[0] if inputs else ""
+        # An inputs entry may be a plain path string or a {path, options} mapping
+        # (where 'path' may itself be a list). Surface the first concrete path.
+        first = inputs[0] if inputs else ""
+        if isinstance(first, dict):
+            first = first.get("path", "")
+        if isinstance(first, list):
+            first = first[0] if first else ""
+        autoloader_path = first if isinstance(first, str) else ""
     except Exception:
         pass
 

@@ -429,7 +429,16 @@ def load_config(preset_file: str, sample_override: str = "") -> tuple:
         inputs = config.get("autoloader", {}).get("inputs", [])
         if not inputs:
             raise ValueError("No 'autoloader.inputs' found in preset and no sample_data_path provided")
-        sample_path = inputs[0]
+        # An inputs entry may be a plain path string or a {path, options} mapping
+        # (where 'path' may itself be a list). Take the first concrete path to sample.
+        first = inputs[0]
+        if isinstance(first, dict):
+            first = first.get("path", "")
+        if isinstance(first, list):
+            first = first[0] if first else ""
+        if not isinstance(first, str) or not first:
+            raise ValueError(f"Could not resolve a sample path from autoloader.inputs[0]: {inputs[0]!r}")
+        sample_path = first
 
     fmt = config.get("autoloader", {}).get("format", "text").lower()
 
@@ -487,6 +496,19 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     load_as_single_variant = bronze_conf.get("loadAsSingleVariant", False)
     body_field = bronze_conf.get("bodyField")
 
+    # Honor per-input Auto Loader options for the sampled path (e.g. a path-specific
+    # pathGlobFilter that lives under an inputs[].options block rather than the global
+    # autoloader.options). Without this the batch sample reads files the deployed
+    # pipeline filters out, skewing schema inference and null-column diagnostics.
+    per_input_opts = {}
+    for entry in (al_conf.get("inputs") or []):
+        if isinstance(entry, dict):
+            p = entry.get("path")
+            entry_paths = [p] if isinstance(p, str) else (p or [])
+            if sample_path in entry_paths and isinstance(entry.get("options"), dict):
+                per_input_opts = entry["options"]
+                break
+
     if load_as_single_variant:
         # Mirror Auto Loader's singleVariantColumn behaviour in batch mode.
         # We keep 'data' as a plain STRING (raw JSON) rather than VARIANT because
@@ -494,7 +516,20 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
         # PySparkValueError("data type ... is not supported") on schema access.
         # All try_variant_get() calls are rewritten to get_json_object() below,
         # which works identically on STRING for display/validation purposes.
-        df = spark.read.option("recursiveFileLookup", "true").text(sample_path)
+        #
+        # Apply file-selection options (global first, then per-input — e.g.
+        # pathGlobFilter) so the sample matches the files the deployed pipeline
+        # ingests. NOTE: .text() ignores CSV parse options (sep/header), so a
+        # CSV + loadAsSingleVariant preset cannot be fully parsed in batch mode
+        # here — each line is read as one raw string, so positional _cN fields
+        # come back NULL. The runtime cloudFiles path parses them correctly;
+        # validate such presets against a live run rather than this batch sample.
+        reader = spark.read.option("recursiveFileLookup", "true")
+        for k, v in (al_conf.get("options") or {}).items():
+            reader = reader.option(k, v)
+        for k, v in per_input_opts.items():
+            reader = reader.option(k, v)
+        df = reader.text(sample_path)
         df = df.withColumn("data", spark_col("value"))
     else:
         # Build read options
@@ -505,6 +540,9 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
             read_opts["header"] = "true"
             read_opts["inferSchema"] = "true"
         for k, v in (al_conf.get("options") or {}).items():
+            read_opts[k] = v
+        # Per-input options override the global ones for this sampled path.
+        for k, v in per_input_opts.items():
             read_opts[k] = v
 
         schema_str = al_conf.get("schema") or (al_conf.get("cloudFiles") or {}).get("schema")
