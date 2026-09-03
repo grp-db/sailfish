@@ -11,21 +11,39 @@
 # and mapping correctness.
 # ═══════════════════════════════════════════════════════════════════════════════
 # AWS VPC Flow Logs → OCSF Network Activity
-# Format: space-delimited CSV with header row (AWS default delivery format)
+# Format: space-delimited CSV. Supports BOTH delivery shapes in one pipeline via per-input options:
+#   • HEADERED feed   (header:true)  — files begin with a header line; VARIANT keyed by the header
+#     NAMES ($.srcaddr, …). Handles any v2–v8 / custom field set (extended fields extracted by name).
+#   • HEADERLESS feed (header:false) — no header; VARIANT keyed positionally (_c0.._c13), assuming
+#     the DEFAULT v2 field order. Silver COALESCEs named-vs-positional so both feeds parse.
 # Covers: accepted and rejected VPC traffic flows (v2+); optional v3–v8 fields extracted by name
 # Documentation: https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html
+#
+# ── Changelog (metadata.log_version) ─────────────────────────────────────────────
+#   aws@vpc_flowlogs:version@1.0 — default v2 logs (14 fixed fields, headered CSV)
+#   aws@vpc_flowlogs:version@1.1 — multi-version support (v3–v8 / custom fields extracted by name)
+#   aws@vpc_flowlogs:version@1.2 — header/headerless hybrid ingest: per-input header:true/false across
+#                                  two feeds into one bronze table; bronze.time + silver COALESCE
+#                                  named-vs-positional (_cN) so both delivery shapes parse
+# ─────────────────────────────────────────────────────────────────────────────────
 name: aws_vpc_flowlogs
 title: "AWS VPC Flow Logs"
-description: "AWS VPC Flow Logs (v2+) — space-delimited CSV with header"
+description: "AWS VPC Flow Logs (v2+) — space-delimited CSV, ingesting headered and headerless feeds into one bronze table"
 author: "grp"
 
 autoloader:
-  inputs:
-    - /Volumes/logs/logs/logs/dsl_grp/aws/vpc_flowlogs/
   format: csv
   options:
-    sep: " "
-    header: "true"
+    sep: " "   # global base option; per-input header setting merges on top
+  inputs:
+    # HEADERED feed → header:true. Header line names the columns (VARIANT keyed by name).
+    - path: /Volumes/logs/logs/logs/dsl_grp/aws/vpc_flowlogs/              # headered feed
+      options:
+        header: "true"
+    # HEADERLESS feed → header:false. No header; VARIANT keyed positionally (_c0.._c13, default v2).
+    - path: /Volumes/logs/logs/logs/dsl_grp/aws/vpc_flowlogs_headerless/   # headerless feed
+      options:
+        header: "false"
 
 bronze:
   name: aws_vpc_flowlogs_bronze
@@ -35,7 +53,9 @@ bronze:
     -
       - CAST('aws' AS STRING) AS source
       - CAST('vpc_flowlogs' AS STRING) AS sourcetype
-      - COALESCE(timestamp_seconds(try_variant_get(data, '$.start', 'BIGINT')), timestamp_seconds(try_variant_get(data, '$.end', 'BIGINT')), CURRENT_TIMESTAMP()) AS time
+      # 'start'/'end' are named in the headered feed and positional (_c10/_c11) in the
+      # headerless feed — COALESCE both, then fall back to ingest time.
+      - COALESCE(timestamp_seconds(COALESCE(try_variant_get(data, '$.start', 'BIGINT'), try_variant_get(data, "$['_c10']", 'BIGINT'))), timestamp_seconds(COALESCE(try_variant_get(data, '$.end', 'BIGINT'), try_variant_get(data, "$['_c11']", 'BIGINT'))), CURRENT_TIMESTAMP()) AS time
       - "data"
 
 silver:
@@ -44,123 +64,127 @@ silver:
       clusterBy: [time]
       filter: data is not null
       fields:
-        # -------- v2 fields --------
+        # -------- v2 fields: COALESCE(named [headered feed], positional _cN [headerless feed]) --------
         - name: version
-          expr: try_variant_get(data, '$.version', 'int')
+          expr: COALESCE(try_variant_get(data, '$.version', 'int'), try_variant_get(data, "$['_c0']", 'int'))
         - name: account_id
-          expr: NULLIF(try_variant_get(data, '$.account-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.account-id', 'string'), try_variant_get(data, "$['_c1']", 'string')), '-')
         - name: interface_id
-          expr: NULLIF(try_variant_get(data, '$.interface-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.interface-id', 'string'), try_variant_get(data, "$['_c2']", 'string')), '-')
         - name: src_addr
-          expr: NULLIF(try_variant_get(data, '$.srcaddr', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.srcaddr', 'string'), try_variant_get(data, "$['_c3']", 'string')), '-')
         - name: dst_addr
-          expr: NULLIF(try_variant_get(data, '$.dstaddr', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.dstaddr', 'string'), try_variant_get(data, "$['_c4']", 'string')), '-')
         - name: src_port
-          expr: try_variant_get(data, '$.srcport', 'int')
+          expr: COALESCE(try_variant_get(data, '$.srcport', 'int'), try_variant_get(data, "$['_c5']", 'int'))
         - name: dst_port
-          expr: try_variant_get(data, '$.dstport', 'int')
+          expr: COALESCE(try_variant_get(data, '$.dstport', 'int'), try_variant_get(data, "$['_c6']", 'int'))
         - name: protocol
-          expr: try_variant_get(data, '$.protocol', 'int')
+          expr: COALESCE(try_variant_get(data, '$.protocol', 'int'), try_variant_get(data, "$['_c7']", 'int'))
         - name: packets
-          expr: try_variant_get(data, '$.packets', 'long')
+          expr: COALESCE(try_variant_get(data, '$.packets', 'long'), try_variant_get(data, "$['_c8']", 'long'))
         - name: bytes
-          expr: try_variant_get(data, '$.bytes', 'long')
+          expr: COALESCE(try_variant_get(data, '$.bytes', 'long'), try_variant_get(data, "$['_c9']", 'long'))
         - name: start_epoch
-          expr: try_variant_get(data, '$.start', 'long')
+          expr: COALESCE(try_variant_get(data, '$.start', 'long'), try_variant_get(data, "$['_c10']", 'long'))
         - name: end_epoch
-          expr: try_variant_get(data, '$.end', 'long')
+          expr: COALESCE(try_variant_get(data, '$.end', 'long'), try_variant_get(data, "$['_c11']", 'long'))
         - name: action
-          expr: NULLIF(try_variant_get(data, '$.action', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.action', 'string'), try_variant_get(data, "$['_c12']", 'string')), '-')
         - name: log_status
-          expr: NULLIF(try_variant_get(data, '$.log-status', 'string'), '-')
-        # -------- v3+ optional fields (NULL when not in user's column config) --------
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.log-status', 'string'), try_variant_get(data, "$['_c13']", 'string')), '-')
+        # -------- v3+ optional fields: COALESCE(named [headered], positional _cN [headerless]) --------
+        # ⚠️  Positional indices below (_c14+) assume AWS's documented field order for a FULL custom
+        # format. A headerless feed can only be parsed positionally if it emits columns in exactly
+        # this order — verify against your feed's format, or deliver custom formats via the headered
+        # feed (parsed by name, order-independent). For a default v2 headerless feed these are all NULL.
         - name: vpc_id
-          expr: NULLIF(try_variant_get(data, '$.vpc-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.vpc-id', 'string'), try_variant_get(data, "$['_c14']", 'string')), '-')
         - name: subnet_id
-          expr: NULLIF(try_variant_get(data, '$.subnet-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.subnet-id', 'string'), try_variant_get(data, "$['_c15']", 'string')), '-')
         - name: instance_id
-          expr: NULLIF(try_variant_get(data, '$.instance-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.instance-id', 'string'), try_variant_get(data, "$['_c16']", 'string')), '-')
         - name: tcp_flags
-          expr: try_variant_get(data, '$.tcp-flags', 'int')
+          expr: COALESCE(try_variant_get(data, '$.tcp-flags', 'int'), try_variant_get(data, "$['_c17']", 'int'))
         - name: flow_type
-          expr: NULLIF(try_variant_get(data, '$.type', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.type', 'string'), try_variant_get(data, "$['_c18']", 'string')), '-')
         - name: pkt_src_addr
-          expr: NULLIF(try_variant_get(data, '$.pkt-srcaddr', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.pkt-srcaddr', 'string'), try_variant_get(data, "$['_c19']", 'string')), '-')
         - name: pkt_dst_addr
-          expr: NULLIF(try_variant_get(data, '$.pkt-dstaddr', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.pkt-dstaddr', 'string'), try_variant_get(data, "$['_c20']", 'string')), '-')
         - name: region
-          expr: NULLIF(try_variant_get(data, '$.region', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.region', 'string'), try_variant_get(data, "$['_c21']", 'string')), '-')
         - name: az_id
-          expr: NULLIF(try_variant_get(data, '$.az-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.az-id', 'string'), try_variant_get(data, "$['_c22']", 'string')), '-')
         - name: sublocation_type
-          expr: NULLIF(try_variant_get(data, '$.sublocation-type', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.sublocation-type', 'string'), try_variant_get(data, "$['_c23']", 'string')), '-')
         - name: sublocation_id
-          expr: NULLIF(try_variant_get(data, '$.sublocation-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.sublocation-id', 'string'), try_variant_get(data, "$['_c24']", 'string')), '-')
         - name: pkt_src_aws_service
-          expr: NULLIF(try_variant_get(data, '$.pkt-src-aws-service', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.pkt-src-aws-service', 'string'), try_variant_get(data, "$['_c25']", 'string')), '-')
         - name: pkt_dst_aws_service
-          expr: NULLIF(try_variant_get(data, '$.pkt-dst-aws-service', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.pkt-dst-aws-service', 'string'), try_variant_get(data, "$['_c26']", 'string')), '-')
         - name: flow_direction
-          expr: NULLIF(try_variant_get(data, '$.flow-direction', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.flow-direction', 'string'), try_variant_get(data, "$['_c27']", 'string')), '-')
         - name: traffic_path
-          expr: try_variant_get(data, '$.traffic-path', 'int')
+          expr: COALESCE(try_variant_get(data, '$.traffic-path', 'int'), try_variant_get(data, "$['_c28']", 'int'))
         # -------- v7 ECS fields --------
         - name: ecs_cluster_arn
-          expr: NULLIF(try_variant_get(data, '$.ecs-cluster-arn', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-cluster-arn', 'string'), try_variant_get(data, "$['_c29']", 'string')), '-')
         - name: ecs_cluster_name
-          expr: NULLIF(try_variant_get(data, '$.ecs-cluster-name', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-cluster-name', 'string'), try_variant_get(data, "$['_c30']", 'string')), '-')
         - name: ecs_container_instance_arn
-          expr: NULLIF(try_variant_get(data, '$.ecs-container-instance-arn', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-container-instance-arn', 'string'), try_variant_get(data, "$['_c31']", 'string')), '-')
         - name: ecs_container_instance_id
-          expr: NULLIF(try_variant_get(data, '$.ecs-container-instance-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-container-instance-id', 'string'), try_variant_get(data, "$['_c32']", 'string')), '-')
         - name: ecs_container_id
-          expr: NULLIF(try_variant_get(data, '$.ecs-container-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-container-id', 'string'), try_variant_get(data, "$['_c33']", 'string')), '-')
         - name: ecs_second_container_id
-          expr: NULLIF(try_variant_get(data, '$.ecs-second-container-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-second-container-id', 'string'), try_variant_get(data, "$['_c34']", 'string')), '-')
         - name: ecs_service_name
-          expr: NULLIF(try_variant_get(data, '$.ecs-service-name', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-service-name', 'string'), try_variant_get(data, "$['_c35']", 'string')), '-')
         - name: ecs_task_definition_arn
-          expr: NULLIF(try_variant_get(data, '$.ecs-task-definition-arn', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-task-definition-arn', 'string'), try_variant_get(data, "$['_c36']", 'string')), '-')
         - name: ecs_task_arn
-          expr: NULLIF(try_variant_get(data, '$.ecs-task-arn', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-task-arn', 'string'), try_variant_get(data, "$['_c37']", 'string')), '-')
         - name: ecs_task_id
-          expr: NULLIF(try_variant_get(data, '$.ecs-task-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.ecs-task-id', 'string'), try_variant_get(data, "$['_c38']", 'string')), '-')
         # -------- v8+ fields --------
         - name: reject_reason
-          expr: NULLIF(try_variant_get(data, '$.reject-reason', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.reject-reason', 'string'), try_variant_get(data, "$['_c39']", 'string')), '-')
         - name: resource_id
-          expr: NULLIF(try_variant_get(data, '$.resource-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.resource-id', 'string'), try_variant_get(data, "$['_c40']", 'string')), '-')
         - name: encryption_status
-          expr: try_variant_get(data, '$.encryption-status', 'int')
-        # -------- v5/v6 Transit Gateway fields --------
+          expr: COALESCE(try_variant_get(data, '$.encryption-status', 'int'), try_variant_get(data, "$['_c41']", 'int'))
+        # -------- v5/v6 Transit Gateway fields (named-only in practice; TGW flow logs are a separate feed) --------
         - name: tgw_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-id', 'string'), try_variant_get(data, "$['_c42']", 'string')), '-')
         - name: tgw_attachment_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-attachment-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-attachment-id', 'string'), try_variant_get(data, "$['_c43']", 'string')), '-')
         - name: tgw_src_vpc_account_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-src-vpc-account-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-src-vpc-account-id', 'string'), try_variant_get(data, "$['_c44']", 'string')), '-')
         - name: tgw_dst_vpc_account_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-dst-vpc-account-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-dst-vpc-account-id', 'string'), try_variant_get(data, "$['_c45']", 'string')), '-')
         - name: tgw_src_vpc_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-src-vpc-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-src-vpc-id', 'string'), try_variant_get(data, "$['_c46']", 'string')), '-')
         - name: tgw_dst_vpc_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-dst-vpc-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-dst-vpc-id', 'string'), try_variant_get(data, "$['_c47']", 'string')), '-')
         - name: tgw_src_subnet_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-src-subnet-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-src-subnet-id', 'string'), try_variant_get(data, "$['_c48']", 'string')), '-')
         - name: tgw_dst_subnet_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-dst-subnet-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-dst-subnet-id', 'string'), try_variant_get(data, "$['_c49']", 'string')), '-')
         - name: tgw_pair_attachment_id
-          expr: NULLIF(try_variant_get(data, '$.tgw-pair-attachment-id', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.tgw-pair-attachment-id', 'string'), try_variant_get(data, "$['_c50']", 'string')), '-')
         - name: resource_type
-          expr: NULLIF(try_variant_get(data, '$.resource-type', 'string'), '-')
+          expr: NULLIF(COALESCE(try_variant_get(data, '$.resource-type', 'string'), try_variant_get(data, "$['_c51']", 'string')), '-')
         - name: packets_lost_no_route
-          expr: try_variant_get(data, '$.packets-lost-no-route', 'long')
+          expr: COALESCE(try_variant_get(data, '$.packets-lost-no-route', 'long'), try_variant_get(data, "$['_c52']", 'long'))
         - name: packets_lost_blackhole
-          expr: try_variant_get(data, '$.packets-lost-blackhole', 'long')
+          expr: COALESCE(try_variant_get(data, '$.packets-lost-blackhole', 'long'), try_variant_get(data, "$['_c53']", 'long'))
         - name: packets_lost_mtu_exceeded
-          expr: try_variant_get(data, '$.packets-lost-mtu-exceeded', 'long')
+          expr: COALESCE(try_variant_get(data, '$.packets-lost-mtu-exceeded', 'long'), try_variant_get(data, "$['_c54']", 'long'))
         - name: packets_lost_ttl_expired
-          expr: try_variant_get(data, '$.packets-lost-ttl-expired', 'long')
+          expr: COALESCE(try_variant_get(data, '$.packets-lost-ttl-expired', 'long'), try_variant_get(data, "$['_c55']", 'long'))
       utils:
         unreferencedColumns:
           preserve: true
@@ -466,7 +490,7 @@ gold:
       - name: metadata.log_format
         literal: CSV
       - name: metadata.log_version
-        literal: "aws@vpc_flowlogs:version@1.1"
+        literal: "aws@vpc_flowlogs:version@1.2"
       - name: metadata.processed_time
         expr: CURRENT_TIMESTAMP()
       - name: metadata.logged_time
