@@ -67,6 +67,27 @@ databricks pipelines start-update <pipeline-id> --profile customer-stg
 
 Both start an **incremental** update by default (processes new data from each flow's checkpoint).
 
+### Kick off multiple pipelines at once (`--no-wait`)
+
+By default `bundle run` **blocks** and tails the update until it finishes, so the terminal is tied up one pipeline at a time. Add `--no-wait` to submit the update and return immediately — the CLI prints the update/run URL and exits, letting you fire off the next one right away. The pipelines then run concurrently server-side.
+
+```bash
+databricks bundle run okta_system_log_sdp   -t stg --profile customer-stg --no-wait
+databricks bundle run aws_cloudtrail_sdp    -t stg --profile customer-stg --no-wait
+databricks bundle run aws_vpc_flowlogs_sdp  -t stg --profile customer-stg --no-wait
+```
+
+Or loop over several resource keys:
+```bash
+for key in okta_system_log_sdp aws_cloudtrail_sdp aws_vpc_flowlogs_sdp; do
+  databricks bundle run "$key" -t stg --profile customer-stg --no-wait --restart
+done
+```
+
+- Prefer `--no-wait` over shell backgrounding (`&`) — it submits and exits cleanly instead of leaving a CLI process alive tailing logs.
+- Pair with `--restart` if a pipeline might already have an active update (otherwise the trigger fails — see the one-active-update note under [Stop a run](#stop-a-run)).
+- Since `--no-wait` gives up log streaming, track progress afterward via [Monitor a run](#monitor-a-run) or the update URL it printed.
+
 ---
 
 ## Find the pipeline id
