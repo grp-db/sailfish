@@ -513,6 +513,40 @@ WHERE metadata.log_provider = 'zeek'
   AND metadata.log_version = 'zeek@conn:version@1.0';
 ```
 
+**Running the DELETE from the CLI (service principal):** where `databricks experimental aitools` is not available, execute the statement through the [SQL Statement Execution API](https://docs.databricks.com/api/workspace/statementexecution/executestatement) as the service principal. Authenticate with OAuth M2M (same pattern as above) and pass the `warehouse_id` in the request body — the `--warehouse` flag is not available on all CLI versions.
+
+The most reliable way to avoid shell-quoting problems (the SQL string literal needs single quotes, which collide with an inline `--json '{...}'`) is to write the body to a file and pass it with `@`:
+
+```bash
+unset DATABRICKS_TOKEN
+export DATABRICKS_HOST=https://<your-workspace-url>
+export DATABRICKS_CLIENT_ID=<service-principal-client-id>
+export DATABRICKS_CLIENT_SECRET=<service-principal-oauth-secret>
+
+# Build the request body (heredoc writes the single quotes literally — no escaping)
+cat > /tmp/delete_stale.json <<EOF
+{
+  "warehouse_id": "<warehouse-id>",
+  "wait_timeout": "30s",
+  "statement": "DELETE FROM <catalog>.<schema>.<table> WHERE metadata.log_version = '<source>@<sourcetype>:version@<version>'"
+}
+EOF
+
+databricks api post /api/2.0/sql/statements --profile <env> --json @/tmp/delete_stale.json
+```
+
+If you must inline the JSON instead of using a file, escape each single quote in the SQL literal with the `'\''` idiom (close the shell quote, emit an escaped quote, reopen):
+
+```bash
+databricks api post /api/2.0/sql/statements --profile <env> --json '{
+  "warehouse_id": "<warehouse-id>",
+  "wait_timeout": "30s",
+  "statement": "DELETE FROM <catalog>.<schema>.<table> WHERE metadata.log_version = '\''<source>@<sourcetype>:version@<version>'\''"
+}'
+```
+
+> **Note**: `databricks api post` returns HTTP 200 even when the SQL fails — check `status.state` in the response (`SUCCEEDED` / `FAILED`) and read `status.error.message` on failure; `result` carries `num_affected_rows` for a `DELETE`. The service principal needs `CAN_USE` on the warehouse plus `USE CATALOG` / `USE SCHEMA` / `MODIFY` on the target table — a missing `USE SCHEMA` grant can surface as `TABLE_OR_VIEW_NOT_FOUND` rather than a permission error.
+
 After deletion, trigger the SDP pipeline update with `reset_checkpoint_selection` to replay and repopulate with the new schema version (e.g., `zeek@conn:version@1.1`).
 
 > **Note**: Before resetting the checkpoint, manually increment the `metadata.log_version` value in your gold preset YAML (e.g., `zeek@conn:version@1.0` → `zeek@conn:version@1.1`). This ensures all reprocessed rows are written with the new version tag, making them distinguishable from any previously ingested records and enabling targeted deletes or audits in the future.
