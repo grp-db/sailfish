@@ -299,10 +299,6 @@ gold:
         expr: CAST(1 AS INT)
       - name: user.type
         literal: User
-      - name: user.account.uid
-        from: source_identity_id
-      - name: user.account.name
-        expr: COALESCE(source_identity_upn, source_identity_name)
       # ------------ Actor (the provisioning application / service principal) ------------
       - name: actor.app_name
         expr: COALESCE(sp_name, initiated_by_name)
@@ -314,15 +310,9 @@ gold:
         expr: CASE WHEN initiated_by_type = 'system' THEN 'System' ELSE NULL END
       - name: actor.user.name
         from: initiated_by_name
-      - name: actor.session.uid
-        from: correlation_id
       # ------------ API / target service (the app provisioned into) ------------
       - name: api.operation
         from: provisioning_action
-      - name: api.service.name
-        from: target_system_name
-      - name: api.service.uid
-        from: target_system_id
       # ------------ Cloud ------------
       - name: cloud.provider
         literal: Azure
@@ -386,6 +376,8 @@ gold:
             'targetIdentityId', target_identity_id,
             'targetIdentityName', target_identity_name,
             'initiatedByName', initiated_by_name,
+            'targetSystemName', target_system_name,
+            'targetSystemId', target_system_id,
             'durationMs', CAST(duration_ms AS STRING)
           ))
 
@@ -490,8 +482,6 @@ gold:
         expr: CASE WHEN initiated_by_type = 'system' THEN 'System' ELSE NULL END
       - name: actor.user.name
         from: initiated_by_name
-      - name: actor.session.uid
-        from: correlation_id
       # ------------ Resource (the group) ------------
       - name: resource.uid
         from: source_identity_id
@@ -500,10 +490,6 @@ gold:
       # ------------ API / target service (the app provisioned into) ------------
       - name: api.operation
         from: provisioning_action
-      - name: api.service.name
-        from: target_system_name
-      - name: api.service.uid
-        from: target_system_id
       # ------------ Cloud ------------
       - name: cloud.provider
         literal: Azure
@@ -567,5 +553,7 @@ gold:
             'targetIdentityId', target_identity_id,
             'targetIdentityName', target_identity_name,
             'initiatedByName', initiated_by_name,
+            'targetSystemName', target_system_name,
+            'targetSystemId', target_system_id,
             'durationMs', CAST(duration_ms AS STRING)
           ))
