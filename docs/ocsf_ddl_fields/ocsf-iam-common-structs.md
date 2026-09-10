@@ -67,8 +67,24 @@ User identity: name, type, UID, and MFA flag. Used as top-level **`user`** (e.g.
 | `has_mfa` | BOOLEAN | Whether the user has MFA enabled. |
 | `name` | STRING | Username or login name (e.g. email or UPN). |
 | `type` | STRING | User type name (e.g. human, service). |
-| `type_id` | INT | User type ID. |
+| `type_id` | INT | User type ID — see enum below. |
 | `uid` | STRING | User unique identifier. |
+
+### type_id values (OCSF 1.7.0)
+
+| ID | Name |
+|----|------|
+| 0 | Unknown |
+| 1 | User |
+| 2 | Admin |
+| 3 | System |
+| 4 | Service (service account) |
+| 99 | Other |
+
+Map a human end-user to `1` (User), an interactive administrator to `2` (Admin), a
+built-in system / system-service actor to `3` (System), and an application / service
+principal / service account to `4` (Service). Keep the `type` string in sync with the
+chosen `type_id` (e.g. `type_id = 3` → `type = 'System'`, not `'Admin'`).
 
 ### Spark DDL
 

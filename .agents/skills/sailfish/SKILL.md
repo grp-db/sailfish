@@ -215,7 +215,7 @@ Every gold table requires:
 
 **TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 25 OCSF event classes have ready-made templates.
 
-**Enum values** — the authoritative per-class lists for `activity_id`/`activity_name` and the shared ids (`action_id`, `status_id`, `severity_id`, `disposition_id`) live in `docs/ocsf_ddl_fields/ocsf-ids.md` (verified against OCSF 1.7.0). `activity_id` is **class-specific** — never carry a value across classes. (The notebook agent loads these via its `ocsf_docs_path` widget; the IDE agent reads them from the repo.)
+**Enum values** — the authoritative per-class lists for `activity_id`/`activity_name`, the shared ids (`action_id`, `status_id`, `severity_id`, `disposition_id`), and object-attribute ids such as `user.type_id` (0 Unknown / 1 User / 2 Admin / 3 System / 4 Service / 99 Other — also documented on the user struct in `ocsf-iam-common-structs.md`) live in `docs/ocsf_ddl_fields/ocsf-ids.md` (verified against OCSF 1.7.0). `activity_id` is **class-specific** — never carry a value across classes. Keep `type`/`type_id` (and other name/id pairs) in sync with the enum. (The notebook agent loads these via its `ocsf_docs_path` widget; the IDE agent reads them from the repo.)
 
 See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for the full OCSF table catalog, required fields, enum values, and common patterns.
 

@@ -19,6 +19,21 @@ Quick reference for OCSF `*_id` fields used across tables. Use when mapping or d
 | 2 | Denied (or Blocked) |
 | 99 | Other |
 
+### user.type_id
+
+User object `type_id` / `type` (top-level `user`, and nested `actor.user` / `actor.process.user`).
+
+| ID | Name |
+|----|------|
+| 0 | Unknown |
+| 1 | User |
+| 2 | Admin |
+| 3 | System |
+| 4 | Service (service account) |
+| 99 | Other |
+
+An application / service principal / service account → `4` (Service) or `3` (System); an interactive admin → `2` (Admin). Keep the `type` string in sync with `type_id`.
+
 ### status_id
 
 | ID | Name |
