@@ -42,47 +42,47 @@ silver:
     - name: github_audit_logs_silver
       clusterBy: [time]
       fields:
-        - name: event_id
+        - name: id
           expr: try_variant_get(data, '$.id', 'STRING')
         - name: action
           expr: try_variant_get(data, '$.action', 'STRING')
-        - name: created_at_ms
+        - name: created_at
           expr: try_variant_get(data, '$.created_at', 'LONG')
         - name: actor
           expr: try_variant_get(data, '$.actor', 'STRING')
         - name: user
           expr: try_variant_get(data, '$.user', 'STRING')
-        - name: organization
+        - name: org
           expr: try_variant_get(data, '$.org', 'STRING')
-        - name: repository
+        - name: repo
           expr: try_variant_get(data, '$.repo', 'STRING')
-        - name: actor_country_code
+        - name: actor_location_country_code
           expr: try_variant_get(data, '$.actor_location.country_code', 'STRING')
-        - name: actor_country
+        - name: actor_location_country
           expr: try_variant_get(data, '$.actor_location.country', 'STRING')
-        - name: actor_region
+        - name: actor_location_region
           expr: try_variant_get(data, '$.actor_location.region', 'STRING')
-        - name: actor_city
+        - name: actor_location_city
           expr: try_variant_get(data, '$.actor_location.city', 'STRING')
-        - name: actor_ip
+        - name: actor_location_ip
           expr: try_variant_get(data, '$.actor_location.ip', 'STRING')
-        - name: email
+        - name: data_email
           expr: try_variant_get(data, '$.data.email', 'STRING')
-        - name: ref
+        - name: data_ref
           expr: try_variant_get(data, '$.data.ref', 'STRING')
-        - name: head
+        - name: data_head
           expr: try_variant_get(data, '$.data.head', 'STRING')
-        - name: base
+        - name: data_base
           expr: try_variant_get(data, '$.data.base', 'STRING')
-        - name: target_login
+        - name: data_target_login
           expr: try_variant_get(data, '$.data.target_login', 'STRING')
-        - name: permission
+        - name: data_permission
           expr: try_variant_get(data, '$.data.permission', 'STRING')
-        - name: team
+        - name: data_team
           expr: try_variant_get(data, '$.data.team', 'STRING')
-        - name: visibility
+        - name: data_visibility
           expr: try_variant_get(data, '$.data.visibility', 'STRING')
-        - name: hook_id
+        - name: data_hook_id
           expr: try_variant_get(data, '$.data.hook_id', 'INT')
       utils:
         unreferencedColumns:
@@ -179,11 +179,11 @@ gold:
             ' ',
             CASE
               WHEN action LIKE 'org.%' THEN 'organization'
-              WHEN action LIKE 'team.%' THEN CONCAT('team ', COALESCE(team, 'unknown'))
-              WHEN action LIKE 'repo.%' THEN CONCAT('repository ', COALESCE(repository, 'unknown'))
+              WHEN action LIKE 'team.%' THEN CONCAT('team ', COALESCE(data_team, 'unknown'))
+              WHEN action LIKE 'repo.%' THEN CONCAT('repository ', COALESCE(repo, 'unknown'))
               ELSE 'entity'
             END,
-            ': ', COALESCE(target_login, user, actor)
+            ': ', COALESCE(data_target_login, user, actor)
           )
       - name: metadata.version
         literal: "1.7.0"
@@ -192,7 +192,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: "GitHub Inc."
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.event_code
         from: action
       - name: metadata.log_format
@@ -206,7 +206,7 @@ gold:
       - name: metadata.logged_time
         from: processed_time
       - name: metadata.original_time
-        expr: CAST(created_at_ms AS STRING)
+        expr: CAST(created_at AS STRING)
       - name: actor.user.uid
         from: actor
       - name: actor.user.name
@@ -216,9 +216,9 @@ gold:
       - name: actor.user.type_id
         expr: CAST(1 AS INT)
       - name: user.uid
-        expr: COALESCE(target_login, user)
+        expr: COALESCE(data_target_login, user)
       - name: user.name
-        expr: COALESCE(target_login, user)
+        expr: COALESCE(data_target_login, user)
       - name: user.type
         literal: User
       - name: user.type_id
@@ -227,12 +227,12 @@ gold:
         expr: |
           array(
             named_struct('name', 'actor', 'type', 'User Name', 'value', actor),
-            named_struct('name', 'target_user', 'type', 'User Name', 'value', COALESCE(target_login, user))
+            named_struct('name', 'target_user', 'type', 'User Name', 'value', COALESCE(data_target_login, user))
           )
       - name: enrichments
         expr: |
           array(
-            named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
+            named_struct('name', 'organization', 'value', org, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
@@ -241,27 +241,27 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'raw_data', to_json(data),
-            'event_id', event_id,
+            'event_id', id,
             'action', action,
-            'created_at_ms', created_at_ms,
+            'created_at_ms', created_at,
             'actor', actor,
             'user', user,
-            'organization', organization,
-            'repository', repository,
-            'actor_country_code', actor_country_code,
-            'actor_country', actor_country,
-            'actor_region', actor_region,
-            'actor_city', actor_city,
-            'actor_ip', actor_ip,
-            'email', email,
-            'ref', ref,
-            'head', head,
-            'base', base,
-            'target_login', target_login,
-            'permission', permission,
-            'team', team,
-            'visibility', visibility,
-            'hook_id', hook_id
+            'organization', org,
+            'repository', repo,
+            'actor_country_code', actor_location_country_code,
+            'actor_country', actor_location_country,
+            'actor_region', actor_location_region,
+            'actor_city', actor_location_city,
+            'actor_ip', actor_location_ip,
+            'email', data_email,
+            'ref', data_ref,
+            'head', data_head,
+            'base', data_base,
+            'target_login', data_target_login,
+            'permission', data_permission,
+            'team', data_team,
+            'visibility', data_visibility,
+            'hook_id', data_hook_id
           ))
 
   # --- Authentication (3002): user.login, user.logout, oauth_authorization.create/destroy ---
@@ -332,7 +332,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: "GitHub Inc."
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.event_code
         from: action
       - name: metadata.log_format
@@ -346,7 +346,7 @@ gold:
       - name: metadata.logged_time
         from: processed_time
       - name: metadata.original_time
-        expr: CAST(created_at_ms AS STRING)
+        expr: CAST(created_at AS STRING)
       - name: actor.user.uid
         from: actor
       - name: actor.user.name
@@ -356,11 +356,11 @@ gold:
       - name: actor.user.type_id
         expr: CAST(1 AS INT)
       - name: src_endpoint.ip
-        from: actor_ip
+        from: actor_location_ip
       - name: src_endpoint.location.city
-        from: actor_city
+        from: actor_location_city
       - name: src_endpoint.location.country
-        from: actor_country
+        from: actor_location_country
       - name: auth_protocol
         expr: "CASE WHEN action LIKE '%oauth%' THEN 'OAuth' ELSE 'Password' END"
       - name: auth_protocol_id
@@ -373,12 +373,12 @@ gold:
         expr: |
           array(
             named_struct('name', 'actor', 'type', 'User Name', 'value', actor),
-            named_struct('name', 'src_ip', 'type', 'IP Address', 'value', actor_ip)
+            named_struct('name', 'src_ip', 'type', 'IP Address', 'value', actor_location_ip)
           )
       - name: enrichments
         expr: |
           array(
-            named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
+            named_struct('name', 'organization', 'value', org, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
@@ -387,27 +387,27 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'raw_data', to_json(data),
-            'event_id', event_id,
+            'event_id', id,
             'action', action,
-            'created_at_ms', created_at_ms,
+            'created_at_ms', created_at,
             'actor', actor,
             'user', user,
-            'organization', organization,
-            'repository', repository,
-            'actor_country_code', actor_country_code,
-            'actor_country', actor_country,
-            'actor_region', actor_region,
-            'actor_city', actor_city,
-            'actor_ip', actor_ip,
-            'email', email,
-            'ref', ref,
-            'head', head,
-            'base', base,
-            'target_login', target_login,
-            'permission', permission,
-            'team', team,
-            'visibility', visibility,
-            'hook_id', hook_id
+            'organization', org,
+            'repository', repo,
+            'actor_country_code', actor_location_country_code,
+            'actor_country', actor_location_country,
+            'actor_region', actor_location_region,
+            'actor_city', actor_location_city,
+            'actor_ip', actor_location_ip,
+            'email', data_email,
+            'ref', data_ref,
+            'head', data_head,
+            'base', data_base,
+            'target_login', data_target_login,
+            'permission', data_permission,
+            'team', data_team,
+            'visibility', data_visibility,
+            'hook_id', data_hook_id
           ))
 
   # --- Authorize Session (3003): repo add/remove/update_member, protected_branch create/destroy ---
@@ -481,7 +481,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: "GitHub Inc."
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.event_code
         from: action
       - name: metadata.log_format
@@ -495,7 +495,7 @@ gold:
       - name: metadata.logged_time
         from: processed_time
       - name: metadata.original_time
-        expr: CAST(created_at_ms AS STRING)
+        expr: CAST(created_at AS STRING)
       - name: actor.user.uid
         from: actor
       - name: actor.user.name
@@ -505,21 +505,21 @@ gold:
       - name: actor.user.type_id
         expr: CAST(1 AS INT)
       - name: resource.uid
-        expr: COALESCE(repository, organization)
+        expr: COALESCE(repo, org)
       - name: resource.name
-        expr: COALESCE(repository, organization)
+        expr: COALESCE(repo, org)
       - name: resource.type
-        expr: "CASE WHEN repository IS NOT NULL THEN 'Repository' ELSE 'Organization' END"
+        expr: "CASE WHEN repo IS NOT NULL THEN 'Repository' ELSE 'Organization' END"
       - name: resource.owner.name
-        from: organization
+        from: org
       - name: resource.data
-        expr: CAST(to_json(map('ref', ref, 'visibility', visibility)) AS VARIANT)
+        expr: CAST(to_json(map('ref', data_ref, 'visibility', data_visibility)) AS VARIANT)
       - name: privileges
-        expr: "CASE WHEN permission IS NOT NULL THEN array(permission) ELSE CAST(NULL AS ARRAY<STRING>) END"
+        expr: "CASE WHEN data_permission IS NOT NULL THEN array(data_permission) ELSE CAST(NULL AS ARRAY<STRING>) END"
       - name: user.uid
-        from: target_login
+        from: data_target_login
       - name: user.name
-        from: target_login
+        from: data_target_login
       - name: user.type
         literal: User
       - name: user.type_id
@@ -528,12 +528,12 @@ gold:
         expr: |
           array(
             named_struct('name', 'actor', 'type', 'User Name', 'value', actor),
-            named_struct('name', 'repository', 'type', 'Resource Name', 'value', repository)
+            named_struct('name', 'repository', 'type', 'Resource Name', 'value', repo)
           )
       - name: enrichments
         expr: |
           array(
-            named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
+            named_struct('name', 'organization', 'value', org, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
@@ -542,27 +542,27 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'raw_data', to_json(data),
-            'event_id', event_id,
+            'event_id', id,
             'action', action,
-            'created_at_ms', created_at_ms,
+            'created_at_ms', created_at,
             'actor', actor,
             'user', user,
-            'organization', organization,
-            'repository', repository,
-            'actor_country_code', actor_country_code,
-            'actor_country', actor_country,
-            'actor_region', actor_region,
-            'actor_city', actor_city,
-            'actor_ip', actor_ip,
-            'email', email,
-            'ref', ref,
-            'head', head,
-            'base', base,
-            'target_login', target_login,
-            'permission', permission,
-            'team', team,
-            'visibility', visibility,
-            'hook_id', hook_id
+            'organization', org,
+            'repository', repo,
+            'actor_country_code', actor_location_country_code,
+            'actor_country', actor_location_country,
+            'actor_region', actor_location_region,
+            'actor_city', actor_location_city,
+            'actor_ip', actor_location_ip,
+            'email', data_email,
+            'ref', data_ref,
+            'head', data_head,
+            'base', data_base,
+            'target_login', data_target_login,
+            'permission', data_permission,
+            'team', data_team,
+            'visibility', data_visibility,
+            'hook_id', data_hook_id
           ))
 
   # --- User Access (3005): org.update_member, org.add_billing_manager ---
@@ -647,7 +647,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: "GitHub Inc."
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.event_code
         from: action
       - name: metadata.log_format
@@ -661,7 +661,7 @@ gold:
       - name: metadata.logged_time
         from: processed_time
       - name: metadata.original_time
-        expr: CAST(created_at_ms AS STRING)
+        expr: CAST(created_at AS STRING)
       - name: actor.user.uid
         from: actor
       - name: actor.user.name
@@ -671,29 +671,29 @@ gold:
       - name: actor.user.type_id
         expr: CAST(1 AS INT)
       - name: user.uid
-        expr: COALESCE(target_login, user)
+        expr: COALESCE(data_target_login, user)
       - name: user.name
-        expr: COALESCE(target_login, user)
+        expr: COALESCE(data_target_login, user)
       - name: user.type
         literal: User
       - name: user.type_id
         expr: CAST(1 AS INT)
       - name: resource.uid
-        from: organization
+        from: org
       - name: resource.name
-        from: organization
+        from: org
       - name: privileges
-        expr: "CASE WHEN permission IS NOT NULL THEN array(permission) ELSE array('member') END"
+        expr: "CASE WHEN data_permission IS NOT NULL THEN array(data_permission) ELSE array('member') END"
       - name: observables
         expr: |
           array(
             named_struct('name', 'actor', 'type', 'User Name', 'value', actor),
-            named_struct('name', 'target_user', 'type', 'User Name', 'value', COALESCE(target_login, user))
+            named_struct('name', 'target_user', 'type', 'User Name', 'value', COALESCE(data_target_login, user))
           )
       - name: enrichments
         expr: |
           array(
-            named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
+            named_struct('name', 'organization', 'value', org, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
@@ -702,27 +702,27 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'raw_data', to_json(data),
-            'event_id', event_id,
+            'event_id', id,
             'action', action,
-            'created_at_ms', created_at_ms,
+            'created_at_ms', created_at,
             'actor', actor,
             'user', user,
-            'organization', organization,
-            'repository', repository,
-            'actor_country_code', actor_country_code,
-            'actor_country', actor_country,
-            'actor_region', actor_region,
-            'actor_city', actor_city,
-            'actor_ip', actor_ip,
-            'email', email,
-            'ref', ref,
-            'head', head,
-            'base', base,
-            'target_login', target_login,
-            'permission', permission,
-            'team', team,
-            'visibility', visibility,
-            'hook_id', hook_id
+            'organization', org,
+            'repository', repo,
+            'actor_country_code', actor_location_country_code,
+            'actor_country', actor_location_country,
+            'actor_region', actor_location_region,
+            'actor_city', actor_location_city,
+            'actor_ip', actor_location_ip,
+            'email', data_email,
+            'ref', data_ref,
+            'head', data_head,
+            'base', data_base,
+            'target_login', data_target_login,
+            'permission', data_permission,
+            'team', data_team,
+            'visibility', data_visibility,
+            'hook_id', data_hook_id
           ))
 
   # --- Group Management (3006): team.add_member, team.remove_member, team.create, team.destroy ---
@@ -811,7 +811,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: "GitHub Inc."
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.event_code
         from: action
       - name: metadata.log_format
@@ -825,7 +825,7 @@ gold:
       - name: metadata.logged_time
         from: processed_time
       - name: metadata.original_time
-        expr: CAST(created_at_ms AS STRING)
+        expr: CAST(created_at AS STRING)
       - name: actor.user.uid
         from: actor
       - name: actor.user.name
@@ -835,15 +835,15 @@ gold:
       - name: actor.user.type_id
         expr: CAST(1 AS INT)
       - name: group.uid
-        from: team
+        from: data_team
       - name: group.name
-        from: team
+        from: data_team
       - name: group.type
         literal: Team
       - name: user.uid
-        from: target_login
+        from: data_target_login
       - name: user.name
-        from: target_login
+        from: data_target_login
       - name: user.type
         literal: User
       - name: user.type_id
@@ -852,12 +852,12 @@ gold:
         expr: |
           array(
             named_struct('name', 'actor', 'type', 'User Name', 'value', actor),
-            named_struct('name', 'team', 'type', 'Group Name', 'value', team)
+            named_struct('name', 'team', 'type', 'Group Name', 'value', data_team)
           )
       - name: enrichments
         expr: |
           array(
-            named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
+            named_struct('name', 'organization', 'value', org, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING)),
             named_struct('name', 'source', 'value', 'github', 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
@@ -865,27 +865,27 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'event_id', event_id,
+            'event_id', id,
             'action', action,
-            'created_at_ms', created_at_ms,
+            'created_at_ms', created_at,
             'actor', actor,
             'user', user,
-            'organization', organization,
-            'repository', repository,
-            'actor_country_code', actor_country_code,
-            'actor_country', actor_country,
-            'actor_region', actor_region,
-            'actor_city', actor_city,
-            'actor_ip', actor_ip,
-            'email', email,
-            'ref', ref,
-            'head', head,
-            'base', base,
-            'target_login', target_login,
-            'permission', permission,
-            'team', team,
-            'visibility', visibility,
-            'hook_id', hook_id
+            'organization', org,
+            'repository', repo,
+            'actor_country_code', actor_location_country_code,
+            'actor_country', actor_location_country,
+            'actor_region', actor_location_region,
+            'actor_city', actor_location_city,
+            'actor_ip', actor_location_ip,
+            'email', data_email,
+            'ref', data_ref,
+            'head', data_head,
+            'base', data_base,
+            'target_login', data_target_login,
+            'permission', data_permission,
+            'team', data_team,
+            'visibility', data_visibility,
+            'hook_id', data_hook_id
           ))
 
   # --- Entity Management (3004): repo.create/destroy/rename, org.rename ---
@@ -959,7 +959,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: "GitHub Inc."
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.event_code
         from: action
       - name: metadata.log_format
@@ -973,7 +973,7 @@ gold:
       - name: metadata.logged_time
         from: processed_time
       - name: metadata.original_time
-        expr: CAST(created_at_ms AS STRING)
+        expr: CAST(created_at AS STRING)
       - name: actor.user.uid
         from: actor
       - name: actor.user.name
@@ -983,43 +983,43 @@ gold:
       - name: actor.user.type_id
         expr: CAST(1 AS INT)
       - name: entity.uid
-        from: repository
+        from: repo
       - name: entity.name
-        expr: SPLIT(repository, '/')[1]
+        expr: SPLIT(repo, '/')[1]
       - name: entity.type
         literal: Repository
       - name: src_endpoint.ip
-        from: actor_ip
+        from: actor_location_ip
       - name: src_endpoint.location.country
-        from: actor_country
+        from: actor_location_country
       - name: src_endpoint.location.city
-        from: actor_city
+        from: actor_location_city
       - name: cloud.provider
         literal: GitHub
       - name: cloud.account.uid
-        from: organization
+        from: org
       - name: observables
         expr: |
           filter(array(
             CASE WHEN actor IS NOT NULL THEN named_struct('name', 'actor', 'type', 'User Name', 'value', actor) ELSE NULL END,
-            CASE WHEN repository IS NOT NULL THEN named_struct('name', 'entity.uid', 'type', 'Resource UID', 'value', repository) ELSE NULL END
+            CASE WHEN repo IS NOT NULL THEN named_struct('name', 'entity.uid', 'type', 'Resource UID', 'value', repo) ELSE NULL END
           ), x -> x IS NOT NULL)
       - name: enrichments
         expr: |
           array(
-            named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
+            named_struct('name', 'organization', 'value', org, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'event_id', event_id,
+            'event_id', id,
             'action', action,
             'actor', actor,
-            'organization', organization,
-            'repository', repository,
-            'visibility', visibility
+            'organization', org,
+            'repository', repo,
+            'visibility', data_visibility
           ))
 
   # --- API Activity (6003): git.clone/fetch/push, pull_request, deploy, workflow.run, release ---
@@ -1083,7 +1083,7 @@ gold:
       - name: metadata.product.vendor_name
         literal: "GitHub Inc."
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.event_code
         from: action
       - name: metadata.log_format
@@ -1097,7 +1097,7 @@ gold:
       - name: metadata.logged_time
         from: processed_time
       - name: metadata.original_time
-        expr: CAST(created_at_ms AS STRING)
+        expr: CAST(created_at AS STRING)
       - name: api.operation
         from: action
       - name: actor.user.uid
@@ -1109,39 +1109,39 @@ gold:
       - name: actor.user.type_id
         expr: CAST(1 AS INT)
       - name: src_endpoint.ip
-        from: actor_ip
+        from: actor_location_ip
       - name: resources
         expr: |
           CASE
-            WHEN repository IS NOT NULL THEN array(named_struct('name', repository, 'uid', repository, 'hostname', CAST(NULL AS STRING), 'ip', CAST(NULL AS STRING)))
+            WHEN repo IS NOT NULL THEN array(named_struct('name', repo, 'uid', repo, 'hostname', CAST(NULL AS STRING), 'ip', CAST(NULL AS STRING)))
             ELSE CAST(NULL AS ARRAY<STRUCT<name:STRING, uid:STRING, hostname:STRING, ip:STRING>>)
           END
       - name: cloud.provider
         literal: GitHub
       - name: cloud.account.uid
-        from: organization
+        from: org
       - name: observables
         expr: |
           filter(array(
             CASE WHEN actor IS NOT NULL THEN named_struct('name', 'actor.user.name', 'type', 'User Name', 'value', actor) ELSE NULL END,
-            CASE WHEN repository IS NOT NULL THEN named_struct('name', 'resources.uid', 'type', 'Resource UID', 'value', repository) ELSE NULL END
+            CASE WHEN repo IS NOT NULL THEN named_struct('name', 'resources.uid', 'type', 'Resource UID', 'value', repo) ELSE NULL END
           ), x -> x IS NOT NULL)
       - name: enrichments
         expr: |
           array(
-            named_struct('name', 'organization', 'value', organization, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
+            named_struct('name', 'organization', 'value', org, 'data', CAST(NULL AS VARIANT), 'desc', CAST(NULL AS STRING))
           )
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'event_id', event_id,
+            'event_id', id,
             'action', action,
             'actor', actor,
-            'organization', organization,
-            'repository', repository,
-            'ref', ref,
-            'head', head,
-            'base', base
+            'organization', org,
+            'repository', repo,
+            'ref', data_ref,
+            'head', data_head,
+            'base', data_base
           ))
