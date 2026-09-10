@@ -153,7 +153,9 @@ silver:
             NULLIF(
               COALESCE(
                 try_variant_get(data, '$.properties.category', 'string'),
-                try_variant_get(data, '$.Category', 'string')),
+                try_variant_get(data, '$.properties.eventCategory', 'string'),
+                try_variant_get(data, '$.Category', 'string'),
+                try_variant_get(data, '$.category', 'string')),
               'AuditLogs')
         - name: activityDisplayName
           expr: COALESCE(try_variant_get(data, '$.properties.activityDisplayName', 'string'), try_variant_get(data, '$.ActivityDisplayName', 'string'))
