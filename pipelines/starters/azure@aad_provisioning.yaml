@@ -85,115 +85,81 @@ silver:
         )) IN ('provisioninglogs', 'aadprovisioninglogs')
       fields:
         # --- Envelope fields (top-level) ---
-        - name: event_id
+        - name: id
           expr: try_variant_get(data, '$.properties.id', 'string')
-          comment: "Unique provisioning event identifier"
-        - name: correlation_id
+        - name: correlationId
           expr: try_variant_get(data, '$.correlationId', 'string')
-          comment: "Correlation ID grouping related events"
-        - name: tenant_id
+        - name: tenantId
           expr: try_variant_get(data, '$.tenantId', 'string')
-          comment: "Entra ID tenant (directory) ID"
-        - name: operation_name
+        - name: operationName
           expr: try_variant_get(data, '$.operationName', 'string')
-          comment: "Operation name (always 'Provisioning activity')"
-        - name: resource_id
+        - name: resourceId
           expr: try_variant_get(data, '$.resourceId', 'string')
-          comment: "Azure resource ID of the AAD provider"
-        - name: result_type
+        - name: resultType
           expr: try_variant_get(data, '$.resultType', 'string')
-          comment: "Provisioning result (Success / Failure / Skipped)"
-        - name: result_signature
+        - name: resultSignature
           expr: try_variant_get(data, '$.resultSignature', 'string')
-          comment: "Result signature (e.g. error class on failure)"
-        - name: result_description
+        - name: resultDescription
           expr: try_variant_get(data, '$.resultDescription', 'string')
-          comment: "Human-readable result description / error detail"
         - name: level
           expr: try_variant_get(data, '$.Level', 'string')
-          comment: "Azure Monitor log level"
-        - name: duration_ms
+        - name: durationMs
           expr: try_variant_get(data, '$.durationMs', 'long')
-          comment: "Provisioning operation duration in milliseconds"
         # --- Provisioning fields (inside properties) ---
-        - name: provisioning_action
+        - name: provisioningAction
           expr: LOWER(try_variant_get(data, '$.properties.provisioningAction', 'string'))
-          comment: "Provisioning action (create / update / delete / disable / other)"
-        - name: change_action
+        - name: action
           expr: try_variant_get(data, '$.properties.action', 'string')
-          comment: "Change action reported by the connector (Create / Update / Delete)"
-        - name: activity_datetime
+        - name: activityDateTime
           expr: TRY_CAST(try_variant_get(data, '$.properties.activityDateTime', 'string') AS TIMESTAMP)
-          comment: "Timestamp of the provisioning activity"
-        - name: job_id
+        - name: jobId
           expr: try_variant_get(data, '$.properties.jobId', 'string')
-          comment: "Provisioning job ID (identifies the app sync job)"
-        - name: cycle_id
+        - name: cycleId
           expr: try_variant_get(data, '$.properties.cycleId', 'string')
-          comment: "Provisioning cycle ID"
-        - name: change_id
+        - name: changeId
           expr: try_variant_get(data, '$.properties.changeId', 'string')
-          comment: "Provisioning change ID"
         # --- Provisioning application / service principal ---
-        - name: sp_id
+        - name: servicePrincipal_Id
           expr: try_variant_get(data, '$.properties.servicePrincipal.Id', 'string')
-          comment: "Service principal ID of the provisioning application"
-        - name: sp_name
+        - name: servicePrincipal_Name
           expr: try_variant_get(data, '$.properties.servicePrincipal.Name', 'string')
-          comment: "Service principal display name of the provisioning application"
         # --- Source and target systems ---
-        - name: source_system_id
+        - name: sourceSystem_Id
           expr: try_variant_get(data, '$.properties.sourceSystem.Id', 'string')
-          comment: "Source system ID (usually Microsoft Entra ID)"
-        - name: source_system_name
+        - name: sourceSystem_Name
           expr: try_variant_get(data, '$.properties.sourceSystem.Name', 'string')
-          comment: "Source system name (usually 'Microsoft Entra ID')"
-        - name: target_system_id
+        - name: targetSystem_Id
           expr: try_variant_get(data, '$.properties.targetSystem.Id', 'string')
-          comment: "Target system ID (the application being provisioned into)"
-        - name: target_system_name
+        - name: targetSystem_Name
           expr: try_variant_get(data, '$.properties.targetSystem.Name', 'string')
-          comment: "Target system name (e.g. GitHub, Databricks, Netskope)"
         # --- Initiator (always the Azure AD Provisioning Service system principal) ---
-        - name: initiated_by_type
+        - name: initiatedBy_Type
           expr: LOWER(try_variant_get(data, '$.properties.initiatedBy.Type', 'string'))
-          comment: "Initiator type (system for the provisioning service)"
-        - name: initiated_by_name
+        - name: initiatedBy_Name
           expr: try_variant_get(data, '$.properties.initiatedBy.Name', 'string')
-          comment: "Initiator name (e.g. 'Azure AD Provisioning Service')"
-        - name: initiated_by_id
+        - name: initiatedBy_Id
           expr: NULLIF(try_variant_get(data, '$.properties.initiatedBy.Id', 'string'), '')
-          comment: "Initiator object ID, when present"
         # --- Source identity (the Entra ID object being provisioned) ---
-        - name: source_identity_type
+        - name: sourceIdentity_identityType
           expr: try_variant_get(data, '$.properties.sourceIdentity.identityType', 'string')
-          comment: "Source identity type (User / Group)"
-        - name: source_identity_id
+        - name: sourceIdentity_Id
           expr: NULLIF(try_variant_get(data, '$.properties.sourceIdentity.Id', 'string'), '')
-          comment: "Source identity object ID"
-        - name: source_identity_name
+        - name: sourceIdentity_Name
           expr: NULLIF(try_variant_get(data, '$.properties.sourceIdentity.Name', 'string'), '')
-          comment: "Source identity display name"
-        - name: source_identity_upn
+        - name: sourceIdentity_details_UserPrincipalName
           expr: NULLIF(try_variant_get(data, '$.properties.sourceIdentity.details.UserPrincipalName', 'string'), '')
-          comment: "Source identity UPN, when the identity is a user"
         # --- Target identity (the object in the target system) ---
-        - name: target_identity_type
+        - name: targetIdentity_identityType
           expr: NULLIF(try_variant_get(data, '$.properties.targetIdentity.identityType', 'string'), '')
-          comment: "Target identity type (SCIM schema URN or User / Group)"
-        - name: target_identity_id
+        - name: targetIdentity_Id
           expr: NULLIF(try_variant_get(data, '$.properties.targetIdentity.Id', 'string'), '')
-          comment: "Target identity ID in the target system"
-        - name: target_identity_name
+        - name: targetIdentity_Name
           expr: NULLIF(try_variant_get(data, '$.properties.targetIdentity.Name', 'string'), '')
-          comment: "Target identity display name in the target system"
         # --- Provisioning status ---
-        - name: prov_status
+        - name: provisioningStatusInfo_Status
           expr: LOWER(try_variant_get(data, '$.properties.provisioningStatusInfo.Status', 'string'))
-          comment: "Provisioning status (success / failure / skipped)"
-        - name: error_info
+        - name: provisioningStatusInfo_errorInformation
           expr: try_variant_get(data, '$.properties.provisioningStatusInfo.errorInformation', 'string')
-          comment: "Error information accompanying a failed provisioning"
       utils:
         unreferencedColumns:
           preserve: true
@@ -209,16 +175,16 @@ gold:
   # ==========================================================================
   - name: account_change
     input: azure_aad_provisioning_silver
-    filter: LOWER(source_identity_type) = 'user'
+    filter: LOWER(sourceIdentity_identityType) = 'user'
     fields:
       - name: time
         from: time
       - name: activity_id
         expr: |
           CAST(CASE
-            WHEN provisioning_action = 'create' THEN 1
-            WHEN provisioning_action = 'disable' THEN 5
-            WHEN provisioning_action = 'delete' THEN 6
+            WHEN provisioningAction = 'create' THEN 1
+            WHEN provisioningAction = 'disable' THEN 5
+            WHEN provisioningAction = 'delete' THEN 6
             ELSE 99
           END AS INT)
       - name: activity_name
@@ -243,18 +209,18 @@ gold:
         expr: "concat(class_name, ': ', activity_name)"
       # Security control profile (universal)
       - name: action_id
-        expr: CAST(CASE WHEN result_type = 'Failure' THEN 2 WHEN result_type = 'Success' THEN 1 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN resultType = 'Failure' THEN 2 WHEN resultType = 'Success' THEN 1 ELSE 0 END AS INT)
       - name: action
         expr: CASE action_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Denied' ELSE 'Unknown' END
       - name: disposition_id
-        expr: CAST(CASE WHEN result_type = 'Failure' THEN 2 WHEN result_type = 'Success' THEN 1 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN resultType = 'Failure' THEN 2 WHEN resultType = 'Success' THEN 1 ELSE 0 END AS INT)
       - name: disposition
         expr: CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END
       - name: severity_id
         expr: |
           CAST(CASE
-            WHEN result_type = 'Failure' THEN 3
-            WHEN provisioning_action IN ('delete', 'disable') THEN 3
+            WHEN resultType = 'Failure' THEN 3
+            WHEN provisioningAction IN ('delete', 'disable') THEN 3
             ELSE 1
           END AS INT)
       - name: severity
@@ -266,9 +232,9 @@ gold:
       - name: status_id
         expr: |
           CAST(CASE
-            WHEN result_type = 'Success' THEN 1
-            WHEN result_type = 'Failure' THEN 2
-            WHEN result_type = 'Skipped' THEN 99
+            WHEN resultType = 'Success' THEN 1
+            WHEN resultType = 'Failure' THEN 2
+            WHEN resultType = 'Skipped' THEN 99
             ELSE 0
           END AS INT)
       - name: status
@@ -280,44 +246,44 @@ gold:
             ELSE 'Unknown'
           END
       - name: status_detail
-        expr: COALESCE(result_description, error_info)
+        expr: COALESCE(resultDescription, provisioningStatusInfo_errorInformation)
       - name: status_code
-        from: result_signature
+        from: resultSignature
       - name: message
         expr: |
           concat(
-            COALESCE(provisioning_action, 'provision'),
-            ' user ', COALESCE(source_identity_upn, source_identity_name, source_identity_id, 'unknown'),
-            ' in ', COALESCE(target_system_name, sp_name, 'target system'),
-            ' [', COALESCE(result_type, 'unknown'), ']')
+            COALESCE(provisioningAction, 'provision'),
+            ' user ', COALESCE(sourceIdentity_details_UserPrincipalName, sourceIdentity_Name, sourceIdentity_Id, 'unknown'),
+            ' in ', COALESCE(targetSystem_Name, servicePrincipal_Name, 'target system'),
+            ' [', COALESCE(resultType, 'unknown'), ']')
       # ------------ Target user (whose account is provisioned) ------------
       - name: user.uid
-        from: source_identity_id
+        from: sourceIdentity_Id
       - name: user.name
-        expr: COALESCE(source_identity_upn, source_identity_name)
+        expr: COALESCE(sourceIdentity_details_UserPrincipalName, sourceIdentity_Name)
       - name: user.type_id
         expr: CAST(1 AS INT)
       - name: user.type
         literal: User
       # ------------ Actor (the provisioning application / service principal) ------------
       - name: actor.app_name
-        expr: COALESCE(sp_name, initiated_by_name)
+        expr: COALESCE(servicePrincipal_Name, initiatedBy_Name)
       - name: actor.app_uid
-        from: sp_id
+        from: servicePrincipal_Id
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiated_by_type = 'system' THEN 3 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_Type = 'system' THEN 3 ELSE 0 END AS INT)
       - name: actor.user.type
-        expr: CASE WHEN initiated_by_type = 'system' THEN 'System' ELSE NULL END
+        expr: CASE WHEN initiatedBy_Type = 'system' THEN 'System' ELSE NULL END
       - name: actor.user.name
-        from: initiated_by_name
+        from: initiatedBy_Name
       # ------------ API / target service (the app provisioned into) ------------
       - name: api.operation
-        from: provisioning_action
+        from: provisioningAction
       # ------------ Cloud ------------
       - name: cloud.provider
         literal: Azure
       - name: cloud.account.uid
-        from: tenant_id
+        from: tenantId
       # ------------ Metadata (9 standard) ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -339,46 +305,46 @@ gold:
         from: time
       # ------------ Metadata (optional extras) ------------
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.correlation_uid
-        from: correlation_id
+        from: correlationId
       - name: metadata.tenant_uid
-        from: tenant_id
+        from: tenantId
       - name: metadata.event_code
-        from: provisioning_action
+        from: provisioningAction
       - name: metadata.log_level
         from: level
       # ------------ Observables ------------
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'user.name', 'type', 'User Name', 'value', COALESCE(source_identity_upn, source_identity_name)),
-            named_struct('name', 'user.uid', 'type', 'Resource UID', 'value', source_identity_id),
-            named_struct('name', 'actor.app_name', 'type', 'Resource UID', 'value', sp_name),
-            named_struct('name', 'api.service.name', 'type', 'Resource UID', 'value', target_system_name),
-            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenant_id)
+            named_struct('name', 'user.name', 'type', 'User Name', 'value', COALESCE(sourceIdentity_details_UserPrincipalName, sourceIdentity_Name)),
+            named_struct('name', 'user.uid', 'type', 'Resource UID', 'value', sourceIdentity_Id),
+            named_struct('name', 'actor.app_name', 'type', 'Resource UID', 'value', servicePrincipal_Name),
+            named_struct('name', 'api.service.name', 'type', 'Resource UID', 'value', targetSystem_Name),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenantId)
           ), x -> x.value IS NOT NULL AND x.value != '')
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'provisioningAction', provisioning_action,
-            'changeAction', change_action,
-            'resultType', result_type,
-            'resultSignature', result_signature,
-            'provisioningStatus', prov_status,
-            'jobId', job_id,
-            'cycleId', cycle_id,
-            'changeId', change_id,
-            'sourceSystemName', source_system_name,
-            'targetIdentityType', target_identity_type,
-            'targetIdentityId', target_identity_id,
-            'targetIdentityName', target_identity_name,
-            'initiatedByName', initiated_by_name,
-            'targetSystemName', target_system_name,
-            'targetSystemId', target_system_id,
-            'durationMs', CAST(duration_ms AS STRING)
+            'provisioningAction', provisioningAction,
+            'changeAction', action,
+            'resultType', resultType,
+            'resultSignature', resultSignature,
+            'provisioningStatus', provisioningStatusInfo_Status,
+            'jobId', jobId,
+            'cycleId', cycleId,
+            'changeId', changeId,
+            'sourceSystemName', sourceSystem_Name,
+            'targetIdentityType', targetIdentity_identityType,
+            'targetIdentityId', targetIdentity_Id,
+            'targetIdentityName', targetIdentity_Name,
+            'initiatedByName', initiatedBy_Name,
+            'targetSystemName', targetSystem_Name,
+            'targetSystemId', targetSystem_Id,
+            'durationMs', CAST(durationMs AS STRING)
           ))
 
   # ==========================================================================
@@ -387,15 +353,15 @@ gold:
   # ==========================================================================
   - name: group_management
     input: azure_aad_provisioning_silver
-    filter: LOWER(source_identity_type) = 'group'
+    filter: LOWER(sourceIdentity_identityType) = 'group'
     fields:
       - name: time
         from: time
       - name: activity_id
         expr: |
           CAST(CASE
-            WHEN provisioning_action = 'create' THEN 6
-            WHEN provisioning_action IN ('delete', 'disable') THEN 5
+            WHEN provisioningAction = 'create' THEN 6
+            WHEN provisioningAction IN ('delete', 'disable') THEN 5
             ELSE 99
           END AS INT)
       - name: activity_name
@@ -419,18 +385,18 @@ gold:
         expr: "concat(class_name, ': ', activity_name)"
       # Security control profile (universal)
       - name: action_id
-        expr: CAST(CASE WHEN result_type = 'Failure' THEN 2 WHEN result_type = 'Success' THEN 1 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN resultType = 'Failure' THEN 2 WHEN resultType = 'Success' THEN 1 ELSE 0 END AS INT)
       - name: action
         expr: CASE action_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Denied' ELSE 'Unknown' END
       - name: disposition_id
-        expr: CAST(CASE WHEN result_type = 'Failure' THEN 2 WHEN result_type = 'Success' THEN 1 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN resultType = 'Failure' THEN 2 WHEN resultType = 'Success' THEN 1 ELSE 0 END AS INT)
       - name: disposition
         expr: CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END
       - name: severity_id
         expr: |
           CAST(CASE
-            WHEN result_type = 'Failure' THEN 3
-            WHEN provisioning_action IN ('delete', 'disable') THEN 3
+            WHEN resultType = 'Failure' THEN 3
+            WHEN provisioningAction IN ('delete', 'disable') THEN 3
             ELSE 1
           END AS INT)
       - name: severity
@@ -442,9 +408,9 @@ gold:
       - name: status_id
         expr: |
           CAST(CASE
-            WHEN result_type = 'Success' THEN 1
-            WHEN result_type = 'Failure' THEN 2
-            WHEN result_type = 'Skipped' THEN 99
+            WHEN resultType = 'Success' THEN 1
+            WHEN resultType = 'Failure' THEN 2
+            WHEN resultType = 'Skipped' THEN 99
             ELSE 0
           END AS INT)
       - name: status
@@ -456,45 +422,45 @@ gold:
             ELSE 'Unknown'
           END
       - name: status_detail
-        expr: COALESCE(result_description, error_info)
+        expr: COALESCE(resultDescription, provisioningStatusInfo_errorInformation)
       - name: status_code
-        from: result_signature
+        from: resultSignature
       - name: message
         expr: |
           concat(
-            COALESCE(provisioning_action, 'provision'),
-            ' group ', COALESCE(source_identity_name, source_identity_id, 'unknown'),
-            ' in ', COALESCE(target_system_name, sp_name, 'target system'),
-            ' [', COALESCE(result_type, 'unknown'), ']')
+            COALESCE(provisioningAction, 'provision'),
+            ' group ', COALESCE(sourceIdentity_Name, sourceIdentity_Id, 'unknown'),
+            ' in ', COALESCE(targetSystem_Name, servicePrincipal_Name, 'target system'),
+            ' [', COALESCE(resultType, 'unknown'), ']')
       # ------------ Target group (the provisioned group) ------------
       - name: group.uid
-        from: source_identity_id
+        from: sourceIdentity_Id
       - name: group.name
-        from: source_identity_name
+        from: sourceIdentity_Name
       # ------------ Actor (the provisioning application / service principal) ------------
       - name: actor.app_name
-        expr: COALESCE(sp_name, initiated_by_name)
+        expr: COALESCE(servicePrincipal_Name, initiatedBy_Name)
       - name: actor.app_uid
-        from: sp_id
+        from: servicePrincipal_Id
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiated_by_type = 'system' THEN 3 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_Type = 'system' THEN 3 ELSE 0 END AS INT)
       - name: actor.user.type
-        expr: CASE WHEN initiated_by_type = 'system' THEN 'System' ELSE NULL END
+        expr: CASE WHEN initiatedBy_Type = 'system' THEN 'System' ELSE NULL END
       - name: actor.user.name
-        from: initiated_by_name
+        from: initiatedBy_Name
       # ------------ Resource (the group) ------------
       - name: resource.uid
-        from: source_identity_id
+        from: sourceIdentity_Id
       - name: resource.name
-        from: source_identity_name
+        from: sourceIdentity_Name
       # ------------ API / target service (the app provisioned into) ------------
       - name: api.operation
-        from: provisioning_action
+        from: provisioningAction
       # ------------ Cloud ------------
       - name: cloud.provider
         literal: Azure
       - name: cloud.account.uid
-        from: tenant_id
+        from: tenantId
       # ------------ Metadata (9 standard) ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -516,44 +482,44 @@ gold:
         from: time
       # ------------ Metadata (optional extras) ------------
       - name: metadata.uid
-        from: event_id
+        from: id
       - name: metadata.correlation_uid
-        from: correlation_id
+        from: correlationId
       - name: metadata.tenant_uid
-        from: tenant_id
+        from: tenantId
       - name: metadata.event_code
-        from: provisioning_action
+        from: provisioningAction
       - name: metadata.log_level
         from: level
       # ------------ Observables ------------
       - name: observables
         expr: |
           filter(array(
-            named_struct('name', 'group.name', 'type', 'Group Object: name', 'value', source_identity_name),
-            named_struct('name', 'group.uid', 'type', 'Resource UID', 'value', source_identity_id),
-            named_struct('name', 'actor.app_name', 'type', 'Resource UID', 'value', sp_name),
-            named_struct('name', 'api.service.name', 'type', 'Resource UID', 'value', target_system_name),
-            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenant_id)
+            named_struct('name', 'group.name', 'type', 'Group Object: name', 'value', sourceIdentity_Name),
+            named_struct('name', 'group.uid', 'type', 'Resource UID', 'value', sourceIdentity_Id),
+            named_struct('name', 'actor.app_name', 'type', 'Resource UID', 'value', servicePrincipal_Name),
+            named_struct('name', 'api.service.name', 'type', 'Resource UID', 'value', targetSystem_Name),
+            named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenantId)
           ), x -> x.value IS NOT NULL AND x.value != '')
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
-            'provisioningAction', provisioning_action,
-            'changeAction', change_action,
-            'resultType', result_type,
-            'resultSignature', result_signature,
-            'provisioningStatus', prov_status,
-            'jobId', job_id,
-            'cycleId', cycle_id,
-            'changeId', change_id,
-            'sourceSystemName', source_system_name,
-            'targetIdentityType', target_identity_type,
-            'targetIdentityId', target_identity_id,
-            'targetIdentityName', target_identity_name,
-            'initiatedByName', initiated_by_name,
-            'targetSystemName', target_system_name,
-            'targetSystemId', target_system_id,
-            'durationMs', CAST(duration_ms AS STRING)
+            'provisioningAction', provisioningAction,
+            'changeAction', action,
+            'resultType', resultType,
+            'resultSignature', resultSignature,
+            'provisioningStatus', provisioningStatusInfo_Status,
+            'jobId', jobId,
+            'cycleId', cycleId,
+            'changeId', changeId,
+            'sourceSystemName', sourceSystem_Name,
+            'targetIdentityType', targetIdentity_identityType,
+            'targetIdentityId', targetIdentity_Id,
+            'targetIdentityName', targetIdentity_Name,
+            'initiatedByName', initiatedBy_Name,
+            'targetSystemName', targetSystem_Name,
+            'targetSystemId', targetSystem_Id,
+            'durationMs', CAST(durationMs AS STRING)
           ))
