@@ -24,8 +24,11 @@
 #   Group → group_management (3006)
 # In both:
 #   - actor.app_*   = the provisioning application / service principal
-#   - api.service.* = the target system the identity is provisioned into
+#   - api.operation = the provisioning verb (create / update / delete / disable)
 #   - activity_id   = derived from provisioningAction (create / update / delete / disable)
+# The target system the identity is provisioned into (targetSystem name/id) has no
+# first-class field in the OCSF DDL for these classes, so it is preserved under
+# unmapped.targetSystemName / unmapped.targetSystemId instead of api.service.*.
 #
 # `initiatedBy` is always the "Azure AD Provisioning Service" system principal (actor.user.type = System).
 # `resultType` is Success / Failure / Skipped (Skipped = object intentionally not synced, mapped to
@@ -276,7 +279,7 @@ gold:
         expr: CASE WHEN initiatedBy_Type = 'system' THEN 'System' ELSE NULL END
       - name: actor.user.name
         from: initiatedBy_Name
-      # ------------ API / target service (the app provisioned into) ------------
+      # ------------ API operation (provisioning verb; target system is in unmapped) ------------
       - name: api.operation
         from: provisioningAction
       # ------------ Cloud ------------
@@ -321,7 +324,6 @@ gold:
             named_struct('name', 'user.name', 'type', 'User Name', 'value', COALESCE(sourceIdentity_details_UserPrincipalName, sourceIdentity_Name)),
             named_struct('name', 'user.uid', 'type', 'Resource UID', 'value', sourceIdentity_Id),
             named_struct('name', 'actor.app_name', 'type', 'Resource UID', 'value', servicePrincipal_Name),
-            named_struct('name', 'api.service.name', 'type', 'Resource UID', 'value', targetSystem_Name),
             named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenantId)
           ), x -> x.value IS NOT NULL AND x.value != '')
       - name: raw_data
@@ -453,7 +455,7 @@ gold:
         from: sourceIdentity_Id
       - name: resource.name
         from: sourceIdentity_Name
-      # ------------ API / target service (the app provisioned into) ------------
+      # ------------ API operation (provisioning verb; target system is in unmapped) ------------
       - name: api.operation
         from: provisioningAction
       # ------------ Cloud ------------
@@ -498,7 +500,6 @@ gold:
             named_struct('name', 'group.name', 'type', 'Group Object: name', 'value', sourceIdentity_Name),
             named_struct('name', 'group.uid', 'type', 'Resource UID', 'value', sourceIdentity_Id),
             named_struct('name', 'actor.app_name', 'type', 'Resource UID', 'value', servicePrincipal_Name),
-            named_struct('name', 'api.service.name', 'type', 'Resource UID', 'value', targetSystem_Name),
             named_struct('name', 'metadata.tenant_uid', 'type', 'Resource UID', 'value', tenantId)
           ), x -> x.value IS NOT NULL AND x.value != '')
       - name: raw_data
