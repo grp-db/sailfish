@@ -378,7 +378,7 @@ gold:
       - name: actor.user.name
         expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 2 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 3 ELSE 0 END AS INT)
       - name: actor.user.type
         expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
       - name: actor.app_name
@@ -569,7 +569,7 @@ gold:
       - name: actor.user.name
         expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 2 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 3 ELSE 0 END AS INT)
       - name: actor.user.type
         expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
       - name: actor.app_name
@@ -750,7 +750,7 @@ gold:
       - name: actor.user.name
         expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 2 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 3 ELSE 0 END AS INT)
       - name: actor.user.type
         expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
       - name: actor.app_name
@@ -939,7 +939,7 @@ gold:
       - name: actor.user.name
         expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 2 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 3 ELSE 0 END AS INT)
       - name: actor.user.type
         expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
       - name: actor.app_name
