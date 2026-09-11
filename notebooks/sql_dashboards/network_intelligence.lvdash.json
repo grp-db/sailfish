@@ -4,9 +4,9 @@
       "name": "net_summary",
       "displayName": "Network Summary",
       "queryLines": [
-        "WITH _curr AS (SELECT   COUNT(*) as total_connections,   COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,   COALESCE(ROUND(SUM(CASE WHEN action_id = 2 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as deny_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out,   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips FROM `sailfish`.`ocsf`.network_activity\n",
+        "WITH _curr AS (SELECT   COUNT(*) as total_connections,   COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,   COALESCE(ROUND(SUM(CASE WHEN action_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as deny_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out,   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips FROM `sailfish`.`ocsf`.network_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
-        "_prev AS (SELECT   COUNT(*) as total_connections,   COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,   COALESCE(ROUND(SUM(CASE WHEN action_id = 2 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as deny_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out,   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips FROM `sailfish`.`ocsf`.network_activity\n",
+        "_prev AS (SELECT   COUNT(*) as total_connections,   COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,   COALESCE(ROUND(SUM(CASE WHEN action_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as deny_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out,   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips FROM `sailfish`.`ocsf`.network_activity\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_connections`, _curr.`denied_count`, _curr.`deny_rate`, _curr.`total_bytes_out`, _curr.`unique_src_ips`, _prev.`total_connections` as `prev_total_connections`, _prev.`denied_count` as `prev_denied_count`, _prev.`deny_rate` as `prev_deny_rate`, _prev.`total_bytes_out` as `prev_total_bytes_out`, _prev.`unique_src_ips` as `prev_unique_src_ips`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -494,9 +494,9 @@
       "name": "http_summary",
       "displayName": "HTTP Summary",
       "queryLines": [
-        "WITH _curr AS (SELECT   COUNT(*) as total_requests,   COUNT(DISTINCT src_endpoint.ip) as unique_clients,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,   COALESCE(ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as error_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out FROM `sailfish`.`ocsf`.http_activity\n",
+        "WITH _curr AS (SELECT   COUNT(*) as total_requests,   COUNT(DISTINCT src_endpoint.ip) as unique_clients,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,   COALESCE(ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as error_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out FROM `sailfish`.`ocsf`.http_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
-        "_prev AS (SELECT   COUNT(*) as total_requests,   COUNT(DISTINCT src_endpoint.ip) as unique_clients,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,   COALESCE(ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END), 0) / NULLIF(COUNT(*), 0), 3) as error_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out FROM `sailfish`.`ocsf`.http_activity\n",
+        "_prev AS (SELECT   COUNT(*) as total_requests,   COUNT(DISTINCT src_endpoint.ip) as unique_clients,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,   COALESCE(ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as error_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out FROM `sailfish`.`ocsf`.http_activity\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_requests`, _curr.`unique_clients`, _curr.`error_count`, _curr.`error_rate`, _curr.`total_bytes_out`, _prev.`total_requests` as `prev_total_requests`, _prev.`unique_clients` as `prev_unique_clients`, _prev.`error_count` as `prev_error_count`, _prev.`error_rate` as `prev_error_rate`, _prev.`total_bytes_out` as `prev_total_bytes_out`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -1527,6 +1527,240 @@
         "GROUP BY src_endpoint.ip, apex_domain, subdomain, query_type, rcode\n",
         "ORDER BY query_count DESC\n",
         "LIMIT 500\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ftp_summary",
+      "displayName": "FTP Summary",
+      "queryLines": [
+        "WITH _curr AS (SELECT   COUNT(*) as total_transfers,   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count,   COALESCE(ROUND(SUM(CASE WHEN status_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as fail_rate,   COALESCE(SUM(traffic.bytes), 0) as total_bytes,   COUNT(DISTINCT actor.user.name) as unique_users FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end),\n _prev AS (SELECT   COUNT(*) as total_transfers,   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count,   COALESCE(ROUND(SUM(CASE WHEN status_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as fail_rate,   COALESCE(SUM(traffic.bytes), 0) as total_bytes,   COUNT(DISTINCT actor.user.name) as unique_users FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n SELECT _curr.`total_transfers`, _curr.`failed_count`, _curr.`fail_rate`, _curr.`total_bytes`, _curr.`unique_users`, _prev.`total_transfers` as `prev_total_transfers`, _prev.`failed_count` as `prev_failed_count`, _prev.`fail_rate` as `prev_fail_rate`, _prev.`total_bytes` as `prev_total_bytes`, _prev.`unique_users` as `prev_unique_users`\n FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ftp_trend",
+      "displayName": "FTP Trend",
+      "queryLines": [
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(activity_name, activity, 'Other') as activity_label,   COUNT(*) as event_count FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), COALESCE(activity_name, activity, 'Other') ORDER BY event_hour LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ftp_top_src",
+      "displayName": "Top FTP Clients",
+      "queryLines": [
+        "SELECT   COALESCE(src_endpoint.ip, 'Unknown') as src_ip,   COALESCE(SUM(traffic.bytes), 0) as bytes,   COUNT(*) as transfer_count FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY src_endpoint.ip ORDER BY transfer_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ftp_top_files",
+      "displayName": "Top Transferred Files",
+      "queryLines": [
+        "SELECT\n   COALESCE(file.name, 'Unknown') as file_name,\n   COUNT(*) as transfer_count,\n   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count\n FROM `sailfish`.`ocsf`.ftp_activity\n WHERE time BETWEEN :tr_start AND :tr_end AND file.name IS NOT NULL\n GROUP BY file.name ORDER BY transfer_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ftp_activity_dist",
+      "displayName": "FTP Activity Distribution",
+      "queryLines": [
+        "SELECT   COALESCE(activity_name, activity, 'Unknown') as activity,   COUNT(*) as event_count FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY COALESCE(activity_name, activity, 'Unknown') ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ftp_detail",
+      "displayName": "FTP Events Detail",
+      "queryLines": [
+        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(dst_endpoint.ip, '') as dst_ip,   COALESCE(command, '') as command,   COALESCE(activity_name, activity, '') as activity,   COALESCE(file.name, '') as file_name,   COALESCE(CAST(traffic.bytes AS BIGINT), 0) as bytes,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
       ],
       "parameters": [
         {
@@ -4144,7 +4378,7 @@
                 ]
               },
               "frame": {
-                "title": "Long Query Names \u2014 Tunneling Suspects (>50 chars)",
+                "title": "Long Query Names — Tunneling Suspects (>50 chars)",
                 "showTitle": true
               }
             }
@@ -4226,7 +4460,7 @@
                 ]
               },
               "frame": {
-                "title": "High-Volume Subdomain Queriers \u2014 C2 Beacon Suspects",
+                "title": "High-Volume Subdomain Queriers — C2 Beacon Suspects",
                 "showTitle": true
               }
             }
@@ -4308,7 +4542,7 @@
                 ]
               },
               "frame": {
-                "title": "DNS Tunnel Chunk Indicators (200\u2013255 char queries)",
+                "title": "DNS Tunnel Chunk Indicators (200–255 char queries)",
                 "showTitle": true
               }
             }
@@ -4353,7 +4587,7 @@
             "spec": {
               "version": 3,
               "frame": {
-                "title": "Long Query Suspects \u2014 Length vs Volume",
+                "title": "Long Query Suspects — Length vs Volume",
                 "showTitle": true
               },
               "widgetType": "scatter",
@@ -4536,7 +4770,7 @@
                 ]
               },
               "frame": {
-                "title": "Subdomain Details \u2014 select Source IP + Apex Domain above to filter",
+                "title": "Subdomain Details — select Source IP + Apex Domain above to filter",
                 "showTitle": true
               }
             }
@@ -6846,6 +7080,1092 @@
             "y": 9,
             "width": 6,
             "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "page-ftp-activity",
+      "displayName": "FTP Activity",
+      "layout": [
+        {
+          "widget": {
+            "name": "from-ftp-activity",
+            "queries": [
+              {
+                "name": "tr_start_ftp_summary",
+                "query": {
+                  "datasetName": "ftp_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_ftp_trend",
+                "query": {
+                  "datasetName": "ftp_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_ftp_top_src",
+                "query": {
+                  "datasetName": "ftp_top_src",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_ftp_top_files",
+                "query": {
+                  "datasetName": "ftp_top_files",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_ftp_activity_dist",
+                "query": {
+                  "datasetName": "ftp_activity_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_ftp_detail",
+                "query": {
+                  "datasetName": "ftp_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_ftp_summary"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_ftp_trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_ftp_top_src"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_ftp_top_files"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_ftp_activity_dist"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_ftp_detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-ftp-activity",
+            "queries": [
+              {
+                "name": "tr_end_ftp_summary",
+                "query": {
+                  "datasetName": "ftp_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_ftp_trend",
+                "query": {
+                  "datasetName": "ftp_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_ftp_top_src",
+                "query": {
+                  "datasetName": "ftp_top_src",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_ftp_top_files",
+                "query": {
+                  "datasetName": "ftp_top_files",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_ftp_activity_dist",
+                "query": {
+                  "datasetName": "ftp_activity_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_ftp_detail",
+                "query": {
+                  "datasetName": "ftp_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_ftp_summary"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_ftp_trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_ftp_top_src"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_ftp_top_files"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_ftp_activity_dist"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_ftp_detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_trend",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    },
+                    {
+                      "name": "activity_label",
+                      "expression": "`activity_label`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_label",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "FTP Events Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 8,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_summary",
+                  "fields": [
+                    {
+                      "name": "total_transfers",
+                      "expression": "`total_transfers`"
+                    },
+                    {
+                      "name": "prev_total_transfers",
+                      "expression": "`prev_total_transfers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_transfers",
+                  "displayName": "Total Transfers"
+                },
+                "target": {
+                  "fieldName": "prev_total_transfers",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Transfers",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-kpi-failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_summary",
+                  "fields": [
+                    {
+                      "name": "failed_count",
+                      "expression": "`failed_count`"
+                    },
+                    {
+                      "name": "prev_failed_count",
+                      "expression": "`prev_failed_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_count",
+                  "displayName": "Failed Transfers"
+                },
+                "target": {
+                  "fieldName": "prev_failed_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Failed Transfers",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-kpi-unique-users",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_summary",
+                  "fields": [
+                    {
+                      "name": "unique_users",
+                      "expression": "`unique_users`"
+                    },
+                    {
+                      "name": "prev_unique_users",
+                      "expression": "`prev_unique_users`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_users",
+                  "displayName": "Unique Users"
+                },
+                "target": {
+                  "fieldName": "prev_unique_users",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Unique Users",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-kpi-fail-rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_summary",
+                  "fields": [
+                    {
+                      "name": "fail_rate",
+                      "expression": "`fail_rate`"
+                    },
+                    {
+                      "name": "prev_fail_rate",
+                      "expression": "`prev_fail_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "fail_rate",
+                  "displayName": "Failure Rate"
+                },
+                "target": {
+                  "fieldName": "prev_fail_rate",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Failure Rate",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-kpi-total-bytes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_summary",
+                  "fields": [
+                    {
+                      "name": "total_bytes",
+                      "expression": "`total_bytes`"
+                    },
+                    {
+                      "name": "prev_total_bytes",
+                      "expression": "`prev_total_bytes`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_bytes",
+                  "displayName": "Total Bytes"
+                },
+                "target": {
+                  "fieldName": "prev_total_bytes",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Bytes",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-top-src-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_top_src",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "transfer_count",
+                      "expression": "`transfer_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "src_ip",
+                  "displayName": "Client IP",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "transfer_count",
+                  "displayName": "Transfers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "src_ip",
+                  "displayName": "Client IP",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top FTP Clients",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-top-files-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_top_files",
+                  "fields": [
+                    {
+                      "name": "file_name",
+                      "expression": "`file_name`"
+                    },
+                    {
+                      "name": "transfer_count",
+                      "expression": "`transfer_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "file_name",
+                  "displayName": "File",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "transfer_count",
+                  "displayName": "Transfers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "file_name",
+                  "displayName": "File",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Transferred Files",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-activity-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_activity_dist",
+                  "fields": [
+                    {
+                      "name": "activity",
+                      "expression": "`activity`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "activity",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "FTP Activity Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-filter-src-ip",
+            "queries": [
+              {
+                "name": "qry-ftp-filter-src-ip",
+                "query": {
+                  "datasetName": "ftp_detail",
+                  "fields": [
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP",
+                    "queryName": "qry-ftp-filter-src-ip"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Source IP"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-filter-file",
+            "queries": [
+              {
+                "name": "qry-ftp-filter-file",
+                "query": {
+                  "datasetName": "ftp_detail",
+                  "fields": [
+                    {
+                      "name": "file_name",
+                      "expression": "`file_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "file_name",
+                    "displayName": "File",
+                    "queryName": "qry-ftp-filter-file"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "File"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 19,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-filter-activity",
+            "queries": [
+              {
+                "name": "qry-ftp-filter-activity",
+                "query": {
+                  "datasetName": "ftp_detail",
+                  "fields": [
+                    {
+                      "name": "activity",
+                      "expression": "`activity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "activity",
+                    "displayName": "Activity",
+                    "queryName": "qry-ftp-filter-activity"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Activity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 19,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-filter-status",
+            "queries": [
+              {
+                "name": "qry-ftp-filter-status",
+                "query": {
+                  "datasetName": "ftp_detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-ftp-filter-status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-filter-severity",
+            "queries": [
+              {
+                "name": "qry-ftp-filter-severity",
+                "query": {
+                  "datasetName": "ftp_detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-ftp-filter-severity"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 21,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ftp-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ftp_detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "src_ip",
+                      "expression": "`src_ip`"
+                    },
+                    {
+                      "name": "dst_ip",
+                      "expression": "`dst_ip`"
+                    },
+                    {
+                      "name": "command",
+                      "expression": "`command`"
+                    },
+                    {
+                      "name": "activity",
+                      "expression": "`activity`"
+                    },
+                    {
+                      "name": "file_name",
+                      "expression": "`file_name`"
+                    },
+                    {
+                      "name": "bytes",
+                      "expression": "`bytes`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "src_ip",
+                    "displayName": "Source IP"
+                  },
+                  {
+                    "fieldName": "dst_ip",
+                    "displayName": "Server IP"
+                  },
+                  {
+                    "fieldName": "command",
+                    "displayName": "Command"
+                  },
+                  {
+                    "fieldName": "activity",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "file_name",
+                    "displayName": "File"
+                  },
+                  {
+                    "fieldName": "bytes",
+                    "displayName": "Bytes"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "FTP Event Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 12,
+            "height": 6
           }
         }
       ],

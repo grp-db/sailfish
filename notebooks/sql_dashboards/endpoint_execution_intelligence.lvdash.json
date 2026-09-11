@@ -1231,6 +1231,279 @@
           }
         }
       ]
+    },
+    {
+      "name": "kext_summary",
+      "displayName": "Kernel Extension Summary",
+      "queryLines": [
+        "WITH _curr AS (SELECT   COUNT(*) as total_events,   COUNT(DISTINCT driver.file.name) as unique_drivers,   COUNT(DISTINCT activity_name) as activity_types,   COUNT(DISTINCT metadata.log_provider) as log_providers,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_events FROM `sailfish`.`ocsf`.kernel_extension_activity\n  WHERE time BETWEEN :tr_start AND :tr_end),\n _prev AS (SELECT   COUNT(*) as total_events,   COUNT(DISTINCT driver.file.name) as unique_drivers,   COUNT(DISTINCT activity_name) as activity_types,   COUNT(DISTINCT metadata.log_provider) as log_providers,   COALESCE(SUM(CASE WHEN status_id != 1 THEN 1 ELSE 0 END), 0) as failed_events FROM `sailfish`.`ocsf`.kernel_extension_activity\n  WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n SELECT _curr.`total_events`, _curr.`unique_drivers`, _curr.`activity_types`, _curr.`log_providers`, _curr.`failed_events`, _prev.`total_events` as `prev_total_events`, _prev.`unique_drivers` as `prev_unique_drivers`, _prev.`activity_types` as `prev_activity_types`, _prev.`log_providers` as `prev_log_providers`, _prev.`failed_events` as `prev_failed_events`\n FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "kext_trend",
+      "displayName": "Kernel Extension Trend",
+      "queryLines": [
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM `sailfish`.`ocsf`.kernel_extension_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), activity_name ORDER BY event_hour LIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "kext_activity_types",
+      "displayName": "Kernel Extension Activity Types",
+      "queryLines": [
+        "SELECT   COALESCE(activity_name, 'Unknown') as activity_name,   COUNT(*) as event_count FROM `sailfish`.`ocsf`.kernel_extension_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY activity_name ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "kext_top_drivers",
+      "displayName": "Top Drivers",
+      "queryLines": [
+        "SELECT   COALESCE(driver.file.name, 'Unknown') as driver_name,   COUNT(*) as event_count,   COUNT(DISTINCT actor.process.pid) as process_count FROM `sailfish`.`ocsf`.kernel_extension_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY driver.file.name ORDER BY event_count DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "kext_detail",
+      "displayName": "Kernel Extension Detail",
+      "queryLines": [
+        "SELECT   time,   COALESCE(driver.file.name, '') as driver_name,   COALESCE(driver.file.path, '') as driver_path,   COALESCE(CAST(actor.process.pid AS STRING), '') as process_pid,   COALESCE(activity_name, '') as activity_name,   COALESCE(metadata.log_provider, '') as log_provider,   COALESCE(status, '') as status,   COALESCE(severity, '') as severity FROM `sailfish`.`ocsf`.kernel_extension_activity\n  WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 200"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "kext_status_dist",
+      "displayName": "kext-status-dist",
+      "queryLines": [
+        "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as event_count\n FROM `sailfish`.`ocsf`.kernel_extension_activity\n WHERE time BETWEEN :tr_start AND :tr_end\n GROUP BY status ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "kext_sev_dist",
+      "displayName": "kext-sev-dist",
+      "queryLines": [
+        "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as event_count\n FROM `sailfish`.`ocsf`.kernel_extension_activity\n WHERE time BETWEEN :tr_start AND :tr_end\n GROUP BY severity ORDER BY event_count DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
   ],
   "pages": [
@@ -6405,6 +6678,1309 @@
           "position": {
             "x": 0,
             "y": 25,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "page-kernel-extension",
+      "displayName": "Kernel Extensions",
+      "layout": [
+        {
+          "widget": {
+            "name": "from-kext",
+            "queries": [
+              {
+                "name": "tr_start_kext_detail",
+                "query": {
+                  "datasetName": "kext_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_kext_trend",
+                "query": {
+                  "datasetName": "kext_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_kext_summary",
+                "query": {
+                  "datasetName": "kext_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_kext_top_drivers",
+                "query": {
+                  "datasetName": "kext_top_drivers",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_kext_activity_types",
+                "query": {
+                  "datasetName": "kext_activity_types",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_kext_status_dist",
+                "query": {
+                  "datasetName": "kext_status_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_kext_sev_dist",
+                "query": {
+                  "datasetName": "kext_sev_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_kext_detail"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_kext_trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_kext_summary"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_kext_top_drivers"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_kext_activity_types"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_kext_status_dist"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_kext_sev_dist"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-kext",
+            "queries": [
+              {
+                "name": "tr_end_kext_detail",
+                "query": {
+                  "datasetName": "kext_detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_kext_trend",
+                "query": {
+                  "datasetName": "kext_trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_kext_summary",
+                "query": {
+                  "datasetName": "kext_summary",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_kext_top_drivers",
+                "query": {
+                  "datasetName": "kext_top_drivers",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_kext_activity_types",
+                "query": {
+                  "datasetName": "kext_activity_types",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_kext_status_dist",
+                "query": {
+                  "datasetName": "kext_status_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_kext_sev_dist",
+                "query": {
+                  "datasetName": "kext_sev_dist",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_kext_detail"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_kext_trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_kext_summary"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_kext_top_drivers"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_kext_activity_types"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_kext_status_dist"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_kext_sev_dist"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-filter-status",
+            "queries": [
+              {
+                "name": "qry-kext-status",
+                "query": {
+                  "datasetName": "kext_detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-kext-filter-status-dist",
+                "query": {
+                  "datasetName": "kext_status_dist",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-kext-status"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-kext-filter-status-dist"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-filter-severity",
+            "queries": [
+              {
+                "name": "qry-kext-severity",
+                "query": {
+                  "datasetName": "kext_detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-kext-filter-severity-dist",
+                "query": {
+                  "datasetName": "kext_sev_dist",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-kext-severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-kext-filter-severity-dist"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_summary",
+                  "fields": [
+                    {
+                      "name": "total_events",
+                      "expression": "`total_events`"
+                    },
+                    {
+                      "name": "prev_total_events",
+                      "expression": "`prev_total_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_events",
+                  "displayName": "Total Events"
+                },
+                "target": {
+                  "fieldName": "prev_total_events",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-kpi-drivers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_summary",
+                  "fields": [
+                    {
+                      "name": "unique_drivers",
+                      "expression": "`unique_drivers`"
+                    },
+                    {
+                      "name": "prev_unique_drivers",
+                      "expression": "`prev_unique_drivers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_drivers",
+                  "displayName": "Unique Drivers"
+                },
+                "target": {
+                  "fieldName": "prev_unique_drivers",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Unique Drivers",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-kpi-failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_summary",
+                  "fields": [
+                    {
+                      "name": "failed_events",
+                      "expression": "`failed_events`"
+                    },
+                    {
+                      "name": "prev_failed_events",
+                      "expression": "`prev_failed_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_events",
+                  "displayName": "Failed Loads"
+                },
+                "target": {
+                  "fieldName": "prev_failed_events",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Failed Loads",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-kpi-activity-types",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_summary",
+                  "fields": [
+                    {
+                      "name": "activity_types",
+                      "expression": "`activity_types`"
+                    },
+                    {
+                      "name": "prev_activity_types",
+                      "expression": "`prev_activity_types`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "activity_types",
+                  "displayName": "Activity Types"
+                },
+                "target": {
+                  "fieldName": "prev_activity_types",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Activity Types",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-kpi-log-providers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_summary",
+                  "fields": [
+                    {
+                      "name": "log_providers",
+                      "expression": "`log_providers`"
+                    },
+                    {
+                      "name": "prev_log_providers",
+                      "expression": "`prev_log_providers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "log_providers",
+                  "displayName": "Log Sources"
+                },
+                "target": {
+                  "fieldName": "prev_log_providers",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Log Sources",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_trend",
+                  "fields": [
+                    {
+                      "name": "daily(event_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `event_hour`)"
+                    },
+                    {
+                      "name": "sum(event_count)",
+                      "expression": "SUM(`event_count`)"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(event_hour)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(event_count)",
+                  "displayName": "Event Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Kernel Extension Events Over Time",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-top-drivers-chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_top_drivers",
+                  "fields": [
+                    {
+                      "name": "driver_name",
+                      "expression": "`driver_name`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "driver_name",
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "driver_name",
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Drivers",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-activity-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_activity_types",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "Activity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Activity Type Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-status-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_status_dist",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "Status Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-sev-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_sev_dist",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "event_count",
+                      "expression": "`event_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                },
+                "y": {
+                  "fieldName": "event_count",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical",
+                    "colors": [
+                      "#00d4ff",
+                      "#84cc16",
+                      "#f97316",
+                      "#a87fff",
+                      "#22c55e",
+                      "#fbbf24",
+                      "#38bdf8",
+                      "#f43f5e"
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "title": "Severity Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 12,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-filter-activity",
+            "queries": [
+              {
+                "name": "qry-kext-activity",
+                "query": {
+                  "datasetName": "kext_detail",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-kext-filter-activity-types",
+                "query": {
+                  "datasetName": "kext_activity_types",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-kext-filter-activity-trend",
+                "query": {
+                  "datasetName": "kext_trend",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-kext-activity"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-kext-filter-activity-types"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-kext-filter-activity-trend"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Activity"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-filter-driver",
+            "queries": [
+              {
+                "name": "qry-kext-driver",
+                "query": {
+                  "datasetName": "kext_detail",
+                  "fields": [
+                    {
+                      "name": "driver_name",
+                      "expression": "`driver_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-kext-filter-driver-top",
+                "query": {
+                  "datasetName": "kext_top_drivers",
+                  "fields": [
+                    {
+                      "name": "driver_name",
+                      "expression": "`driver_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "driver_name",
+                    "displayName": "Driver",
+                    "queryName": "qry-kext-driver"
+                  },
+                  {
+                    "fieldName": "driver_name",
+                    "displayName": "Driver",
+                    "queryName": "qry-kext-filter-driver-top"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Driver"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-filter-log-provider",
+            "queries": [
+              {
+                "name": "qry-kext-log-provider",
+                "query": {
+                  "datasetName": "kext_detail",
+                  "fields": [
+                    {
+                      "name": "log_provider",
+                      "expression": "`log_provider`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "log_provider",
+                    "displayName": "Log Provider",
+                    "queryName": "qry-kext-log-provider"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Log Provider"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 17,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kext-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kext_detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "driver_name",
+                      "expression": "`driver_name`"
+                    },
+                    {
+                      "name": "driver_path",
+                      "expression": "`driver_path`"
+                    },
+                    {
+                      "name": "process_pid",
+                      "expression": "`process_pid`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "log_provider",
+                      "expression": "`log_provider`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "driver_name",
+                    "displayName": "Driver"
+                  },
+                  {
+                    "fieldName": "driver_path",
+                    "displayName": "Driver Path"
+                  },
+                  {
+                    "fieldName": "process_pid",
+                    "displayName": "Process PID"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "log_provider",
+                    "displayName": "Log Provider"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "Kernel Extension Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
             "width": 12,
             "height": 6
           }

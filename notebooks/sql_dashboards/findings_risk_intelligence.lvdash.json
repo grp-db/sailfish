@@ -4,7 +4,7 @@
       "name": "df-kpi",
       "displayName": "Detection Finding KPIs",
       "queryLines": [
-        "\nWITH _curr AS (\n  SELECT\n    COUNT(*)                                                                          AS total_findings,\n    COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0)    AS critical_high,\n    COALESCE(SUM(CASE WHEN status != 'Suppressed' AND severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) AS open_critical_high,\n    COUNT(DISTINCT metadata.log_provider)                                             AS detection_sources\n  FROM `sailfish`.`ocsf`.detection_finding\n  WHERE time BETWEEN :tr_start AND :tr_end\n)\nSELECT total_findings, critical_high, open_critical_high, detection_sources FROM _curr"
+        "\nWITH _curr AS (\n  SELECT\n    COUNT(*)                                                                          AS total_findings,\n    COALESCE(SUM(CASE WHEN severity IN ('Fatal','Critical','High') THEN 1 ELSE 0 END), 0)    AS critical_high,\n    COALESCE(SUM(CASE WHEN status != 'Suppressed' AND severity IN ('Fatal','Critical','High') THEN 1 ELSE 0 END), 0) AS open_critical_high,\n    COUNT(DISTINCT metadata.log_provider)                                             AS detection_sources\n  FROM `sailfish`.`ocsf`.detection_finding\n  WHERE time BETWEEN :tr_start AND :tr_end\n)\nSELECT total_findings, critical_high, open_critical_high, detection_sources FROM _curr"
       ],
       "parameters": [
         {
@@ -200,13 +200,13 @@
       "displayName": "Vulnerability KPIs",
       "queryLines": [
         "WITH _curr AS (SELECT COUNT(*) as total_findings,\n",
-        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) as critical_high,\n",
-        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Fatal','Critical','High') THEN 1 ELSE 0 END), 0) as critical_high,\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Fatal','Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
         "FROM `sailfish`.`ocsf`.vulnerability_finding\n",
         "WHERE time BETWEEN :tr_start AND :tr_end),\n",
         "_prev AS (SELECT COUNT(*) as total_findings,\n",
-        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') THEN 1 ELSE 0 END), 0) as critical_high,\n",
-        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Fatal','Critical','High') THEN 1 ELSE 0 END), 0) as critical_high,\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Fatal','Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
         "FROM `sailfish`.`ocsf`.vulnerability_finding\n",
         "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_findings`, _curr.`critical_high`, _curr.`open_critical_high`,\n",
@@ -745,7 +745,7 @@
       "queryLines": [
         "SELECT hostname,\n",
         "  COUNT(*) as total_vulns,\n",
-        "  COALESCE(SUM(CASE WHEN severity IN ('Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
+        "  COALESCE(SUM(CASE WHEN severity IN ('Fatal','Critical','High') AND status != 'Resolved' THEN 1 ELSE 0 END), 0) as open_critical_high\n",
         "FROM (\n",
         "  SELECT COALESCE(device.hostname, 'Unknown') as hostname, severity, status\n",
         "  FROM `sailfish`.`ocsf`.vulnerability_finding\n",
@@ -753,6 +753,201 @@
         ")\n",
         "GROUP BY hostname\n",
         "ORDER BY open_critical_high DESC, total_vulns DESC LIMIT 15"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "inc-kpi",
+      "displayName": "Incident Finding KPIs",
+      "queryLines": [
+        "\nWITH _curr AS (\n  SELECT\n    COUNT(*)                                                                       AS total_findings,\n    COALESCE(SUM(CASE WHEN severity IN ('Fatal','Critical','High') THEN 1 ELSE 0 END), 0) AS critical_high,\n    COALESCE(SUM(CASE WHEN COALESCE(status, '') NOT IN ('Resolved','Closed') THEN 1 ELSE 0 END), 0) AS open_incidents,\n    COUNT(DISTINCT metadata.log_provider)                                          AS incident_sources\n  FROM `sailfish`.`ocsf`.incident_finding\n  WHERE time BETWEEN :tr_start AND :tr_end\n)\nSELECT total_findings, critical_high, open_incidents, incident_sources FROM _curr"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "inc-trend",
+      "displayName": "Incident Finding Trend",
+      "queryLines": [
+        "\nSELECT\n  DATE_TRUNC('HOUR', time)          AS event_hour,\n  COALESCE(severity, 'Unknown')     AS severity,\n  COUNT(*)                          AS cnt\nFROM `sailfish`.`ocsf`.incident_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1, 2\nORDER BY 1\nLIMIT 50000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "inc-sev",
+      "displayName": "Incidents by Severity",
+      "queryLines": [
+        "\nSELECT severity, COUNT(*) AS cnt\nFROM `sailfish`.`ocsf`.incident_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1 ORDER BY cnt DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "inc-status",
+      "displayName": "Incidents by Status",
+      "queryLines": [
+        "\nSELECT COALESCE(status, 'Unknown') AS status, COUNT(*) AS cnt\nFROM `sailfish`.`ocsf`.incident_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nGROUP BY 1 ORDER BY cnt DESC"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "inc-detail",
+      "displayName": "Incident Finding Detail",
+      "queryLines": [
+        "\nSELECT\n  time,\n  severity,\n  COALESCE(finding_info.title, '')           AS title,\n  COALESCE(finding_info.uid, '')             AS incident_id,\n  COALESCE(priority, '')                     AS priority,\n  COALESCE(assignee.name, '')                AS assignee,\n  COALESCE(device.hostname, '')              AS host,\n  COALESCE(actor.user.name, '')              AS actor,\n  COALESCE(disposition, '')                  AS disposition,\n  COALESCE(status, '')                       AS status,\n  COALESCE(metadata.log_provider, '')        AS source,\n  COALESCE(metadata.log_name, '')            AS log_name,\n  severity_id\nFROM `sailfish`.`ocsf`.incident_finding\nWHERE time BETWEEN :tr_start AND :tr_end\nORDER BY severity_id DESC, time DESC\nLIMIT 500"
       ],
       "parameters": [
         {
@@ -3819,6 +4014,818 @@
       ],
       "pageType": "PAGE_TYPE_CANVAS",
       "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "page-incident-findings",
+      "displayName": "Incident Findings",
+      "layout": [
+        {
+          "widget": {
+            "name": "from-incident-finding",
+            "queries": [
+              {
+                "name": "tr_start_inc-kpi",
+                "query": {
+                  "datasetName": "inc-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_inc-trend",
+                "query": {
+                  "datasetName": "inc-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_inc-sev",
+                "query": {
+                  "datasetName": "inc-sev",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_inc-status",
+                "query": {
+                  "datasetName": "inc-status",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_inc-detail",
+                "query": {
+                  "datasetName": "inc-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_inc-kpi"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_inc-trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_inc-sev"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_inc-status"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_inc-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "to-incident-finding",
+            "queries": [
+              {
+                "name": "tr_end_inc-kpi",
+                "query": {
+                  "datasetName": "inc-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_inc-trend",
+                "query": {
+                  "datasetName": "inc-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_inc-sev",
+                "query": {
+                  "datasetName": "inc-sev",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_inc-status",
+                "query": {
+                  "datasetName": "inc-status",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_inc-detail",
+                "query": {
+                  "datasetName": "inc-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_inc-kpi"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_inc-trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_inc-sev"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_inc-status"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_inc-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-filter-sev",
+            "queries": [
+              {
+                "name": "qry-inc-filter-sev",
+                "query": {
+                  "datasetName": "inc-detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-inc-filter-sev"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-filter-source",
+            "queries": [
+              {
+                "name": "qry-inc-filter-source",
+                "query": {
+                  "datasetName": "inc-detail",
+                  "fields": [
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "source",
+                    "displayName": "Source",
+                    "queryName": "qry-inc-filter-source"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Source"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-filter-status",
+            "queries": [
+              {
+                "name": "qry-inc-filter-status",
+                "query": {
+                  "datasetName": "inc-detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-inc-filter-status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inc-kpi",
+                  "fields": [
+                    {
+                      "name": "total_findings",
+                      "expression": "`total_findings`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_findings",
+                  "displayName": "Total Incidents"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Total Incidents"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-kpi-crithigh",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inc-kpi",
+                  "fields": [
+                    {
+                      "name": "critical_high",
+                      "expression": "`critical_high`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "critical_high",
+                  "displayName": "Critical & High"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Critical & High"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-kpi-open",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inc-kpi",
+                  "fields": [
+                    {
+                      "name": "open_incidents",
+                      "expression": "`open_incidents`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "open_incidents",
+                  "displayName": "Open Incidents"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Open Incidents"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-kpi-sources",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inc-kpi",
+                  "fields": [
+                    {
+                      "name": "incident_sources",
+                      "expression": "`incident_sources`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "incident_sources",
+                  "displayName": "Incident Sources"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incident Sources"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-trend-line",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inc-trend",
+                  "fields": [
+                    {
+                      "name": "event_hour",
+                      "expression": "`event_hour`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "event_hour",
+                  "displayName": "Time",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incidents Over Time"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-sev-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inc-sev",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incidents by Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-status-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inc-status",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incidents by Status"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 5,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "inc-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "inc-detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "priority",
+                      "expression": "`priority`"
+                    },
+                    {
+                      "name": "assignee",
+                      "expression": "`assignee`"
+                    },
+                    {
+                      "name": "host",
+                      "expression": "`host`"
+                    },
+                    {
+                      "name": "actor",
+                      "expression": "`actor`"
+                    },
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    },
+                    {
+                      "name": "log_name",
+                      "expression": "`log_name`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Incident"
+                  },
+                  {
+                    "fieldName": "priority",
+                    "displayName": "Priority"
+                  },
+                  {
+                    "fieldName": "assignee",
+                    "displayName": "Assignee"
+                  },
+                  {
+                    "fieldName": "host",
+                    "displayName": "Host"
+                  },
+                  {
+                    "fieldName": "actor",
+                    "displayName": "Actor"
+                  },
+                  {
+                    "fieldName": "disposition",
+                    "displayName": "Disposition"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "source",
+                    "displayName": "Source"
+                  },
+                  {
+                    "fieldName": "log_name",
+                    "displayName": "Log Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Incident Finding Detail"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": 2
     }
   ],
   "uiSettings": {

@@ -1068,6 +1068,323 @@
           }
         }
       ]
+    },
+    {
+      "name": "fh-kpi",
+      "displayName": "File Hosting KPIs",
+      "queryLines": [
+        "\n",
+        "WITH _curr AS (SELECT COUNT(*) as total_events,\n",
+        "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,\n",
+        "  COUNT(DISTINCT file.name) as unique_files\n",
+        "FROM `sailfish`.`ocsf`.file_hosting_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end),\n",
+        "_prev AS (SELECT COUNT(*) as total_events,\n",
+        "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,\n",
+        "  COUNT(DISTINCT file.name) as unique_files\n",
+        "FROM `sailfish`.`ocsf`.file_hosting_activity\n",
+        "WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
+        "SELECT _curr.`total_events`, _curr.`denied_count`, _curr.`unique_files`,\n",
+        "  _prev.`total_events` as `prev_total_events`,\n",
+        "  _prev.`denied_count` as `prev_denied_count`,\n",
+        "  _prev.`unique_files` as `prev_unique_files`\n",
+        "FROM _curr CROSS JOIN _prev"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "fh-trend",
+      "displayName": "File Hosting Trend",
+      "queryLines": [
+        "\n",
+        "SELECT DATE_TRUNC('day', time) as day, COALESCE(disposition, 'Unknown') as disposition, COUNT(*) as cnt\n",
+        "FROM `sailfish`.`ocsf`.file_hosting_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1, 2 ORDER BY 1 LIMIT 5000"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "fh-ops",
+      "displayName": "Top Activities",
+      "queryLines": [
+        "\n",
+        "SELECT COALESCE(activity_name, 'Unknown') as activity_name, COUNT(*) as cnt\n",
+        "FROM `sailfish`.`ocsf`.file_hosting_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "fh-files",
+      "displayName": "Top Files",
+      "queryLines": [
+        "\n",
+        "SELECT COALESCE(file.name, 'Unknown') as file_name, COUNT(*) as cnt\n",
+        "FROM `sailfish`.`ocsf`.file_hosting_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY 1 ORDER BY cnt DESC LIMIT 10"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "fh-disp-pie",
+      "displayName": "Disposition Distribution",
+      "queryLines": [
+        "\n",
+        "SELECT COALESCE(disposition, 'Unknown') as disposition, COUNT(*) as cnt\n",
+        "FROM `sailfish`.`ocsf`.file_hosting_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY disposition ORDER BY cnt DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "fh-sev-pie",
+      "displayName": "Severity Distribution",
+      "queryLines": [
+        "\n",
+        "SELECT COALESCE(severity, 'Unknown') as severity, COUNT(*) as cnt\n",
+        "FROM `sailfish`.`ocsf`.file_hosting_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "GROUP BY severity ORDER BY cnt DESC LIMIT 8"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "fh-detail",
+      "displayName": "File Hosting Detail",
+      "queryLines": [
+        "\n",
+        "SELECT time, actor.user.name as actor_user, file.name as file_name,\n",
+        "  COALESCE(activity_name, '') as activity_name,\n",
+        "  COALESCE(disposition, '') as disposition,\n",
+        "  COALESCE(severity, '') as severity,\n",
+        "  COALESCE(status, '') as status,\n",
+        "  COALESCE(status_detail, '') as status_detail\n",
+        "FROM `sailfish`.`ocsf`.file_hosting_activity\n",
+        "WHERE time BETWEEN :tr_start AND :tr_end\n",
+        "ORDER BY time DESC LIMIT 500"
+      ],
+      "parameters": [
+        {
+          "displayName": "From",
+          "keyword": "tr_start",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now-1d"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "To",
+          "keyword": "tr_end",
+          "dataType": "DATE",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DATE",
+              "values": [
+                {
+                  "value": "now/d"
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
   ],
   "pages": [
@@ -5481,6 +5798,1242 @@
             "y": 7,
             "width": 12,
             "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "page-file-hosting",
+      "displayName": "File Hosting",
+      "layout": [
+        {
+          "widget": {
+            "name": "fh-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## File Hosting Activity"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-subtitle",
+            "multilineTextboxSpec": {
+              "lines": [
+                "Upload, download, delete, and integrity events for hosted storage services (S3, Drive, SharePoint)."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-from",
+            "queries": [
+              {
+                "name": "tr_start_fh-kpi",
+                "query": {
+                  "datasetName": "fh-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_fh-trend",
+                "query": {
+                  "datasetName": "fh-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_fh-ops",
+                "query": {
+                  "datasetName": "fh-ops",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_fh-files",
+                "query": {
+                  "datasetName": "fh-files",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_fh-disp-pie",
+                "query": {
+                  "datasetName": "fh-disp-pie",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_fh-sev-pie",
+                "query": {
+                  "datasetName": "fh-sev-pie",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_start_fh-detail",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_start",
+                      "keyword": "tr_start"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_fh-kpi"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_fh-trend"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_fh-ops"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_fh-files"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_fh-disp-pie"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_fh-sev-pie"
+                  },
+                  {
+                    "parameterName": "tr_start",
+                    "queryName": "tr_start_fh-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "From"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-to",
+            "queries": [
+              {
+                "name": "tr_end_fh-kpi",
+                "query": {
+                  "datasetName": "fh-kpi",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_fh-trend",
+                "query": {
+                  "datasetName": "fh-trend",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_fh-ops",
+                "query": {
+                  "datasetName": "fh-ops",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_fh-files",
+                "query": {
+                  "datasetName": "fh-files",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_fh-disp-pie",
+                "query": {
+                  "datasetName": "fh-disp-pie",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_fh-sev-pie",
+                "query": {
+                  "datasetName": "fh-sev-pie",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "tr_end_fh-detail",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "parameters": [
+                    {
+                      "name": "tr_end",
+                      "keyword": "tr_end"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_fh-kpi"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_fh-trend"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_fh-ops"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_fh-files"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_fh-disp-pie"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_fh-sev-pie"
+                  },
+                  {
+                    "parameterName": "tr_end",
+                    "queryName": "tr_end_fh-detail"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "To"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-filter-disp",
+            "queries": [
+              {
+                "name": "qry-fh-filter-disp",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "fields": [
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-fh-filter-disp-fh-disp-pie",
+                "query": {
+                  "datasetName": "fh-disp-pie",
+                  "fields": [
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-fh-filter-disp-fh-trend",
+                "query": {
+                  "datasetName": "fh-trend",
+                  "fields": [
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "disposition",
+                    "displayName": "Disposition",
+                    "queryName": "qry-fh-filter-disp"
+                  },
+                  {
+                    "fieldName": "disposition",
+                    "displayName": "Disposition",
+                    "queryName": "qry-fh-filter-disp-fh-disp-pie"
+                  },
+                  {
+                    "fieldName": "disposition",
+                    "displayName": "Disposition",
+                    "queryName": "qry-fh-filter-disp-fh-trend"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Disposition"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-filter-sev",
+            "queries": [
+              {
+                "name": "qry-fh-filter-sev",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-fh-filter-sev-fh-sev-pie",
+                "query": {
+                  "datasetName": "fh-sev-pie",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-fh-filter-sev"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity",
+                    "queryName": "qry-fh-filter-sev-fh-sev-pie"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-filter-stat",
+            "queries": [
+              {
+                "name": "qry-fh-filter-stat",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "queryName": "qry-fh-filter-stat"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Status"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-kpi-total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-kpi",
+                  "fields": [
+                    {
+                      "name": "total_events",
+                      "expression": "`total_events`"
+                    },
+                    {
+                      "name": "prev_total_events",
+                      "expression": "`prev_total_events`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_events",
+                  "displayName": "Total Hosting Events"
+                },
+                "target": {
+                  "fieldName": "prev_total_events",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Total Hosting Events",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-kpi-denied",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-kpi",
+                  "fields": [
+                    {
+                      "name": "denied_count",
+                      "expression": "`denied_count`"
+                    },
+                    {
+                      "name": "prev_denied_count",
+                      "expression": "`prev_denied_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "denied_count",
+                  "displayName": "Denied Actions"
+                },
+                "target": {
+                  "fieldName": "prev_denied_count",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Denied Actions",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-kpi-files",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-kpi",
+                  "fields": [
+                    {
+                      "name": "unique_files",
+                      "expression": "`unique_files`"
+                    },
+                    {
+                      "name": "prev_unique_files",
+                      "expression": "`prev_unique_files`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_files",
+                  "displayName": "Unique Files"
+                },
+                "target": {
+                  "fieldName": "prev_unique_files",
+                  "change": {
+                    "type": "percent"
+                  },
+                  "rowNumber": 1
+                }
+              },
+              "frame": {
+                "title": "Unique Files",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-act-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-ops",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "activity_name",
+                  "displayName": "activity_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "activity_name",
+                  "displayName": "activity_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Activities",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-trend-r",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-trend",
+                  "fields": [
+                    {
+                      "name": "daily(day)",
+                      "expression": "DATE_TRUNC(\"DAY\", `day`)"
+                    },
+                    {
+                      "name": "sum(cnt)",
+                      "expression": "SUM(`cnt`)"
+                    },
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(day)",
+                  "displayName": "Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(cnt)",
+                  "displayName": "Events",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "disposition",
+                  "displayName": "Disposition",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Daily File Hosting Activity by Disposition",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-files-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-files",
+                  "fields": [
+                    {
+                      "name": "file_name",
+                      "expression": "`file_name`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "file_name",
+                  "displayName": "file_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "file_name",
+                  "displayName": "file_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Top Files",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-disp-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-disp-pie",
+                  "fields": [
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "disposition",
+                  "displayName": "disposition",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "disposition",
+                  "displayName": "disposition",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Disposition Split",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 14,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-sev-bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-sev-pie",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "cnt",
+                      "expression": "`cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "severity",
+                  "displayName": "severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "cnt",
+                  "displayName": "cnt",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "severity",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "title": "Severity Distribution",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 14,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-srch-actor",
+            "queries": [
+              {
+                "name": "qry-fh-srch-actor",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "fields": [
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor",
+                    "queryName": "qry-fh-srch-actor"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-srch-file",
+            "queries": [
+              {
+                "name": "qry-fh-srch-file",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "fields": [
+                    {
+                      "name": "file_name",
+                      "expression": "`file_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-fh-srch-file-fh-files",
+                "query": {
+                  "datasetName": "fh-files",
+                  "fields": [
+                    {
+                      "name": "file_name",
+                      "expression": "`file_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "file_name",
+                    "displayName": "File",
+                    "queryName": "qry-fh-srch-file"
+                  },
+                  {
+                    "fieldName": "file_name",
+                    "displayName": "File",
+                    "queryName": "qry-fh-srch-file-fh-files"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "File"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 19,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-srch-act",
+            "queries": [
+              {
+                "name": "qry-fh-srch-act",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qry-fh-srch-act-fh-ops",
+                "query": {
+                  "datasetName": "fh-ops",
+                  "fields": [
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-fh-srch-act"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity",
+                    "queryName": "qry-fh-srch-act-fh-ops"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Activity"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 19,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "fh-detail-table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fh-detail",
+                  "fields": [
+                    {
+                      "name": "time",
+                      "expression": "`time`"
+                    },
+                    {
+                      "name": "actor_user",
+                      "expression": "`actor_user`"
+                    },
+                    {
+                      "name": "file_name",
+                      "expression": "`file_name`"
+                    },
+                    {
+                      "name": "activity_name",
+                      "expression": "`activity_name`"
+                    },
+                    {
+                      "name": "disposition",
+                      "expression": "`disposition`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "status_detail",
+                      "expression": "`status_detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "time",
+                    "displayName": "Time"
+                  },
+                  {
+                    "fieldName": "actor_user",
+                    "displayName": "Actor"
+                  },
+                  {
+                    "fieldName": "file_name",
+                    "displayName": "File"
+                  },
+                  {
+                    "fieldName": "activity_name",
+                    "displayName": "Activity"
+                  },
+                  {
+                    "fieldName": "disposition",
+                    "displayName": "Disposition"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "status_detail",
+                    "displayName": "Detail"
+                  }
+                ]
+              },
+              "frame": {
+                "title": "File Hosting Event Details",
+                "showTitle": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 6
           }
         }
       ],
