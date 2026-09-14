@@ -266,7 +266,7 @@ to limit dev volume.
 | JSON unix epoch (microseconds, long) | `"timestamp": 1705312800123456` | `timestamp_micros(try_variant_get(data, '$.timestamp', 'BIGINT'))` |
 | Syslog `MMM D YYYY HH:mm:ss` | `Jan  5 2024 12:00:00` | `TO_TIMESTAMP(REGEXP_EXTRACT(value, '(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+)', 1), 'MMM d yyyy HH:mm:ss')` |
 | ISO 8601 in syslog | `2024-01-05T12:00:00` | `TO_TIMESTAMP(REGEXP_EXTRACT(value, '(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})', 1), 'yyyy-MM-dd''T''HH:mm:ss')` |
-| CEF/RFC3164 syslog | `Jan 05 12:00:00` | `TO_TIMESTAMP(REGEXP_EXTRACT(value, '(\\w{3}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1), 'MMM d HH:mm:ss')` |
+| CEF/RFC3164 syslog **(no year)** | `Jan 05 12:00:00` | ⚠ parses as year **1970** — you must derive the year. See the **Yearless Syslog (RFC3164, no year)** section below. |
 
 **Avoid `from_unixtime(...)`** — it returns STRING, not TIMESTAMP. Use `timestamp_seconds`/`timestamp_millis`/`timestamp_micros` instead, which return TIMESTAMP directly.
 
@@ -306,6 +306,83 @@ bronze:
       - CAST(try_variant_get(data, '$.Datetime', 'STRING') AS TIMESTAMP) as time
       - "data"
 ```
+
+---
+
+## Yearless Syslog (RFC3164, no year) — Derive the Year
+
+Many network-device syslogs — **Cisco IOS, Catalyst, and SD-WAN**, and RFC3164 syslog
+generally — stamp events as `MMM d HH:mm:ss` with **no year**. Three gotchas:
+
+1. **No year → wrong year.** Parsing `MMM d HH:mm:ss` alone yields year **1970** (Spark
+   defaults the missing year to the epoch). You must prepend a year before parsing.
+2. **Space-padded day.** RFC3164 pads single-digit days with a space, so one stream mixes
+   `Jun 12 …`, `Jun 1 …`, and `Jun  1 …` (double space). A fixed-format parser matches
+   spaces literally and chokes on the padded variant.
+3. **New-Year rollover.** Prepending the *file's* year is wrong at the boundary: an event
+   logged `Dec 31 23:59` but written to a file on `Jan 1` would be stamped `Dec 31` of the
+   **new** year — a year in the future. Correct it: a logged event cannot post-date the file
+   that contains it, so if the file-year timestamp lands after the file's own mod time (plus
+   a skew buffer), roll the year back one.
+
+**Pattern — extract, normalize whitespace, prepend the year from
+`_metadata.file_modification_time` with rollover correction, then parse:**
+
+```yaml
+bronze:
+  name: cisco_sdwan_bronze
+  clusterBy: [time]
+  preTransform:
+    -
+      - CAST('cisco' AS STRING) AS source
+      - CAST('sdwan' AS STRING) AS sourcetype
+      - |
+        CASE
+          WHEN TRY_TO_TIMESTAMP(CONCAT(CAST(YEAR(_metadata.file_modification_time)     AS STRING), ' ', REGEXP_REPLACE(REGEXP_EXTRACT(value, '([A-Za-z]{3,}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1), '\\s+', ' ')), 'yyyy MMMM d HH:mm:ss')
+               > _metadata.file_modification_time + INTERVAL 1 DAY
+          THEN TRY_TO_TIMESTAMP(CONCAT(CAST(YEAR(_metadata.file_modification_time) - 1 AS STRING), ' ', REGEXP_REPLACE(REGEXP_EXTRACT(value, '([A-Za-z]{3,}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1), '\\s+', ' ')), 'yyyy MMMM d HH:mm:ss')
+          ELSE TRY_TO_TIMESTAMP(CONCAT(CAST(YEAR(_metadata.file_modification_time)     AS STRING), ' ', REGEXP_REPLACE(REGEXP_EXTRACT(value, '([A-Za-z]{3,}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1), '\\s+', ' ')), 'yyyy MMMM d HH:mm:ss')
+        END AS time
+      - "value"
+```
+
+| Step | Expression | Handles |
+|------|-----------|---------|
+| Extract | `REGEXP_EXTRACT(value, '([A-Za-z]{3,}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1)` | Grabs the timestamp wherever it starts. `\\s+` absorbs single **and** padded-double spaces. Unanchored, so an optional leading priority tag (`<134>`) is skipped automatically. |
+| Normalize | `REGEXP_REPLACE(..., '\\s+', ' ')` | Collapses the padded day to one space so a single format string parses every variant. |
+| Year | `YEAR(_metadata.file_modification_time)` | Syslog has no year; the file's mod-time year is the standard proxy. `_metadata` is referenceable inside the pass-1 preTransform (it is the file-scan hidden column). |
+| Rollover | `CASE WHEN ts(file_year) > file_modification_time + INTERVAL 1 DAY THEN ts(file_year − 1) ELSE ts(file_year) END` | Fixes the Dec-31-event / Jan-1-file boundary. The `+ INTERVAL 1 DAY` is a clock-skew buffer — the wrong-year gap is ~364 days, so 1 day catches every rollover without flipping legitimately-recent events. |
+| Parse | `'yyyy MMMM d HH:mm:ss'` on `2026 June 1 12:12:12` | — |
+
+**Month token — match it to the data (these cannot both be parsed by one token):**
+- Full month name in the log (`June`) → **`MMMM`**
+- Abbreviated (`Jun`) → **`MMM`**
+
+Classic Cisco service-timestamp output is usually abbreviated (`Jun` → use `MMM`); some
+SD-WAN builds emit the full name (`June` → use `MMMM`). Confirm against a raw sample.
+
+**Combining with an in-line-year branch:** when a source *sometimes* carries a year (e.g.
+Cisco IOS with `service timestamps ... year`), wrap the above in a `COALESCE` whose first
+branch parses `MMM d yyyy HH:mm:ss` directly and whose second branch is this rollover CASE.
+See `pipelines/examples/cisco/ios/preset.yaml` for the complete two-branch expression.
+
+**Priority tag:** if you also want the RFC3164 priority, extract it independently in
+silver — never anchor the timestamp on it, since it is inconsistent:
+```yaml
+- name: syslog_priority
+  expr: NULLIF(REGEXP_EXTRACT(value, '^<(\\d+)>', 1), '')   # NULL when absent
+```
+
+**Residual limits** (both rare, neither solvable from a yearless line alone): the rollover
+correction assumes files are written within ~a year of the event. It cannot recover events
+buffered **more than a year** before the file lands, nor cases where the file's mod time was
+reset by a later copy/rsync. If either is real in your environment, derive the year from a
+date partition in `_metadata.file_path` instead (`REGEXP_EXTRACT` on the path).
+
+> Contrast with **Cisco IOS carrying an in-line year** (the Cisco IOS example above): when
+> the device runs `service timestamps ... year`, the line already contains
+> `MMM d yyyy HH:mm:ss` — parse it directly with `'MMM d yyyy HH:mm:ss'` and skip the
+> year-derivation entirely.
 
 ---
 

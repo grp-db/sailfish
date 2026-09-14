@@ -33,7 +33,26 @@ bronze:
     -
       - CAST('cisco' AS STRING) AS source
       - CAST('ios' AS STRING) AS sourcetype
-      - TO_TIMESTAMP(REGEXP_EXTRACT(value, '(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+)', 1), 'MMM d yyyy HH:mm:ss') as time
+      # IOS timestamps may or may not carry a year, depending on `service timestamps log datetime [year]`.
+      # Branch 1 parses an in-line year (MMM d yyyy HH:mm:ss). Branch 2 handles the yearless RFC3164 form
+      # (MMM d HH:mm:ss): it prepends the year from _metadata.file_modification_time, then corrects the
+      # New-Year rollover — an event logged Dec 31 but written to file Jan 1 would otherwise be stamped a
+      # year in the future, so if the file-year timestamp lands after the file's own mod time (+1d skew
+      # buffer) we roll the year back one. REGEXP_REPLACE collapses the space-padded day (`Jun  1`) so one
+      # format string parses every variant.
+      - |
+        COALESCE(
+          TRY_TO_TIMESTAMP(
+            REGEXP_REPLACE(REGEXP_EXTRACT(value, '([A-Za-z]{3,}\\s+\\d{1,2}\\s+\\d{4}\\s+\\d{2}:\\d{2}:\\d{2})', 1), '\\s+', ' '),
+            'MMM d yyyy HH:mm:ss'
+          ),
+          CASE
+            WHEN TRY_TO_TIMESTAMP(CONCAT(CAST(YEAR(_metadata.file_modification_time)     AS STRING), ' ', REGEXP_REPLACE(REGEXP_EXTRACT(value, '([A-Za-z]{3,}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1), '\\s+', ' ')), 'yyyy MMM d HH:mm:ss')
+                 > _metadata.file_modification_time + INTERVAL 1 DAY
+            THEN TRY_TO_TIMESTAMP(CONCAT(CAST(YEAR(_metadata.file_modification_time) - 1 AS STRING), ' ', REGEXP_REPLACE(REGEXP_EXTRACT(value, '([A-Za-z]{3,}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1), '\\s+', ' ')), 'yyyy MMM d HH:mm:ss')
+            ELSE TRY_TO_TIMESTAMP(CONCAT(CAST(YEAR(_metadata.file_modification_time)     AS STRING), ' ', REGEXP_REPLACE(REGEXP_EXTRACT(value, '([A-Za-z]{3,}\\s+\\d{1,2}\\s+\\d{2}:\\d{2}:\\d{2})', 1), '\\s+', ' ')), 'yyyy MMM d HH:mm:ss')
+          END
+        ) as time
       - "value"
 silver:
   transform:
@@ -41,17 +60,17 @@ silver:
       clusterBy: [time]
       fields:
         - name: seq_no
-          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 1)
+          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+(?:\\s+\\d{4})?\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 1)
         - name: timestamp
-          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 2)
+          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+(?:\\s+\\d{4})?\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 2)
         - name: facility
-          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 3)
+          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+(?:\\s+\\d{4})?\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 3)
         - name: severity
-          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 4)
+          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+(?:\\s+\\d{4})?\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 4)
         - name: mnemonic
-          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 5)
+          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+(?:\\s+\\d{4})?\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 5)
         - name: description
-          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+\\s+\\d+\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 6)
+          expr: REGEXP_EXTRACT(value, '^(\\d+):\\s+(\\w+\\s+\\d+(?:\\s+\\d{4})?\\s+\\d+:\\d+:\\d+):\\s+%(\\w+)-(\\d+)-(\\w+):\\s(.+)$', 6)
       utils:
         unreferencedColumns:
           preserve: true
