@@ -1,4 +1,4 @@
-# Getting Started with Sailfish
+# ⛵🐟 Getting Started with Sailfish
 
 **Goal:** deploy your first Sailfish pipeline end-to-end and see raw logs land in an
 OCSF gold table — in about 15 minutes, using **sample data already in this repo** (no
