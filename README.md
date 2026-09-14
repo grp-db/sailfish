@@ -11,6 +11,8 @@
 
 **Sailfish** (a.k.a. **DSL Lite**) is a reusable Databricks accelerator for cybersecurity data engineering. Preset YAML files drive a Bronze → Silver → Gold medallion pipeline that normalizes raw security logs into [OCSF](https://schema.ocsf.io/) 1.7.0-compliant gold tables — production-grade pipelines with minimal configuration.
 
+> **🚀 New to Sailfish? Start here → [Getting Started guide](docs/getting-started.md)** — deploy your first OCSF pipeline end-to-end in ~15 minutes using the sample data bundled in this repo.
+
 ---
 
 ## What is Sailfish?
