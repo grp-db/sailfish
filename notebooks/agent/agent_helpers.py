@@ -222,32 +222,62 @@ def build_ocsf_schema_constraints(ocsf_classes: list, ocsf_schemas: dict) -> str
     return "".join(lines)
 
 
-# Valid target_layers values. `auto` defers to the input_layer default.
-_VALID_TARGET_LAYERS = {"auto", "full", "bronze_silver", "gold"}
+# input_layer = the layer you already have; target_layers = the highest layer to build
+# (inclusive). Order: raw → bronze → silver → gold. resolve_target_layers turns the
+# (input, target) pair into an emit-mode that names exactly which blocks to generate.
+_LAYER_RANK    = {"raw": 0, "bronze": 1, "silver": 2, "gold": 3}
+_INPUT_LAYERS  = {"raw", "bronze", "silver"}
+_TARGET_LAYERS = {"auto", "bronze", "silver", "gold"}
+
+# Emit-mode name keyed by the frozenset of layers to generate.
+_EMIT_MODE = {
+    frozenset({"bronze"}):                   "bronze",
+    frozenset({"bronze", "silver"}):         "bronze_silver",
+    frozenset({"bronze", "silver", "gold"}): "full",
+    frozenset({"silver"}):                   "silver",
+    frozenset({"silver", "gold"}):           "silver_gold",
+    frozenset({"gold"}):                     "gold",
+}
+
+# Top-level layer keys each emit-mode produces (drives splicing + validation).
+_MODE_KEYS = {
+    "bronze":        {"bronze"},
+    "bronze_silver": {"bronze", "silver"},
+    "full":          {"bronze", "silver", "gold"},
+    "silver":        {"silver"},
+    "silver_gold":   {"silver", "gold"},
+    "gold":          {"gold"},
+}
+
+# Modes that build ON TOP of an existing preset — splice onto its earlier layers.
+_SPLICE_MODES = {"silver", "silver_gold", "gold"}
 
 
 def resolve_target_layers(input_layer: str, target_layers: str) -> str:
     """
-    Resolve `auto` against the input layer, and validate the combination.
-    Returns one of {"full", "bronze_silver", "gold"}.
-    """
-    tl = (target_layers or "auto").strip().lower()
-    if tl not in _VALID_TARGET_LAYERS:
-        raise ValueError(
-            f"target_layers must be one of {sorted(_VALID_TARGET_LAYERS)}, got {tl!r}"
-        )
-    if tl == "auto":
-        tl = "gold" if input_layer == "silver" else "full"
+    Turn (input_layer, target_layers) into an emit-mode.
 
-    # Validate combinations.
-    if tl == "gold" and input_layer != "silver":
-        raise ValueError("target_layers='gold' requires input_layer='silver'")
-    if tl in ("full", "bronze_silver") and input_layer != "raw":
+    input_layer   ∈ {raw, bronze, silver}         — what you already have.
+    target_layers ∈ {auto, bronze, silver, gold}  — highest layer to build (auto = gold).
+    Returns one of {bronze, bronze_silver, full, silver, silver_gold, gold}.
+    """
+    il = (input_layer or "raw").strip().lower()
+    tl = (target_layers or "auto").strip().lower()
+    if il not in _INPUT_LAYERS:
+        raise ValueError(f"input_layer must be one of {sorted(_INPUT_LAYERS)}, got {il!r}")
+    if tl not in _TARGET_LAYERS:
+        raise ValueError(f"target_layers must be one of {sorted(_TARGET_LAYERS)}, got {tl!r}")
+    if tl == "auto":
+        tl = "gold"  # build all the way downstream from wherever you start
+    in_rank, tgt_rank = _LAYER_RANK[il], _LAYER_RANK[tl]
+    if tgt_rank <= in_rank:
         raise ValueError(
-            f"target_layers='{tl}' requires input_layer='raw' — the bronze ingestion must be "
-            f"designed from raw sample files, not inferred from an already-silver table."
+            f"target_layers={tl!r} must be downstream of input_layer={il!r} "
+            f"(order: raw → bronze → silver → gold) — you cannot rebuild a layer you already have."
         )
-    return tl
+    emitted = frozenset(L for L, r in _LAYER_RANK.items()
+                        if L != "raw" and in_rank < r <= tgt_rank)
+    return _EMIT_MODE[emitted]
 
 
 # =============================================================================
@@ -760,44 +790,69 @@ def build_preset_header(*, model_endpoint: str, source_name: str, source_type: s
     return "\n".join(lines) + "\n\n"
 
 
-def splice_gold(base_text: str, generated_yaml_text: str) -> str:
-    """
-    Concat `base_text` (bytes before its top-level `gold:`) with the model's gold block.
+_BSG_KEY_RE = re.compile(r"^(bronze|silver|gold):\s*$")
 
-    Text-level only: we do NOT parse `generated_yaml_text` here, so a YAML syntax
-    error inside the model's gold block still produces an assembled `final_yaml` the
-    caller can inspect. The single source of parse truth is `validate_final_yaml`,
-    which runs on the spliced result and reports errors with line/col in that file.
+
+def _split_bsg_sections(text: str) -> tuple:
     """
-    # The first non-comment, non-blank top-level line in the model output must be `gold:`.
-    first_real = None
-    for line in generated_yaml_text.splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        first_real = line
-        break
-    if first_real is None or not _is_top_level_gold(first_real):
+    Split a preset into (preamble, {key: section_text}) at top-level bronze/silver/gold
+    lines. `preamble` is everything before the first of those (identity keys, autoloader,
+    header comments). Each section runs from its key line to the next such key (or EOF).
+    """
+    lines = text.splitlines(keepends=True)
+    marks = [(i, m.group(1)) for i, line in enumerate(lines)
+             if (m := _BSG_KEY_RE.match(line))]
+    if not marks:
+        return text, {}
+    preamble = "".join(lines[:marks[0][0]])
+    sections = {}
+    for j, (idx, key) in enumerate(marks):
+        end = marks[j + 1][0] if j + 1 < len(marks) else len(lines)
+        sections[key] = "".join(lines[idx:end])
+    return preamble, sections
+
+
+def splice_layers(base_text: str, generated_text: str, generated_keys: set) -> str:
+    """
+    Merge the model's freshly generated layer blocks (`generated_keys`) onto an existing
+    preset, preserving the base's preamble and any layers NOT being regenerated. Text-level
+    only (the generated block is not parsed here) — `validate_final_yaml` is the parse
+    authority on the spliced result. Canonical output order: preamble, bronze, silver, gold.
+    """
+    base_pre, base_sec = _split_bsg_sections(base_text)
+    gen_pre,  gen_sec  = _split_bsg_sections(generated_text)
+    missing = set(generated_keys) - set(gen_sec)
+    if missing:
         raise ValueError(
-            f"Model response in gold-target splice mode must start with a top-level `gold:` "
-            f"key (first non-comment line was: {first_real!r}). Inspect the `preset_yaml` "
-            f"print from section 6, or re-run section 9 with corrective feedback."
+            f"Model output is missing expected top-level block(s) {sorted(missing)} for this "
+            f"target — got {sorted(gen_sec)}. Inspect the section-6 print, or re-run section 9 "
+            f"with corrective feedback."
         )
-    before_gold, _ = split_at_gold(base_text)
-    before = before_gold.rstrip() + "\n\n" if before_gold.strip() else ""
-    after  = generated_yaml_text.lstrip()
-    if not after.endswith("\n"):
-        after += "\n"
-    return before + after
+    first_gen = next((k for k in ("bronze", "silver", "gold") if k in gen_sec), None)
+    parts = []
+    for k in ("bronze", "silver", "gold"):
+        if k in generated_keys and k in gen_sec:
+            sec = gen_sec[k]
+            if k == first_gen and gen_pre.strip():   # keep any leading comment (e.g. chosen classes)
+                sec = gen_pre.rstrip() + "\n" + sec
+            parts.append(sec.rstrip() + "\n")
+        elif k in base_sec:                          # preserve a layer we are not regenerating
+            parts.append(base_sec[k].rstrip() + "\n")
+    out = (base_pre.rstrip() + "\n\n") if base_pre.strip() else ""
+    out += "\n".join(parts)
+    if not out.endswith("\n"):
+        out += "\n"
+    return out
 
 
 def assemble_final(*, preset_yaml: str, existing_preset_text, target_layers: str) -> str:
     """
-    For target_layers='gold' with an existing preset, splice the new gold block into
-    the existing bronze/silver bytes. Otherwise return the model output as-is.
-    The caller is responsible for prepending any file header.
+    For a splice mode (silver / silver_gold / gold) with an existing preset, merge the
+    newly generated blocks onto the existing preset, preserving earlier layers. Otherwise
+    return the model output as-is. The caller prepends any file header.
     """
-    if target_layers == "gold" and existing_preset_text is not None:
-        return splice_gold(existing_preset_text, preset_yaml)
+    if target_layers in _SPLICE_MODES and existing_preset_text is not None:
+        return splice_layers(existing_preset_text, preset_yaml, _MODE_KEYS[target_layers])
     return preset_yaml
 
 
@@ -815,16 +870,16 @@ def validate_final_yaml(final_yaml: str, target_layers: str,
         raise RuntimeError(
             f"Generated preset did not parse to a YAML mapping. Got: {type(parsed).__name__}"
         )
-    # Standalone gold-only output (no splicing) expects {gold}; a spliced gold output
-    # is expected to carry the original bronze/silver keys alongside the new gold.
-    if target_layers == "gold":
-        expected_keys = {"gold"} if existing_preset_text is None else {"bronze", "silver", "gold"}
-    elif target_layers == "bronze_silver":
-        expected_keys = {"bronze", "silver"}
-    elif target_layers == "full":
-        expected_keys = {"bronze", "silver", "gold"}
-    else:
+    # Standalone output expects exactly the mode's own keys; a spliced result also carries
+    # the earlier layers the base contributed (everything up to the highest generated layer).
+    mode_keys = _MODE_KEYS.get(target_layers)
+    if not mode_keys:
         expected_keys = None
+    elif target_layers in _SPLICE_MODES and existing_preset_text is not None:
+        max_rank = max(_LAYER_RANK[k] for k in mode_keys)
+        expected_keys = {L for L in ("bronze", "silver", "gold") if _LAYER_RANK[L] <= max_rank}
+    else:
+        expected_keys = set(mode_keys)
     if expected_keys and not expected_keys.issubset(parsed.keys()):
         missing = expected_keys - set(parsed.keys())
         raise RuntimeError(
@@ -846,6 +901,9 @@ def write_preset(output_path: str, final_yaml: str, overwrite: bool) -> None:
         )
     if os.path.exists(output_path) and overwrite:
         print(f"⚠ Overwriting existing file at {output_path}")
+    parent = os.path.dirname(output_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     with open(output_path, "w") as f:
         f.write(final_yaml)
     print(f"Wrote {len(final_yaml):,} chars → {output_path}")

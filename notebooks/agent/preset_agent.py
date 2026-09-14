@@ -53,26 +53,32 @@
 # MAGIC | `source_name` | _(empty)_ | Preset source slug (e.g. `cisco`, `zeek`, `cloudflare`). Required. |
 # MAGIC | `source_type` | _(empty)_ | Preset source_type slug (e.g. `ios`, `conn`, `gateway_dns`). Required. |
 # MAGIC
+# MAGIC ### Repo location (usually leave as-is)
+# MAGIC | Widget | Default | Purpose |
+# MAGIC |---|---|---|
+# MAGIC | `repo_root` | `/Workspace/Users/<you>/sailfish` | Auto-detected from `current_user()`. Every sailfish-repo path (`skill_path`, `schema_docs_path`, `ocsf_docs_path`, `ddl_path`, `output_path`) derives from this when left blank. Edit only if your checkout lives elsewhere. |
+# MAGIC | `preset_collection` | `examples` | `pipelines/<collection>/` subfolder the generated preset is written to — `examples` (public), `customers` (private), or `starters`. |
+# MAGIC
 # MAGIC ### Input — one of these must be set
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
 # MAGIC | `source_table` | _(empty)_ | UC table `catalog.schema.table`. Use for an already-parsed silver table or a variant-style raw landing table. |
 # MAGIC | `raw_sample_path` | _(empty)_ | Volume path to a file **or folder** of raw log samples. Use when no UC table exists yet. |
-# MAGIC | `input_layer` | `raw` | `raw` = input is raw log files. `silver` = input is a parsed UC table. |
+# MAGIC | `input_layer` | `raw` | What you already have: `raw` = log files; `bronze` = landing table (unparsed payload in `data`/`value`); `silver` = parsed UC table. |
 # MAGIC
 # MAGIC ### Output control
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `target_layers` | `auto` | What to emit. `auto` = silver→gold, raw→full. Explicit values: `full` (bronze+silver+gold), `bronze_silver`, `gold`. |
+# MAGIC | `target_layers` | `auto` | Highest layer to build, inclusive (`auto` = `gold`). Layer names `bronze`/`silver`/`gold`; must be **downstream** of `input_layer` (order: raw → bronze → silver → gold). E.g. `raw`+`silver` = bronze+silver; `bronze`+`gold` = silver+gold; `silver`+`gold` = gold only. |
 # MAGIC | `ocsf_classes` | _(empty)_ | Comma-separated OCSF class(es) to map to. Leave blank to let the model infer 1–3. |
-# MAGIC | `existing_preset_path` | _(empty)_ | For `target_layers=gold` only: path to an existing `preset.yaml` — splices the new gold block in, preserving bronze/silver bytes. |
+# MAGIC | `existing_preset_path` | _(empty)_ | For the splice modes (`bronze`/`silver` input → `silver`/`gold`): path to an existing `preset.yaml`. The newly generated block(s) are merged in, preserving the earlier layers verbatim. |
 # MAGIC
 # MAGIC ### Additional context (optional)
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
 # MAGIC | `source_docs` | _(empty)_ | Vendor field documentation injected after sample data. Accepts a **URL** (fetched at runtime, best-effort) or **pasted text** (schema tables, field descriptions, enum values). Fall back to pasted text if the URL fetch fails (e.g. outbound access blocked). |
-# MAGIC | `schema_docs_path` | _(empty)_ | **Preferred.** Path to a copy of the repo's `docs/schemas/` folder — the OCSF gold schema source of truth. When set, the agent is constrained to only generate gold fields defined there, preventing invented OCSF fields that fail on pipeline deployment. |
-# MAGIC | `ddl_path` | _(empty)_ | Fallback for `schema_docs_path`. Workspace path to `notebooks/ddl/create_ocsf_tables.py` — **must include the `.py` extension**. Same constraint effect, sourced from the DDL notebook instead. Ignored when `schema_docs_path` is set. |
+# MAGIC | `schema_docs_path` | _(auto: `repo_root/docs/schemas`)_ | **Preferred.** The OCSF gold schema source of truth. When set, the agent is constrained to only generate gold fields defined there, preventing invented OCSF fields that fail on pipeline deployment. Blank derives from `repo_root`. |
+# MAGIC | `ddl_path` | _(auto: `repo_root/notebooks/ddl/create_ocsf_tables.py`)_ | Fallback for `schema_docs_path` — same constraint effect, sourced from the DDL notebook. Blank derives from `repo_root`. |
 # MAGIC
 # MAGIC ### Sampling (raw mode especially)
 # MAGIC | Widget | Default | Purpose |
@@ -84,37 +90,52 @@
 # MAGIC ### Environment
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `skill_path` | _(empty)_ | Folder containing `SKILL.md` + `references/*.md`. Required — set to the workspace path where the `sailfish` skill is deployed. |
-# MAGIC | `ocsf_docs_path` | _(empty)_ | Optional. Path to a copy of the repo's `docs/ocsf_ddl_fields/` folder. Those docs (authoritative `activity_id`/enum values, struct shapes) live outside the skill bundle, so `load_skill` can't see them — set this to fold them in. Most useful when emitting a `gold:` section. The IDE coding agent reads them from the repo directly and needs nothing here. |
+# MAGIC | `skill_path` | _(auto: `repo_root/.agents/skills/sailfish`)_ | Folder containing `SKILL.md` + `references/*.md`. Blank derives from `repo_root`. |
+# MAGIC | `ocsf_docs_path` | _(auto: `repo_root/docs/ocsf_ddl_fields`)_ | Authoritative `activity_id`/enum values + struct shapes that live outside the skill bundle. Blank derives from `repo_root`. Most useful when emitting a `gold:` section. |
 # MAGIC | `model_endpoint` | `databricks-claude-opus-4-7` | Serving endpoint name. Opus 4.7 is the most reliable for complex OCSF mappings; Sonnet 4.7 works and is cheaper; Llama 3.3 frequently fails YAML parse. |
 # MAGIC
 # MAGIC ### Save
 # MAGIC | Widget | Default | Purpose |
 # MAGIC |---|---|---|
-# MAGIC | `output_path` | _(empty)_ | Where to write the final YAML. Must start with `/Workspace/` or `/Volumes/`. Blank = skip save. |
+# MAGIC | `output_path` | _(auto: `repo_root/pipelines/<collection>/<source>/<source_type>/preset.yaml`)_ | Where to write the final YAML. Blank derives from `repo_root` + `preset_collection` + source/source_type. Override to write elsewhere. |
+# MAGIC | `save_output` | `false` | Preview only by default (review the YAML before writing). Set `true` to write the preset to `output_path`. |
 # MAGIC | `overwrite` | `false` | Allow overwriting an existing file at `output_path`. |
 # MAGIC | `data_policy` | `false` | When `true`, instructs the model to add a `data_policy` bronze `postTransform` block and gold OCSF mapping fields (`metadata.reporter`, `metadata.data_classifications`) per `references/9-data-policy.md`. For enterprise deployments requiring org context and data classification. |
 
 # COMMAND ----------
+
+# Auto-detect the current user so every sailfish-repo path defaults correctly.
+# Edit `repo_root` only if your checkout lives somewhere other than
+# /Workspace/Users/<you>/sailfish; the individual path widgets below stay blank
+# and derive from it (fill one in only to override that single path).
+try:
+    _current_user = spark.sql("SELECT current_user()").first()[0]
+except Exception as _e:
+    _current_user = "first.last@email.com"
+    print(f"⚠ Could not auto-detect current user ({_e}). Edit the repo_root widget — the "
+          f"placeholder '{_current_user}' will not resolve to a real path.")
+dbutils.widgets.text(    "repo_root",             f"/Workspace/Users/{_current_user}/sailfish", "Sailfish repo root on this workspace — all repo paths derive from this")
+dbutils.widgets.dropdown("preset_collection",     "examples", ["examples", "customers", "starters"], "pipelines/<collection>/ subfolder the generated preset is written to")
 
 dbutils.widgets.text(    "source_table",          "",                                    "(Optional if raw_sample_path set) Source UC Table (catalog.schema.table) — used for silver input or raw landing table")
 dbutils.widgets.text(    "raw_sample_path",       "",                                    "(Raw mode, no table yet) volume path to a file or folder of raw log samples")
 dbutils.widgets.text(    "source_name",           "",                                    "Preset source (e.g. cisco)")
 dbutils.widgets.text(    "source_type",           "",                                    "Preset source_type (e.g. ios)")
 dbutils.widgets.text(    "ocsf_classes",          "",                                    "(Optional) target OCSF class(es), comma-separated — leave blank to let the model infer")
-dbutils.widgets.dropdown("input_layer",           "raw",    ["raw", "silver"],           "Input layer — raw = volume of raw files; silver = UC table already parsed")
-dbutils.widgets.dropdown("target_layers",         "auto",   ["auto", "full", "bronze_silver", "gold"], "Layers to emit — auto infers from input_layer (silver→gold, raw→full)")
+dbutils.widgets.dropdown("input_layer",           "raw",    ["raw", "bronze", "silver"], "What you already have: raw = files; bronze = landing table (unparsed payload); silver = parsed table")
+dbutils.widgets.dropdown("target_layers",         "auto",   ["auto", "bronze", "silver", "gold"], "Highest layer to build, inclusive (auto = gold). Must be downstream of input_layer")
 dbutils.widgets.text(    "existing_preset_path",  "",                                    "(Optional, gold target) existing preset.yaml — splices the new gold: block in")
-dbutils.widgets.text(    "skill_path",            "",                                    "Skill folder (SKILL.md + references/) — path to the sailfish skill on this workspace")
-dbutils.widgets.text(    "ocsf_docs_path",        "",                                    "(Optional) path to a copy of docs/ocsf_ddl_fields/ — gives the agent OCSF enum values (activity_id, …) + struct shapes the refs cite")
+dbutils.widgets.text(    "skill_path",            "",                                    "(blank = auto: repo_root/.agents/skills/sailfish) Skill folder with SKILL.md + references/")
+dbutils.widgets.text(    "ocsf_docs_path",        "",                                    "(blank = auto: repo_root/docs/ocsf_ddl_fields) OCSF enum values (activity_id, …) + struct shapes the refs cite")
 dbutils.widgets.text(    "model_endpoint",        "databricks-claude-opus-4-7",          "Serving endpoint name")
 dbutils.widgets.text(    "sample_rows",           "auto",                                "Rows / files to sample — integer, 'auto' (pack to prompt budget), or 'all' (no cap)")
 dbutils.widgets.text(    "sample_filter",         "",                                    "(UC-table mode) optional SQL WHERE clause body to filter sample rows, e.g. `dns_record IS NOT NULL`")
 dbutils.widgets.text(    "max_file_bytes",        "65536",                               "(Raw mode) max bytes per file; 0 disables both per-file and cumulative caps — full opt-out")
 dbutils.widgets.text(    "source_docs",           "",                                    "(Optional) vendor docs URL (fetched at runtime) or pasted text — schema tables, field descriptions, enum values")
-dbutils.widgets.text(    "schema_docs_path",      "",                                    "(Preferred) path to docs/schemas/ — OCSF gold schema SSOT; constrains gold fields to defined columns")
-dbutils.widgets.text(    "ddl_path",              "",                                    "(Fallback) path to create_ocsf_tables.py — used only when schema_docs_path is blank")
-dbutils.widgets.text(    "output_path",           "",                                    "(Optional) full path to write preset.yaml")
+dbutils.widgets.text(    "schema_docs_path",      "",                                    "(blank = auto: repo_root/docs/schemas) OCSF gold schema SSOT; constrains gold fields to defined columns")
+dbutils.widgets.text(    "ddl_path",              "",                                    "(blank = auto: repo_root/notebooks/ddl/create_ocsf_tables.py) fallback for schema_docs_path")
+dbutils.widgets.text(    "output_path",           "",                                    "(blank = auto: repo_root/pipelines/<collection>/<source>/<source_type>/preset.yaml) full path to write preset.yaml")
+dbutils.widgets.dropdown("save_output",           "false", ["false", "true"],           "Preview only by default; set true to write the preset to output_path")
 dbutils.widgets.dropdown("overwrite",             "false", ["false", "true"],           "Allow overwrite if output_path already exists")
 dbutils.widgets.dropdown("data_policy",          "false", ["false", "true"],           "(Optional) Add data_policy block — org context and data classification for enterprise deployments")
 
@@ -133,7 +154,7 @@ ocsf_classes         = [c.strip() for c in dbutils.widgets.get("ocsf_classes").s
 input_layer          = dbutils.widgets.get("input_layer").strip()
 target_layers_raw    = dbutils.widgets.get("target_layers").strip()
 existing_preset_path = dbutils.widgets.get("existing_preset_path").strip()
-skill_path           = dbutils.widgets.get("skill_path").rstrip("/")
+skill_path           = dbutils.widgets.get("skill_path").strip().rstrip("/")
 ocsf_docs_path       = dbutils.widgets.get("ocsf_docs_path").strip().rstrip("/")
 model_endpoint       = dbutils.widgets.get("model_endpoint").strip()
 sample_rows_raw      = dbutils.widgets.get("sample_rows")
@@ -144,6 +165,9 @@ ddl_path             = dbutils.widgets.get("ddl_path").strip()
 schema_docs_path     = dbutils.widgets.get("schema_docs_path").strip().rstrip("/")
 output_path          = dbutils.widgets.get("output_path").strip()
 data_policy          = dbutils.widgets.get("data_policy").strip().lower() == "true"
+repo_root            = dbutils.widgets.get("repo_root").strip().rstrip("/")
+preset_collection    = dbutils.widgets.get("preset_collection").strip()
+save_output          = dbutils.widgets.get("save_output").strip().lower() == "true"
 
 _SOURCE_DOCS_CHAR_CAP = 20_000  # ~5K tokens — enough for a field reference table
 
@@ -183,8 +207,22 @@ overwrite            = dbutils.widgets.get("overwrite").strip().lower() == "true
 
 assert source_name and source_type, "source_name and source_type widgets are required"
 
-# Resolve target_layers=auto → {full | bronze_silver | gold} and validate the
-# combination against input_layer. Use this value (not the widget text) everywhere downstream.
+# Derive every sailfish-repo path from repo_root when its widget is left blank.
+# Fill an individual widget only to override that one path.
+skill_path       = skill_path       or f"{repo_root}/.agents/skills/sailfish"
+schema_docs_path = schema_docs_path or f"{repo_root}/docs/schemas"
+ocsf_docs_path   = ocsf_docs_path   or f"{repo_root}/docs/ocsf_ddl_fields"
+ddl_path         = ddl_path         or f"{repo_root}/notebooks/ddl/create_ocsf_tables.py"
+output_path      = output_path      or f"{repo_root}/pipelines/{preset_collection}/{source_name}/{source_type}/preset.yaml"
+print(f"repo_root        = {repo_root}")
+print(f"  skill_path       = {skill_path}")
+print(f"  schema_docs_path = {schema_docs_path}")
+print(f"  ocsf_docs_path   = {ocsf_docs_path}")
+print(f"  ddl_path         = {ddl_path}")
+print(f"  output_path      = {output_path}")
+
+# Resolve (input_layer, target_layers) → emit-mode {bronze | bronze_silver | full |
+# silver | silver_gold | gold} and validate ordering. Use this value everywhere downstream.
 target_layers = resolve_target_layers(input_layer, target_layers_raw)
 print(f"input_layer={input_layer}  →  target_layers={target_layers}")
 
@@ -277,23 +315,27 @@ print(sample["block"][:2000] + ("..." if len(sample["block"]) > 2000 else ""))
 # MAGIC %md
 # MAGIC ## 5. Build the prompts — **edit this cell to tune the agent**
 # MAGIC
-# MAGIC The system prompt holds the skill bundle; the user prompt varies by `target_layers`:
+# MAGIC The system prompt holds the skill bundle; the user prompt varies by the resolved
+# MAGIC emit-mode (`input_layer` → highest `target_layers`):
 # MAGIC
-# MAGIC | `target_layers` | Requires | Produces | Notes |
-# MAGIC |-----------------|----------|----------|-------|
-# MAGIC | `full`          | raw      | `bronze:` + `silver:` + `gold:` | Original raw-mode behaviour. |
-# MAGIC | `bronze_silver` | raw      | `bronze:` + `silver:` only      | Deploy/iterate B+S first; revisit gold later. |
-# MAGIC | `gold`          | silver   | `gold:` only                    | Splices into `existing_preset_path` if provided. |
+# MAGIC | input → target | emit-mode | Produces | Notes |
+# MAGIC |----------------|-----------|----------|-------|
+# MAGIC | raw → bronze    | `bronze`        | `bronze:` only                  | Just the ingestion recipe. |
+# MAGIC | raw → silver    | `bronze_silver` | `bronze:` + `silver:`           | Deploy/iterate B+S first; revisit gold later. |
+# MAGIC | raw → gold      | `full`          | `bronze:` + `silver:` + `gold:` | Complete preset from raw files. |
+# MAGIC | bronze → silver | `silver`        | `silver:`                       | Splices onto existing bronze via `existing_preset_path`. |
+# MAGIC | bronze → gold   | `silver_gold`   | `silver:` + `gold:`             | Splices onto existing bronze. |
+# MAGIC | silver → gold   | `gold`          | `gold:` only                    | Splices onto existing bronze/silver. |
 # MAGIC
 # MAGIC Tweak the wording, bullets, or scope below — re-run this cell and the model call
 # MAGIC cell without re-introspecting the source.
 
 # COMMAND ----------
 
-# Silver input requires a parsed table — raw files alone have no silver schema.
-if input_layer == "silver" and intro["sample_kind"] == "raw_files":
+# bronze/silver input require a UC table — raw files alone have no table to read from.
+if input_layer in ("bronze", "silver") and intro["sample_kind"] == "raw_files":
     raise ValueError(
-        "input_layer=silver requires a UC source_table. For raw files, switch input_layer=raw."
+        f"input_layer={input_layer} requires a UC source_table. For raw files, use input_layer=raw."
     )
 
 # OCSF directive — inferred by the model if `ocsf_classes` is empty.
@@ -309,7 +351,7 @@ else:
     )
 
 # Only include OCSF-specific requirements when we're actually emitting a gold section.
-emits_gold   = target_layers in ("full", "gold")
+emits_gold   = target_layers in ("full", "gold", "silver_gold")
 reqs         = OUTPUT_FORMAT_REQUIREMENTS + (GOLD_REQUIREMENTS if emits_gold else [])
 reqs_bullets = "\n".join(f"- {r}" for r in reqs)
 reqs_header  = ("Universal preset requirements (apply to every gold class):"
@@ -318,112 +360,85 @@ reqs_header  = ("Universal preset requirements (apply to every gold class):"
 sample_fenced = (f"```{sample['fence']}\n{sample['block']}\n```"
                  if sample["fence"] else sample["block"])
 
-if target_layers == "gold":
-    system_prompt = (
-        "You are a Sailfish preset author. You produce ONLY a valid YAML document — "
-        "no prose, no code fences, no commentary outside the YAML. The input UC table is "
-        "ALREADY the silver layer (parsed, typed, normalized). You MUST emit ONLY a top-level "
-        "`gold:` key mapping silver columns to OCSF classes. DO NOT emit `bronze:` or `silver:` "
-        "keys — those layers already exist and must not be altered. "
-        "Follow every convention in the skill reference below exactly.\n\n"
-        + skill_context
-    )
-    existing_bs_block = (
-        f"\n\nExisting bronze/silver sections (read-only reference — DO NOT re-emit):\n"
-        f"```yaml\n{existing_bronze_silver}```\n"
-    ) if existing_bronze_silver else ""
-    user_prompt = f"""Author ONLY the `gold:` section of `preset.yaml` for this data source.
+# --- Generalized prompt builder (covers all six emit-modes) -------------------------
+# Which top-level layer blocks this run emits, in canonical order.
+emitted_keys    = _MODE_KEYS[target_layers]
+emitted_ordered = [k for k in ("bronze", "silver", "gold") if k in emitted_keys]
+skipped_keys    = [k for k in ("bronze", "silver", "gold") if k not in emitted_keys]
+sections_phrase = " and ".join(f"`{k}:`" for k in emitted_ordered)
+skip_phrase     = ", ".join(f"`{k}:`" for k in skipped_keys)
+is_splice       = target_layers in _SPLICE_MODES and existing_preset_text is not None
 
-Source identifiers:
-- source:      {source_name}
-- source_type: {source_type}
-- target path: pipelines/{source_name}/{source_type}/preset.yaml
+# System prompt — what to emit, what to leave alone, and what the input already is.
+sys_intro = (
+    "You are a Sailfish preset author. You produce ONLY a valid YAML document — "
+    "no prose, no code fences, no commentary outside the YAML. "
+)
+if input_layer == "silver":
+    sys_intro += "The input UC table is ALREADY the silver layer (parsed, typed, normalized). "
+elif input_layer == "bronze":
+    sys_intro += ("The input UC table is the BRONZE layer — the raw payload lives in a `data` "
+                  "(VARIANT) or `value` (STRING) column and is NOT yet parsed. ")
+sys_intro += f"You MUST emit ONLY these top-level keys: {sections_phrase}. "
+if skip_phrase:
+    if input_layer == "raw":
+        sys_intro += f"DO NOT emit {skip_phrase} — those layers are out of scope for this run. "
+    else:
+        sys_intro += f"DO NOT emit {skip_phrase} — those layers already exist and must not be altered. "
+sys_intro += "Follow every convention in the skill reference below exactly.\n\n"
+system_prompt = sys_intro + skill_context
 
-Target OCSF gold classes: {ocsf_line}
-
-The input table below is the SILVER layer (already parsed). Map its columns to the
-OCSF gold classes per the skill's gold-table rules.
-
-Input: {intro['sample_source_desc']}
-
-Silver table schema (col_name / data_type / comment):
-```
-{intro['schema_text']}
-```
-
-{sample['label']}:
-{sample_fenced}
-{existing_bs_block}{source_docs_block}{schema_constraints_block}
-Mode-specific requirements (silver → gold-only):
-- Output a YAML document whose ONLY top-level key is `gold:`.
-- Do NOT include `bronze:` or `silver:` keys under any circumstance — those layers already exist and must not be altered.
-- {ocsf_note}
-{data_policy_block}
-{reqs_header}
-{reqs_bullets}
-"""
-elif target_layers == "bronze_silver":
-    system_prompt = (
-        "You are a Sailfish preset author. You produce ONLY a valid YAML document — "
-        "no prose, no code fences, no commentary outside the YAML. You MUST emit ONLY "
-        "top-level `bronze:` and `silver:` keys. DO NOT emit a `gold:` key — the gold "
-        "(OCSF) layer will be authored in a follow-up pass once the silver table exists "
-        "and can be validated. "
-        "Follow every convention in the skill reference below exactly.\n\n"
-        + skill_context
-    )
+# Input description — raw files vs an existing UC table.
+if input_layer == "raw":
     input_block = (
         f"Input: {intro['sample_source_desc']}\n\n"
-        f"No UC table exists yet — design the bronze ingestion pipeline (e.g. Auto Loader "
-        f"over the volume path, variant column for unparsed payload) based on the raw file "
-        f"contents below.\n\n"
+        f"No parsed UC table exists yet — design the bronze ingestion (e.g. Auto Loader over the "
+        f"volume path, variant/string column for the unparsed payload) from the raw contents below.\n\n"
         f"{sample['label']}:\n{sample_fenced}\n"
     )
-    user_prompt = f"""Author ONLY the `bronze:` and `silver:` sections of `preset.yaml` for this data source.
-
-Source identifiers:
-- source:      {source_name}
-- source_type: {source_type}
-- target path: pipelines/{source_name}/{source_type}/preset.yaml
-
-{input_block}{source_docs_block}
-Mode-specific requirements (raw → bronze + silver only):
-- Output a YAML document whose top-level keys are EXACTLY `bronze:` and `silver:` — no `gold:`.
-- Bronze should preserve the raw payload (variant or string) and capture ingestion metadata.
-- Silver should parse/normalize into typed columns ready for downstream OCSF mapping.
-- Do NOT include `gold:` under any circumstance — the gold layer is deferred to a later pass.
-{data_policy_block}
-{reqs_header}
-{reqs_bullets}
-"""
-else:  # target_layers == "full"
-    system_prompt = (
-        "You are a Sailfish preset author. You produce ONLY a valid preset.yaml file — "
-        "no prose, no code fences, no commentary outside the YAML. "
-        "Follow every convention in the skill reference below exactly.\n\n"
-        + skill_context
-    )
+else:
+    layer_word = ("SILVER (already parsed, typed)" if input_layer == "silver"
+                  else "BRONZE (unparsed payload in a `data`/`value` column)")
     input_block = (
         f"Input: {intro['sample_source_desc']}\n\n"
-        f"No UC table exists yet — design the bronze ingestion pipeline (e.g. Auto Loader "
-        f"over the volume path, variant column for unparsed payload) based on the raw file "
-        f"contents below.\n\n"
+        f"The input table below is the {layer_word} layer.\n\n"
+        f"Input table schema (col_name / data_type / comment):\n```\n{intro['schema_text']}\n```\n\n"
         f"{sample['label']}:\n{sample_fenced}\n"
     )
-    user_prompt = f"""Author a complete `preset.yaml` for this data source.
+
+# Earlier layers already in the preset (splice modes only) — read-only reference.
+existing_ref_block = (
+    f"\nExisting sections already in the preset (read-only reference — DO NOT re-emit or alter):\n"
+    f"```yaml\n{existing_bronze_silver}```\n"
+) if (is_splice and existing_bronze_silver) else ""
+
+target_ocsf_line = f"Target OCSF gold classes: {ocsf_line}\n\n" if emits_gold else ""
+
+# Mode-specific requirement bullets.
+mode_reqs = [f"- Output a YAML document whose top-level keys are EXACTLY {sections_phrase}."]
+if skip_phrase:
+    mode_reqs.append(f"- Do NOT include {skip_phrase} under any circumstance.")
+if "bronze" in emitted_keys:
+    mode_reqs.append("- Bronze should preserve the raw payload (variant or string) and capture ingestion metadata.")
+if "silver" in emitted_keys:
+    if input_layer == "bronze":
+        mode_reqs.append("- Silver should parse/normalize the bronze `data`/`value` payload into typed columns ready for OCSF mapping.")
+    else:
+        mode_reqs.append("- Silver should parse/normalize into typed columns ready for downstream OCSF mapping.")
+if "gold" in emitted_keys:
+    mode_reqs.append(f"- {ocsf_note}")
+mode_reqs_block = "\n".join(mode_reqs)
+
+user_prompt = f"""Author the {sections_phrase} section(s) of `preset.yaml` for this data source.
 
 Source identifiers:
 - source:      {source_name}
 - source_type: {source_type}
-- target path: pipelines/{source_name}/{source_type}/preset.yaml
+- target path: pipelines/{preset_collection}/{source_name}/{source_type}/preset.yaml
 
-Target OCSF gold classes: {ocsf_line}
-
-{input_block}{source_docs_block}{schema_constraints_block}
-Mode-specific requirements (raw → full preset):
-- Produce bronze, silver, and gold sections consistent with the skill references.
-- Bronze should preserve the raw payload (variant or string), silver should parse/normalize, gold should map to OCSF.
-- {ocsf_note}
+{target_ocsf_line}{input_block}{existing_ref_block}{source_docs_block}{schema_constraints_block}
+Mode-specific requirements ({input_layer} → {target_layers}):
+{mode_reqs_block}
 {data_policy_block}
 {reqs_header}
 {reqs_bullets}
@@ -464,8 +479,8 @@ final_yaml = assemble_final(
     target_layers=target_layers,
 )
 
-print_header = ("── SPLICED PRESET (existing bronze/silver + new gold) ──"
-                if target_layers == "gold" and existing_preset_text is not None
+print_header = ("── SPLICED PRESET (existing layers + newly generated) ──"
+                if target_layers in _SPLICE_MODES and existing_preset_text is not None
                 else "── FINAL PRESET ────────────────────────────────────────")
 print(print_header)
 # Print BEFORE validating so that a parse failure still shows the assembled text —
@@ -474,8 +489,8 @@ print(final_yaml[:4000] + ("..." if len(final_yaml) > 4000 else ""))
 
 parsed = validate_final_yaml(final_yaml, target_layers, existing_preset_text)
 
-# Prepend the human-readable file header (skip for gold splice — existing header stays).
-if not (target_layers == "gold" and existing_preset_text is not None):
+# Prepend the human-readable file header (skip for any splice — existing header stays).
+if not (target_layers in _SPLICE_MODES and existing_preset_text is not None):
     file_header = build_preset_header(
         model_endpoint=model_endpoint,
         source_name=source_name,
@@ -491,15 +506,16 @@ if not (target_layers == "gold" and existing_preset_text is not None):
 # MAGIC %md
 # MAGIC ## 8. (Optional) Save the final preset
 # MAGIC
-# MAGIC Set the `output_path` widget to a workspace path (`/Workspace/...`) or a UC volume
-# MAGIC path (`/Volumes/...`) to persist the file. Leave blank to skip.
+# MAGIC Preview-first: `save_output` defaults to `false`, so nothing is written until you set it
+# MAGIC `true`. `output_path` then defaults to `repo_root/pipelines/<collection>/<source>/<source_type>/preset.yaml`
+# MAGIC (parent dirs are created automatically; override the widget to write elsewhere).
 
 # COMMAND ----------
 
-if output_path:
+if save_output:
     write_preset(output_path, final_yaml, overwrite)
 else:
-    print("output_path is empty — not saving. Copy the YAML above into your repo manually.")
+    print("save_output=false — not saving. Copy the YAML above into your repo manually.")
 
 # COMMAND ----------
 
@@ -520,9 +536,12 @@ feedback = """
 
 if feedback.strip() and not feedback.strip().startswith("#"):
     scope_note = {
-        "gold":          "Return ONLY an updated `gold:` YAML block (no bronze/silver).",
+        "bronze":        "Return ONLY an updated `bronze:` YAML block.",
         "bronze_silver": "Return ONLY updated `bronze:` and `silver:` YAML blocks (no gold).",
-        "full":          "Return the full updated preset.yaml.",
+        "full":          "Return the full updated preset.yaml (`bronze:` + `silver:` + `gold:`).",
+        "silver":        "Return ONLY an updated `silver:` YAML block (no bronze/gold).",
+        "silver_gold":   "Return ONLY updated `silver:` and `gold:` YAML blocks (no bronze).",
+        "gold":          "Return ONLY an updated `gold:` YAML block (no bronze/silver).",
     }[target_layers]
     preset_yaml = strip_fences(query_model(w, model_endpoint, [
         ChatMessage(role=ChatMessageRole.SYSTEM,    content=system_prompt),
@@ -538,7 +557,7 @@ if feedback.strip() and not feedback.strip().startswith("#"):
     print("── REFINED PRESET ──────────────────────────────────────")
     print(final_yaml[:4000] + ("..." if len(final_yaml) > 4000 else ""))
     refined_parsed = validate_final_yaml(final_yaml, target_layers, existing_preset_text)
-    if not (target_layers == "gold" and existing_preset_text is not None):
+    if not (target_layers in _SPLICE_MODES and existing_preset_text is not None):
         file_header = build_preset_header(
             model_endpoint=model_endpoint,
             source_name=source_name,
