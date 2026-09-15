@@ -22,7 +22,7 @@ The following paths exist **only in the customer repo** and must never be overwr
 | `bundles/customers/<source>/<sourcetype>/` | Customer-specific DABs bundle configs |
 | `pipelines/customers/<source>/<sourcetype>/` | Customer-specific pipeline definitions |
 
-These paths do not exist in `grp-db/sailfish`, so a merge has nothing to overwrite them *with* — git carries them through untouched, with no conflict for `-X theirs` to mis-resolve. That default behavior is the primary protection. A `merge=ours` guardrail (see Setup) is belt-and-suspenders for any future path overlap, and a safety gate (see the sync flows) refuses to push if any customer file changed.
+These paths do not exist in `grp-db/sailfish`, so a merge has nothing to overwrite them *with* — git carries them through untouched, with no conflict for `-X theirs` to mis-resolve. That default behavior is the protection; you don't configure anything for it. The one thing to watch is that a sync never *changes* a customer file, which the safety gate (see the sync flows) enforces by refusing to push if any customer file appears in the diff.
 
 ---
 
@@ -70,25 +70,11 @@ git remote add origin https://<token>@github.com/<customer-org>/sailfish.git
 # 5. Set git identity
 git config user.email "<email>"
 git config user.name "<name>"
-
-# 6. Protect customer-owned paths on every merge (see "Golden rules").
-#    Defines the "ours" merge driver so the .gitattributes rules below keep the
-#    CUSTOMER's version of pipelines/customers/ and bundles/customers/, even if a
-#    merge would otherwise touch them. NOT persisted — re-run each session.
-git config merge.ours.driver true
 ```
 
 Replace `<token>` with a GitHub PAT that has write access to the customer repo.
 
-**One-time in the customer repo:** commit a `.gitattributes` at the repo root so customer paths are always kept as-is during merges. This is the durable half of the guardrail (the `git config` above is the per-session half):
-
-```gitattributes
-# .gitattributes — keep the customer's version of these paths on any merge
-pipelines/customers/**  merge=ours
-bundles/customers/**    merge=ours
-```
-
-> The main reason customer presets are safe is that upstream (grp-db) has no such files, so a merge has nothing to overwrite them *with* — git just carries them through, no conflict, and `-X theirs` (which only decides conflicts) never touches them. The `merge=ours` rule is belt-and-suspenders for the day a path starts to overlap (e.g. a starter that lands on a customer path): only then could a real conflict arise and `-X theirs` take the upstream side, and the rule blocks it. In the normal no-overlap case the **safety gate** below is the check that actually matters.
+> **Why there's no special "protect customer folders" config:** customer paths (`pipelines/customers/`, `bundles/customers/`) exist only in the customer repo, never in grp-db. A merge from upstream has nothing at those paths, so git carries them through untouched — there's no conflict for `-X theirs` to mis-resolve, and nothing to configure. The safety gate in each sync flow is the real check: it refuses to push if a customer file ever shows up in the diff. (For the rare path that *does* exist in both repos — e.g. the `customers/README.md` placeholders — resolve with `git checkout --ours` per the Conflict reference.)
 
 ### Verify setup before proceeding
 
@@ -167,8 +153,8 @@ git diff origin/main upstream/main --name-status
 SYNC_BRANCH="upstream-sync-$(date +%Y%m%d)"
 git checkout -b "$SYNC_BRANCH" origin/main
 
-# 4. Merge upstream framework updates. Customer paths are held to the customer's
-#    version by the merge=ours guardrail (Setup); -X theirs takes upstream for the rest.
+# 4. Merge upstream framework updates. Customer paths aren't in upstream, so the merge
+#    leaves them alone; -X theirs takes the upstream side for framework-file conflicts.
 git merge upstream/main -X theirs
 ```
 
@@ -269,7 +255,7 @@ The sync PR should contain **only framework updates** — never customer-owned f
 
 **A. The PR is aimed at the wrong repo.** If `gh pr create` defaulted to `grp-db/sailfish` (because the clone was originally made from it), the diff compares your branch against grp-db — which lacks the customer presets — so they show as **additions**. Check the PR URL / `gh pr view --json url,baseRepository`. If it's not the customer repo, **close it** (`gh pr close <n>`) and recreate with `gh pr create --repo <customer-org>/sailfish --base main --head <branch>`. Never merge a PR that would add customer content to grp-db.
 
-**B. `-X theirs` overwrote a customer file** (only possible if a customer path *also* exists upstream and the guardrail wasn't in place — normally it can't, since upstream has no such files). The merge took upstream's side on a customer-owned file. **Do not delete the folders to "fix" this** — that deletes the customer's presets on merge (Golden rule 3). Instead, restore the customer's version from `origin/main` and re-verify:
+**B. `-X theirs` overwrote a customer file** — only possible if a customer path *also* exists upstream (normally it can't, since upstream has no such files; this would mean a path started to overlap). The merge then took upstream's side on that file. **Do not delete the folders to "fix" this** — that deletes the customer's presets on merge (Golden rule 3). Instead, restore the customer's version from `origin/main` and re-verify:
 
 ```bash
 git checkout <your-sync-branch>
@@ -286,7 +272,7 @@ fi
 git push --force-with-lease origin <your-sync-branch>   # branch only — safe; never main
 ```
 
-Then confirm the guardrail is set (`git config merge.ours.driver true` + the `.gitattributes` in the customer repo) so the next sync doesn't hit this again. **To bail out entirely at any point:** `gh pr close <n>` (merges/deletes nothing, reversible), then optionally delete the branch — see below.
+If a customer path really does overlap with upstream now, add it to the Conflict reference (`git checkout --ours`) so future syncs keep the customer's version. **To bail out entirely at any point:** `gh pr close <n>` (merges/deletes nothing, reversible), then optionally delete the branch — see below.
 
 ### Cancel a sync completely (close the PR, no changes applied)
 
