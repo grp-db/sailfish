@@ -107,6 +107,29 @@ Expected output of `git branch -a`: you should see `remotes/origin/main` and `re
 
 ---
 
+## Quick sync — the whole happy path (copy-paste)
+
+Setup already done? This is the entire routine sync in one block. Run it from your `~/sailfish` clone. It works whether or not `origin` has diverged, keeps customer files untouched, and drops starters — no decisions to make.
+
+```bash
+git fetch upstream && git fetch origin
+git checkout -b upstream-sync-$(date +%Y%m%d) origin/main   # branch FROM the customer repo
+git merge upstream/main -X theirs --no-commit               # "Auto-merging …" is normal, not damage
+git checkout origin/main -- pipelines/customers bundles/customers   # keep customer files exactly as-is
+git rm -r --cached pipelines/starters/ 2>/dev/null || true         # drop starters (customer doesn't use them)
+git add -A
+git diff --staged --name-only origin/main | grep -qE '(pipelines|bundles)/customers/' && echo "⚠️ STOP — see Troubleshooting" || echo "✓ clean"
+git commit -m "sync upstream main $(date +%Y-%m-%d)"
+git push origin upstream-sync-$(date +%Y%m%d)
+gh pr create --base main --title "sync upstream main $(date +%Y-%m-%d)"
+```
+
+That should print `✓ clean` before the commit. **Then in GitHub:** confirm the PR is in the **customer** repo and *Files changed* shows **no** `pipelines/customers/`, `bundles/customers/`, or `pipelines/starters/` — then merge.
+
+The two sections below explain the same steps in detail (and when a direct push is possible instead of a PR); jump to **Troubleshooting** if the check above ever prints ⚠️ STOP.
+
+---
+
 ## Sync — Direct push (simple case)
 
 Use this when origin has **not diverged** from upstream (i.e. no one has committed directly to the customer repo since the last sync).
@@ -124,18 +147,10 @@ If that output is empty, proceed:
 git fetch upstream
 git merge upstream/main -X theirs   # sets ORIG_HEAD to the pre-merge commit
 
-# SAFETY GATE — a sync must change ZERO customer-owned files. Run before pushing.
-# Diff against ORIG_HEAD (the merge's pre-merge tip), and capture it first so a
-# FAILED diff can't fall through to a misleading "OK".
-if ! changed=$(git diff --name-only ORIG_HEAD); then
-  echo "STOP — could not compute the diff (run this right after the merge); do NOT push."
-elif printf '%s\n' "$changed" | grep -qE '^(pipelines|bundles)/customers/'; then
-  echo "STOP — a customer file changed; do NOT push. See Troubleshooting."
-else
-  echo "OK — no customer files touched; safe to push."
-fi
+# Confirm the merge changed no customer files — should print "✓ clean" before you push:
+git diff --name-only ORIG_HEAD | grep -qE '(pipelines|bundles)/customers/' && echo "⚠️ STOP — main isn't a clean mirror; see Troubleshooting" || echo "✓ clean"
 
-git push origin main   # only if the gate printed OK
+git push origin main   # only if it printed ✓ clean
 ```
 
 `-X theirs` resolves conflicts by taking the upstream version. In this flow the merge runs on local `main`, which is a pure mirror of upstream and holds **no** customer files — so the gate should always print OK. If it ever prints STOP, `main` is not a clean mirror (customer commits leaked into it): stop and see "Customer folders … keep causing merge conflicts" in Troubleshooting rather than pushing.
@@ -155,10 +170,8 @@ git fetch origin
 git diff origin/main upstream/main --name-status
 
 # 3. Create a sync branch based on origin/main (CRITICAL — must start from origin/main).
-#    Pick a dated branch name and TYPE THE SAME LITERAL NAME in every later step
-#    (push, PR). Don't script it with $(date) — a run crossing midnight would compute a
-#    different name and the push/PR would target a branch that doesn't exist. Example:
-git checkout -b upstream-sync-20260915 origin/main
+#    The $(date) auto-fills today's date, e.g. upstream-sync-20260915.
+git checkout -b upstream-sync-$(date +%Y%m%d) origin/main
 
 # 4. Merge upstream framework updates, without auto-committing so we can pin customer
 #    folders before the commit. ("Auto-merging …" output here is normal, not damage.)
@@ -177,26 +190,21 @@ If `pipelines/starters/` files appear after the merge (upstream has them, custom
 git rm -r --cached pipelines/starters/
 ```
 
-**Before committing, run the safety gate — the staged diff must contain no customer-owned files:**
+**Quick confirm the pin worked — should print `✓ clean`** (with step 5 done, customer files can't be in the diff; this just catches customer content sitting outside the two pinned dirs):
 
 ```bash
-if ! changed=$(git diff --staged --name-only origin/main); then
-  echo "STOP — could not compute the diff; investigate before opening the PR."
-elif printf '%s\n' "$changed" | grep -qE '^(pipelines|bundles)/customers/'; then
-  echo "STOP — customer files changed; fix before opening the PR. See Troubleshooting."
-else
-  echo "OK — no customer files touched."
-fi
+git diff --staged --name-only origin/main | grep -qE '(pipelines|bundles)/customers/' && echo "⚠️ STOP — customer files changed; see Troubleshooting" || echo "✓ clean"
 ```
 
-If it printed OK, commit and open the PR **against the customer repo** (confirm the `gh` default repo is the customer's, not grp-db). Use the **same literal branch name** from step 3:
+If it printed OK, commit, push, and open the PR. `gh pr create` opens it against `origin` (the customer repo) by default — no `--repo` needed — and the UI check below confirms it landed in the right place:
 
 ```bash
-git commit -m "sync upstream main 2026-09-15"
-git push origin upstream-sync-20260915
-gh pr create --repo <customer-org>/sailfish --base main --head upstream-sync-20260915 \
-  --title "sync upstream main 2026-09-15"
+git commit -m "sync upstream main $(date +%Y-%m-%d)"
+git push origin upstream-sync-$(date +%Y%m%d)
+gh pr create --base main --title "sync upstream main $(date +%Y-%m-%d)"
 ```
+
+> If your `gh` ever opens the PR against **grp-db** instead of the customer repo (it can, if it treats grp-db as the "parent"), close it and recreate with `gh pr create --repo <customer-org>/sailfish --base main` — see Troubleshooting → "The PR shows changes to `pipelines/customers/`".
 
 **Before merging the PR, verify in the GitHub UI:** the PR is in the *customer* repo, the base is the customer's `main`, and **Files changed shows only framework updates — zero `pipelines/customers/` or `bundles/customers/` entries.** If any customer file appears (modified, added, or deleted), do **not** merge — see Troubleshooting.
 
