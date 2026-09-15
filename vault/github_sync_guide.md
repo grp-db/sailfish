@@ -54,7 +54,11 @@ alias git='git -c safe.directory=*'
 This must be re-run each time you open a new terminal session (it is not persisted). Add it as step 0 in your setup block so it is never forgotten.
 
 ```bash
-# 1. Clone sailfish — this becomes your upstream source
+# 1. Clone sailfish — this becomes your upstream source.
+#    Clone into a standalone directory (e.g. your home dir) — NEVER inside an existing
+#    checkout of the customer repo. A nested clone makes git commands hit the wrong
+#    .git and drags customer files into the sync. Start from a clean parent:
+cd ~
 git clone https://github.com/grp-db/sailfish.git
 cd sailfish
 
@@ -83,6 +87,9 @@ Always verify after setup — a bad clone will cause confusing errors later:
 ```bash
 # confirm remotes are correct
 git remote -v
+
+# confirm this clone is NOT nested inside another repo — must print only ./.git
+find . -maxdepth 3 -name .git -type d
 
 # fetch both remotes
 git fetch upstream
@@ -147,15 +154,21 @@ git fetch origin
 # 2. Preview what upstream is adding (read this before merging)
 git diff origin/main upstream/main --name-status
 
-# 3. Create a sync branch based on origin/main (CRITICAL — must start from origin/main)
-#    Capture the branch name ONCE — do not recompute $(date) in later steps, or a
-#    run that crosses midnight will name a branch that doesn't exist.
-SYNC_BRANCH="upstream-sync-$(date +%Y%m%d)"
-git checkout -b "$SYNC_BRANCH" origin/main
+# 3. Create a sync branch based on origin/main (CRITICAL — must start from origin/main).
+#    Pick a dated branch name and TYPE THE SAME LITERAL NAME in every later step
+#    (push, PR). Don't script it with $(date) — a run crossing midnight would compute a
+#    different name and the push/PR would target a branch that doesn't exist. Example:
+git checkout -b upstream-sync-20260915 origin/main
 
-# 4. Merge upstream framework updates. Customer paths aren't in upstream, so the merge
-#    leaves them alone; -X theirs takes the upstream side for framework-file conflicts.
-git merge upstream/main -X theirs
+# 4. Merge upstream framework updates, without auto-committing so we can pin customer
+#    folders before the commit. ("Auto-merging …" output here is normal, not damage.)
+git merge upstream/main -X theirs --no-commit
+
+# 5. Pin the customer folders to the customer's own version. This is the step that makes
+#    the sync safe regardless of what the merge did: whatever it tried at those paths
+#    (add, modify, or delete), we force them back to exactly what's in origin/main.
+git checkout origin/main -- pipelines/customers bundles/customers
+git add -A
 ```
 
 If `pipelines/starters/` files appear after the merge (upstream has them, customer does not):
@@ -164,10 +177,10 @@ If `pipelines/starters/` files appear after the merge (upstream has them, custom
 git rm -r --cached pipelines/starters/
 ```
 
-**Before committing, run the safety gate — the diff must contain no customer-owned files:**
+**Before committing, run the safety gate — the staged diff must contain no customer-owned files:**
 
 ```bash
-if ! changed=$(git diff --name-only origin/main); then
+if ! changed=$(git diff --staged --name-only origin/main); then
   echo "STOP — could not compute the diff; investigate before opening the PR."
 elif printf '%s\n' "$changed" | grep -qE '^(pipelines|bundles)/customers/'; then
   echo "STOP — customer files changed; fix before opening the PR. See Troubleshooting."
@@ -176,13 +189,13 @@ else
 fi
 ```
 
-If it printed OK, commit and open the PR **against the customer repo** (confirm the `gh` default repo is the customer's, not grp-db). Reuse the `$SYNC_BRANCH` captured in step 3 — don't retype the dated name:
+If it printed OK, commit and open the PR **against the customer repo** (confirm the `gh` default repo is the customer's, not grp-db). Use the **same literal branch name** from step 3:
 
 ```bash
-git commit -m "sync upstream main $(date +%Y-%m-%d)"
-git push origin "$SYNC_BRANCH"
-gh pr create --repo <customer-org>/sailfish --base main --head "$SYNC_BRANCH" \
-  --title "sync upstream main $(date +%Y-%m-%d)"
+git commit -m "sync upstream main 2026-09-15"
+git push origin upstream-sync-20260915
+gh pr create --repo <customer-org>/sailfish --base main --head upstream-sync-20260915 \
+  --title "sync upstream main 2026-09-15"
 ```
 
 **Before merging the PR, verify in the GitHub UI:** the PR is in the *customer* repo, the base is the customer's `main`, and **Files changed shows only framework updates — zero `pipelines/customers/` or `bundles/customers/` entries.** If any customer file appears (modified, added, or deleted), do **not** merge — see Troubleshooting.
