@@ -22,7 +22,18 @@ The following paths exist **only in the customer repo** and must never be overwr
 | `bundles/customers/<source>/<sourcetype>/` | Customer-specific DABs bundle configs |
 | `pipelines/customers/<source>/<sourcetype>/` | Customer-specific pipeline definitions |
 
-Because these paths do not exist in the internal repo, a standard merge will preserve them automatically — git only conflicts on files modified by both sides.
+These paths do not exist in `grp-db/sailfish`, so a merge has nothing to overwrite them *with* — git carries them through untouched, with no conflict for `-X theirs` to mis-resolve. That default behavior is the primary protection. A `merge=ours` guardrail (see Setup) is belt-and-suspenders for any future path overlap, and a safety gate (see the sync flows) refuses to push if any customer file changed.
+
+---
+
+## Golden rules — read before every sync
+
+**The flow is one-directional: `upstream (grp-db)` → `local clone` → `origin (customer)`.** Changes travel *from* grp-db *to* the customer, never the other way. Four rules keep it that way:
+
+1. **Customer content is not going to land in grp-db by accident.** Setup step 3 disables the push URL on the `upstream` remote, so `git push upstream …` is refused — you cannot push to grp-db through the remote the sync flow uses. Combined with normally not having write access to `grp-db/sailfish`, the "customer files leaking into upstream" scenario doesn't happen through this workflow. (Strictly, disabling the remote only blocks that remote — someone could still push by spelling out the full grp-db URL — so the guarantee is "the `upstream` remote can't be pushed to," not a law of physics.) Run `git remote -v` and confirm `upstream … DISABLED (push)`.
+2. **Customer folders live in `origin` and belong on any branch based on `origin/main`.** A sync branch is created *from* the customer repo, so it *contains* `pipelines/customers/` and `bundles/customers/`. Seeing them in your working tree on a sync branch is **correct — not contamination.** They are not being "copied from origin to upstream"; they are simply already part of the customer repo you branched from.
+3. **Never `git rm` customer folders on a sync branch.** That branch merges *into* the customer's `main`; deleting the folders there **deletes the customer's own presets** when the PR merges. If they show up as changes in a diff, *restore* them to match `origin/main` (see Troubleshooting) — never delete them.
+4. **Keep `main` a pure grp-db mirror — never merge `origin` (or a sync branch) *into* it.** Pulling the customer repo into `main` is what pollutes it with customer folders. `git branch -vv` must show `main … [upstream/main]`. The Direct-push flow does briefly fast-forward `main` *from* upstream and push it to a **non-diverged** `origin` — that direction is fine. The danger is the reverse (`origin → main`). Once `origin` has diverged (has customer commits), stop using `main` and do sync work on a throwaway branch from `origin/main`.
 
 ---
 
@@ -59,9 +70,25 @@ git remote add origin https://<token>@github.com/<customer-org>/sailfish.git
 # 5. Set git identity
 git config user.email "<email>"
 git config user.name "<name>"
+
+# 6. Protect customer-owned paths on every merge (see "Golden rules").
+#    Defines the "ours" merge driver so the .gitattributes rules below keep the
+#    CUSTOMER's version of pipelines/customers/ and bundles/customers/, even if a
+#    merge would otherwise touch them. NOT persisted — re-run each session.
+git config merge.ours.driver true
 ```
 
 Replace `<token>` with a GitHub PAT that has write access to the customer repo.
+
+**One-time in the customer repo:** commit a `.gitattributes` at the repo root so customer paths are always kept as-is during merges. This is the durable half of the guardrail (the `git config` above is the per-session half):
+
+```gitattributes
+# .gitattributes — keep the customer's version of these paths on any merge
+pipelines/customers/**  merge=ours
+bundles/customers/**    merge=ours
+```
+
+> The main reason customer presets are safe is that upstream (grp-db) has no such files, so a merge has nothing to overwrite them *with* — git just carries them through, no conflict, and `-X theirs` (which only decides conflicts) never touches them. The `merge=ours` rule is belt-and-suspenders for the day a path starts to overlap (e.g. a starter that lands on a customer path): only then could a real conflict arise and `-X theirs` take the upstream side, and the rule blocks it. In the normal no-overlap case the **safety gate** below is the check that actually matters.
 
 ### Verify setup before proceeding
 
@@ -102,11 +129,23 @@ If that output is empty, proceed:
 
 ```bash
 git fetch upstream
-git merge upstream/main -X theirs
-git push origin main
+git merge upstream/main -X theirs   # sets ORIG_HEAD to the pre-merge commit
+
+# SAFETY GATE — a sync must change ZERO customer-owned files. Run before pushing.
+# Diff against ORIG_HEAD (the merge's pre-merge tip), and capture it first so a
+# FAILED diff can't fall through to a misleading "OK".
+if ! changed=$(git diff --name-only ORIG_HEAD); then
+  echo "STOP — could not compute the diff (run this right after the merge); do NOT push."
+elif printf '%s\n' "$changed" | grep -qE '^(pipelines|bundles)/customers/'; then
+  echo "STOP — a customer file changed; do NOT push. See Troubleshooting."
+else
+  echo "OK — no customer files touched; safe to push."
+fi
+
+git push origin main   # only if the gate printed OK
 ```
 
-`-X theirs` auto-resolves any conflicts by taking the upstream version. Customer-only files are untouched since upstream has no knowledge of them.
+`-X theirs` resolves conflicts by taking the upstream version. In this flow the merge runs on local `main`, which is a pure mirror of upstream and holds **no** customer files — so the gate should always print OK. If it ever prints STOP, `main` is not a clean mirror (customer commits leaked into it): stop and see "Customer folders … keep causing merge conflicts" in Troubleshooting rather than pushing.
 
 ---
 
@@ -123,9 +162,13 @@ git fetch origin
 git diff origin/main upstream/main --name-status
 
 # 3. Create a sync branch based on origin/main (CRITICAL — must start from origin/main)
-git checkout -b upstream-sync-$(date +%Y%m%d) origin/main
+#    Capture the branch name ONCE — do not recompute $(date) in later steps, or a
+#    run that crosses midnight will name a branch that doesn't exist.
+SYNC_BRANCH="upstream-sync-$(date +%Y%m%d)"
+git checkout -b "$SYNC_BRANCH" origin/main
 
-# 4. Merge upstream changes, auto-resolve conflicts with upstream version
+# 4. Merge upstream framework updates. Customer paths are held to the customer's
+#    version by the merge=ours guardrail (Setup); -X theirs takes upstream for the rest.
 git merge upstream/main -X theirs
 ```
 
@@ -135,13 +178,28 @@ If `pipelines/starters/` files appear after the merge (upstream has them, custom
 git rm -r --cached pipelines/starters/
 ```
 
-Then commit and open the PR:
+**Before committing, run the safety gate — the diff must contain no customer-owned files:**
+
+```bash
+if ! changed=$(git diff --name-only origin/main); then
+  echo "STOP — could not compute the diff; investigate before opening the PR."
+elif printf '%s\n' "$changed" | grep -qE '^(pipelines|bundles)/customers/'; then
+  echo "STOP — customer files changed; fix before opening the PR. See Troubleshooting."
+else
+  echo "OK — no customer files touched."
+fi
+```
+
+If it printed OK, commit and open the PR **against the customer repo** (confirm the `gh` default repo is the customer's, not grp-db). Reuse the `$SYNC_BRANCH` captured in step 3 — don't retype the dated name:
 
 ```bash
 git commit -m "sync upstream main $(date +%Y-%m-%d)"
-git push origin upstream-sync-$(date +%Y%m%d)
-gh pr create --title "sync upstream main $(date +%Y-%m-%d)" --base main
+git push origin "$SYNC_BRANCH"
+gh pr create --repo <customer-org>/sailfish --base main --head "$SYNC_BRANCH" \
+  --title "sync upstream main $(date +%Y-%m-%d)"
 ```
+
+**Before merging the PR, verify in the GitHub UI:** the PR is in the *customer* repo, the base is the customer's `main`, and **Files changed shows only framework updates — zero `pipelines/customers/` or `bundles/customers/` entries.** If any customer file appears (modified, added, or deleted), do **not** merge — see Troubleshooting.
 
 > **Why branch from `origin/main` and not local `main`?**
 > After cloning sailfish, local `main` is based on upstream — not the customer repo. If you create the sync branch from local `main`, the merge will say "already up to date" because it's comparing upstream to upstream. Always start the sync branch from `origin/main`.
@@ -204,6 +262,44 @@ git clean -fd bundles/customers pipelines/customers   # scoped clean — only th
 ```
 
 If the clone is too tangled to salvage, deleting it and re-cloning (setup steps 1–5) gives the same clean result. On a cluster terminal a plain `rm -rf` may fail with `Permission denied` because the files are owned by a different user than your session — use `sudo rm -rf <clone-path>`.
+
+### The PR shows changes to `pipelines/customers/` or `bundles/customers/`
+
+The sync PR should contain **only framework updates** — never customer-owned files. If customer paths appear in the diff, one of two things happened:
+
+**A. The PR is aimed at the wrong repo.** If `gh pr create` defaulted to `grp-db/sailfish` (because the clone was originally made from it), the diff compares your branch against grp-db — which lacks the customer presets — so they show as **additions**. Check the PR URL / `gh pr view --json url,baseRepository`. If it's not the customer repo, **close it** (`gh pr close <n>`) and recreate with `gh pr create --repo <customer-org>/sailfish --base main --head <branch>`. Never merge a PR that would add customer content to grp-db.
+
+**B. `-X theirs` overwrote a customer file** (only possible if a customer path *also* exists upstream and the guardrail wasn't in place — normally it can't, since upstream has no such files). The merge took upstream's side on a customer-owned file. **Do not delete the folders to "fix" this** — that deletes the customer's presets on merge (Golden rule 3). Instead, restore the customer's version from `origin/main` and re-verify:
+
+```bash
+git checkout <your-sync-branch>
+git checkout origin/main -- pipelines/customers/ bundles/customers/   # + any other customer path
+git add -A
+git commit --amend --no-edit
+if ! changed=$(git diff --name-only origin/main); then
+  echo "STILL DIRTY — could not compute the diff; re-check before pushing."
+elif printf '%s\n' "$changed" | grep -qE '^(pipelines|bundles)/customers/'; then
+  echo "STILL DIRTY — customer files still differ from origin."
+else
+  echo "OK — customer files now match origin."
+fi
+git push --force-with-lease origin <your-sync-branch>   # branch only — safe; never main
+```
+
+Then confirm the guardrail is set (`git config merge.ours.driver true` + the `.gitattributes` in the customer repo) so the next sync doesn't hit this again. **To bail out entirely at any point:** `gh pr close <n>` (merges/deletes nothing, reversible), then optionally delete the branch — see below.
+
+### Cancel a sync completely (close the PR, no changes applied)
+
+Closing a PR merges nothing and deletes nothing in either repo — it's fully reversible. To back all the way out:
+
+```bash
+gh pr close <pr-number>                          # or open the PR URL → "Close pull request"
+git checkout main
+git branch -D <your-sync-branch>                 # delete the local branch
+git push origin --delete <your-sync-branch>      # delete the pushed branch (safe — not main)
+```
+
+Your `main` still mirrors upstream and the customer repo is untouched — clean slate to retry.
 
 ### Rotating an expired or invalid `origin` token
 
