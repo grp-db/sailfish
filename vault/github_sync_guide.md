@@ -205,6 +205,24 @@ git clean -fd bundles/customers pipelines/customers   # scoped clean — only th
 
 If the clone is too tangled to salvage, deleting it and re-cloning (setup steps 1–5) gives the same clean result. On a cluster terminal a plain `rm -rf` may fail with `Permission denied` because the files are owned by a different user than your session — use `sudo rm -rf <clone-path>`.
 
+### Rotating an expired or invalid `origin` token
+
+`origin` is set up with a GitHub PAT embedded in the URL (`https://<token>@github.com/<customer-org>/sailfish.git`). When that token expires or is revoked, `git fetch origin` / `git push origin` fail with an authentication error (`remote: Invalid username or password` / `403`). You don't need to re-run the whole setup — just rewrite the `origin` URL with a fresh token using **`set-url`** (not `add` — `origin` already exists):
+
+```bash
+git remote set-url origin https://<new-token>@github.com/<customer-org>/sailfish.git
+
+# verify + confirm the new token works
+git remote -v          # note: this prints the token in plaintext
+git fetch origin
+```
+
+Notes:
+
+- **`set-url` changes an existing remote; `add` creates a new one.** Run `git remote -v` first if unsure — an `origin` line means use `set-url`. To start clean: `git remote remove origin` then `git remote add origin https://<token>@…`.
+- Only `origin` carries a token — `upstream`'s push is `DISABLED`, so it needs no token. If you set a separate push URL, update it too: `git remote set-url --push origin https://<new-token>@…`.
+- The token lives in `.git/config` in plaintext and shows in `git remote -v`. On an ephemeral cluster terminal that's acceptable (wiped on restart) — don't commit or screenshot it. To avoid embedding it, use a plain URL plus a credential helper (`git config credential.helper store`) or a Databricks secret instead.
+
 ---
 
 ## After pushing — update the Databricks workspace
