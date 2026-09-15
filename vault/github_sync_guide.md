@@ -180,6 +180,31 @@ Then re-run the **Sync — Via PR** flow from step 1.
 
 > These two errors usually appear together: the push is rejected (branch behind), then an attempt to merge/pull to catch up fails because an earlier conflicted merge was never completed. `git merge --abort` clears the second error; branching from `origin/main` avoids the first.
 
+### Customer folders (`bundles/customers/`, `pipelines/customers/`) keep causing merge conflicts
+
+This happens when customer commits got merged into your local `main`, so `main` is no longer a pure mirror of upstream and every `git merge upstream/main` collides. The usual cause is running `git pull origin main` or `git merge origin/main` while on local `main` — **never do this.** (A plain `git fetch origin` is safe; it only updates remote-tracking refs and never writes files.) Local `main` in a sync clone must stay a clean mirror of upstream; customer content lives only on `origin` (the customer repo) or on a throwaway sync branch.
+
+To recover, reset local `main` back to a clean copy of upstream (discards the accidental customer merge).
+
+> ⚠️ **Before resetting, confirm the customer work is safe on `origin`.** `git reset --hard` permanently deletes any commit that exists **only** on your local `main` and was never pushed. Verify first — `git log origin/main..main --oneline` should list only the accidental upstream/customer merge, nothing you still need. If it shows customer commits that aren't on `origin` yet, push them to a branch first (`git push origin main:rescue-customer-work`) before you reset.
+
+```bash
+git merge --abort            # only if a merge is currently stuck; skip otherwise
+git fetch upstream origin
+git log origin/main..main --oneline   # SAFETY: review what the reset will discard
+git checkout main
+git reset --hard upstream/main
+```
+
+`reset --hard` deletes the merged-in customer files (tracked in local `main` but absent upstream); the `customers/README.md` placeholders stay because those do exist upstream. If customer files linger as **untracked** afterward (reset never touches untracked files), clear just those paths:
+
+```bash
+git status                                            # confirm what is left untracked
+git clean -fd bundles/customers pipelines/customers   # scoped clean — only these dirs
+```
+
+If the clone is too tangled to salvage, deleting it and re-cloning (setup steps 1–5) gives the same clean result. On a cluster terminal a plain `rm -rf` may fail with `Permission denied` because the files are owned by a different user than your session — use `sudo rm -rf <clone-path>`.
+
 ---
 
 ## After pushing — update the Databricks workspace
