@@ -21,7 +21,7 @@ description: "Okta System Log"
 author: "grp"
 autoloader:
   inputs:
-    - /Volumes/logs/logs/logs/dsl_grp/okta/system_log/  # CHANGE ME: /Volumes/<catalog>/<schema>/raw/okta/system_log/
+    - /Volumes/logs/logs/logs/dsl_grp/okta/system_log/  # CHANGE ME: /Volumes/<catalog>/<schema>/raw/<source>/<sourcetype>/
   format: json
 
 bronze:

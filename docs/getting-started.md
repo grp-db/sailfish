@@ -44,19 +44,25 @@ Gold tables are **not** created automatically. Run the DDL notebook once per cat
 
 ## Step 2 — Land the sample logs in a Volume
 
-Create a schema + Volume for the raw Okta sample, then upload the file shipped in this repo.
-Run the SQL in a notebook or the SQL editor:
+Create the landing Volume for the raw Okta sample (and the schema its bronze/silver tables
+will use in Step 4), then upload the file shipped in this repo. Run the SQL in a notebook
+or the SQL editor:
 
 ```sql
+-- landing area for raw files: a `raw` Volume in a landing schema,
+-- holding <source>/<sourcetype>/ folders
+CREATE SCHEMA IF NOT EXISTS sailfish.landing;
+CREATE VOLUME IF NOT EXISTS sailfish.landing.raw;
+
+-- schema for this source's bronze/silver tables (Step 4)
 CREATE SCHEMA IF NOT EXISTS sailfish.okta;
-CREATE VOLUME IF NOT EXISTS sailfish.okta.raw;
 ```
 
 Upload the bundled sample (`raw_logs/okta/system_log/sample.json`) from the repo root:
 
 ```bash
 databricks fs cp raw_logs/okta/system_log/sample.json \
-  dbfs:/Volumes/sailfish/okta/raw/okta/system_log/sample.json --profile <profile>
+  dbfs:/Volumes/sailfish/landing/raw/okta/system_log/sample.json --profile <profile>
 ```
 
 ---
@@ -69,7 +75,7 @@ and set the Auto Loader input to the Volume folder from Step 2:
 ```yaml
 autoloader:
   inputs:
-    - /Volumes/sailfish/okta/raw/okta/system_log/   # where you uploaded sample.json
+    - /Volumes/sailfish/landing/raw/okta/system_log/   # where you uploaded sample.json
   format: json
 ```
 
