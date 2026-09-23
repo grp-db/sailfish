@@ -12,13 +12,15 @@ Sailfish *(Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure
 - `pipelines/templates/preset.yaml` — Annotated scaffold for new presets
 - `bundles/` — Declarative Automation Bundle definitions for deployment
 - `ocsf/` — Ready-made OCSF field lists for all 25 event classes; `extensions/` subfolder for customer DDL extensions
+- `docs/getting-started.md`, `docs/best-practices.md` — onboarding walkthrough and preset best-practices guide
 - `docs/sailfish_features/` — Architecture overview and advanced deployment configuration
+- `docs/schemas/` — **Single source of truth** for the 25 OCSF gold table schemas (one `.md` per class + README); spliced into the DDL notebook by `vault/schema_lib.py`
 - `docs/ocsf_ddl_fields/` — DDL and field reference for common OCSF structs (metadata, endpoint, ids, cloud, connection_info, traffic, enrichments, IAM)
 - `notebooks/explorer/` — Interactive preset development and testing (`preset_explorer.py`)
 - `notebooks/agent/` — Foundation-model-powered preset agent (`preset_agent.py`)
 - `notebooks/profiler/` — Pipeline validation notebook (`pipeline_profiler.py`): schema diff, data profile, E2E sample run, OCSF coverage
-- `notebooks/ddl/` — OCSF table DDL and customer DDL extension support (`create_ocsf_tables.py`)
-- `vault/` — Preset validators, template sync scripts, source-lookup utilities, internal guides
+- `notebooks/ddl/` — OCSF table DDL and customer DDL extension support (`create_ocsf_tables.py`); the DDL is generated from `docs/schemas/` — edit the schema docs, not the notebook directly
+- `vault/` — Preset validators, template sync scripts, source-lookup utilities, internal guides, and `schema_lib.py` (schema governance: `sync` splices `docs/schemas/` into the DDL notebook, `check` verifies they stay in sync in CI)
 - `.agents/skills/sailfish/` — AI skill bundle (SKILL.md + 9 reference files) covering all aspects of preset development
 - `raw_logs/` — Sample log files for testing presets
 
