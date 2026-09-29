@@ -117,5 +117,6 @@ See `.agents/skills/sailfish/references/9-data-policy.md` (Pattern B) for the fu
 | `vscode_databricks_setup.md` | Local-laptop VS Code + Databricks CLI setup (macOS & Windows) |
 | `databrickscfg.template` | `~/.databrickscfg` template — per-workspace service-principal (M2M) profiles for dev/stg/prd, with DEFAULT pinned to dev |
 | `run_sdp_from_cli.md` | Operating an SDP pipeline from the CLI — start/stop/monitor/refresh a run, `bundle run` vs `pipelines start-update`, SP ownership |
+| `perf_cost_analysis.md` | Proving value with SQL — liquid-clustering data-skipping benchmarks (`system.query.history`: `pruned_files`/`read_bytes`) and serverless-vs-classic cost analysis (`system.billing.*`; why EC2-vs-DBU is the wrong comparison) |
 | `Sailfish_Primer.html` | Customer-facing primer (HTML) |
 | `Sailfish · DSL Lite — Cybersecurity Data Engineering & Agentic AI Accelerator.pdf` | Customer-facing deck (PDF) |
