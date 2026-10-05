@@ -64,7 +64,7 @@ _COMMON_COMMENTS = {
     "action":           "The action taken by the system or policy (e.g., Allowed, Denied).",
     "action_id":        "The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other.",
     "disposition":      "The disposition name describing the outcome (e.g., Detected, Blocked, Allowed, Remediated).",
-    "disposition_id":   "The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 10=Detected, 99=Other.",
+    "disposition_id":   "The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 15=Detected, 99=Other.",
     "message":          "Human-readable description of the event.",
     "activity_name":    "The activity name describing what occurred, normalized from activity_id.",
     "activity_id":      "The activity type ID; values are OCSF class-specific (see schema.ocsf.io for the specific class).",
@@ -204,6 +204,22 @@ _COMMON_COMMENTS = {
     "server_hassh":      "The HASSH fingerprint of the SSH server: algorithm string (KEx;cipher;mac;compression) and fingerprint hash.",
 }
 
+# Finding classes use a finding-lifecycle status_id (New / In Progress / ...), not the event
+# outcome (Success / Failure) in _COMMON_COMMENTS. These override the common entries per table.
+_FINDING_STATUS = {
+    "status":    "The finding status name (e.g., New, In Progress, Suppressed, Resolved).",
+    "status_id": "The finding status ID: 0=Unknown, 1=New, 2=In Progress, 3=Suppressed, 4=Resolved, 5=Archived, 6=Deleted, 99=Other.",
+}
+_TABLE_OVERRIDES = {
+    "detection_finding":     _FINDING_STATUS,
+    "vulnerability_finding": _FINDING_STATUS,
+    "data_security_finding": _FINDING_STATUS,
+    "incident_finding": {
+        "status":    "The incident status name (e.g., New, In Progress, On Hold, Resolved, Closed).",
+        "status_id": "The incident status ID: 0=Unknown, 1=New, 2=In Progress, 3=On Hold, 4=Resolved, 5=Closed, 99=Other.",
+    },
+}
+
 # COMMAND ----------
 
 def _q(s):
@@ -216,7 +232,7 @@ print(f"Updating column comments across {len(_ALL_OCSF_TABLES)} tables...\n")
 for tbl in sorted(_ALL_OCSF_TABLES):
     fq = f"`{_cat}`.`{_gold}`.{tbl}"
     print(f"── {tbl}")
-    for fname, comment in _COMMON_COMMENTS.items():
+    for fname, comment in {**_COMMON_COMMENTS, **_TABLE_OVERRIDES.get(tbl, {})}.items():
         try:
             spark.sql(f"ALTER TABLE {fq} ALTER COLUMN {fname} COMMENT '{_q(comment)}'")
             print(f"     {fname}")

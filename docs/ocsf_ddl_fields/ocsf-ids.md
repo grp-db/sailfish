@@ -17,6 +17,8 @@ Quick reference for OCSF `*_id` fields used across tables. Use when mapping or d
 | 0 | Unknown |
 | 1 | Allowed |
 | 2 | Denied (or Blocked) |
+| 3 | Observed |
+| 4 | Modified |
 | 99 | Other |
 
 ### user.type_id
@@ -36,11 +38,40 @@ An application / service principal / service account → `4` (Service) or `3` (S
 
 ### status_id
 
+Event classes (System, IAM, Network, Application Activity):
+
 | ID | Name |
 |----|------|
 | 0 | Unknown |
 | 1 | Success |
 | 2 | Failure |
+| 99 | Other |
+
+Finding classes use a finding-lifecycle `status_id` instead — **not** Success/Failure.
+
+Detection Finding (2004), Vulnerability Finding (2002), Data Security Finding (2006):
+
+| ID | Name |
+|----|------|
+| 0 | Unknown |
+| 1 | New |
+| 2 | In Progress |
+| 3 | Suppressed |
+| 4 | Resolved |
+| 5 | Archived |
+| 6 | Deleted |
+| 99 | Other |
+
+Incident Finding (2005):
+
+| ID | Name |
+|----|------|
+| 0 | Unknown |
+| 1 | New |
+| 2 | In Progress |
+| 3 | On Hold |
+| 4 | Resolved |
+| 5 | Closed |
 | 99 | Other |
 
 ### severity_id
@@ -73,6 +104,23 @@ Used in Network Activity, Authentication, File Activity, Process Activity, and o
 | 8 | Approved |
 | 9 | Restored |
 | 10 | Exonerated |
+| 11 | Corrected |
+| 12 | Partially Corrected |
+| 13 | Uncorrected |
+| 14 | Delayed |
+| 15 | Detected |
+| 16 | No Action |
+| 17 | Logged |
+| 18 | Tagged |
+| 19 | Alert |
+| 20 | Count |
+| 21 | Reset |
+| 22 | Captcha |
+| 23 | Challenge |
+| 24 | Access Revoked |
+| 25 | Rejected |
+| 26 | Unauthorized |
+| 27 | Error |
 | 99 | Other |
 
 ---

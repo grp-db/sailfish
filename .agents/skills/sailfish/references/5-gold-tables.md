@@ -241,7 +241,7 @@ Core fields:
 | `status_detail` | STRING | Status details |
 | `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 99=Other |
 | `action` | STRING | Action name |
-| `disposition_id` | INT | 0=Unknown, 1=Allowed, 2=Blocked, 10=Detected, 17=Logged |
+| `disposition_id` | INT | 0=Unknown, 1=Allowed, 2=Blocked, 15=Detected, 17=Logged |
 | `disposition` | STRING | Disposition name |
 | `start_time` | TIMESTAMP | Connection start time |
 | `end_time` | TIMESTAMP | Connection end time |

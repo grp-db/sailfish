@@ -17,7 +17,7 @@
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   time TIMESTAMP COMMENT 'The DNS query time (required field)',
   action STRING COMMENT 'The action taken (e.g., Allowed, Blocked for DNS filtering)',
-  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied/Blocked, 99=Other',
+  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
   activity STRING COMMENT 'The DNS activity name (e.g., Query, Response). Normalized value based on activity_id.',
   activity_id INT COMMENT 'The DNS activity ID: 0=Unknown, 1=Query (DNS request), 2=Response (DNS reply), 99=Other',
   activity_name STRING COMMENT 'The DNS activity name (e.g., Query, Response)',

@@ -84,7 +84,7 @@ gold:
 
       # Disposition & action
       - name: disposition_id
-        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 10=Detected, 17=Logged, 19=Alert
+        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 15=Detected, 17=Logged, 19=Alert
       - name: disposition
         expr:
       - name: action_id

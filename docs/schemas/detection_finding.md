@@ -30,7 +30,7 @@
   confidence_score INT COMMENT 'Numerical confidence score (0-100) from the detection source',
   device STRUCT<created_time: TIMESTAMP, desc: STRING, domain: STRING, groups: ARRAY<STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>>, hostname: STRING, ip: STRING, is_compliant: BOOLEAN, is_managed: BOOLEAN, is_personal: BOOLEAN, is_trusted: BOOLEAN, name: STRING, region: STRING, risk_level: STRING, risk_level_id: INT, risk_score: INT, subnet: STRING, type: STRING, type_id: INT, uid: STRING> COMMENT 'The device where the detection occurred',
   disposition STRING COMMENT 'The disposition name (e.g., Detected, Blocked, Quarantined)',
-  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 10=Detected, 17=Logged, 19=Alert',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 15=Detected, 17=Logged, 19=Alert',
   end_time TIMESTAMP COMMENT 'The end time of the detection window',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel or GeoIP',
   evidences ARRAY<VARIANT> COMMENT 'Evidence artifacts supporting the detection (rules matched, indicators triggered)',

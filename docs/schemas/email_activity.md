@@ -28,7 +28,7 @@
   direction STRING COMMENT 'The email direction name (e.g., Inbound, Outbound, Internal)',
   direction_id INT COMMENT 'The email direction ID: 0=Unknown, 1=Inbound, 2=Outbound, 3=Internal, 99=Other',
   disposition STRING COMMENT 'The disposition name (e.g., Delivered, Blocked, Quarantined, Dropped)',
-  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed/Delivered, 2=Blocked, 3=Quarantined, 5=Deleted, 6=Dropped, 99=Other',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 5=Deleted, 6=Dropped, 99=Other',
   dst_endpoint STRUCT<domain: STRING, hostname: STRING, instance_uid: STRING, interface_name: STRING, interface_uid: STRING, ip: STRING, name: STRING, port: INT, svc_name: STRING, type: STRING, type_id: INT, uid: STRING, location: STRUCT<city: STRING, continent: STRING, country: STRING, lat: FLOAT, long: FLOAT, postal_code: STRING, region: STRING>, mac: STRING, subnet_uid: STRING, vpc_uid: STRING, zone: STRING> COMMENT 'The destination mail server (MTA) that received the email',
   email STRUCT<to: STRING> COMMENT 'The email details: recipient address, subject, sender, attachments, and security headers',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from email reputation, URL scanning, or threat intel',

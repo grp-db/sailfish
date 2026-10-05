@@ -59,7 +59,7 @@ extend_all_tables:
 
   # Optionally override comments on existing base columns (no schema change).
   # update_comments:
-  #   severity_id: "Customer severity scale: 1=Low 2=Medium 3=High 4=Critical"
+  #   message: "Customer: event summary — may contain PII, restricted access"
 
 
 # ── 2. extend_tables ─────────────────────────────────────────────────────────
@@ -99,7 +99,7 @@ extend_tables:
 
     # Override comments on existing columns without changing types.
     update_comments:
-      severity_id: "Customer severity scale: 1=Low 2=Medium 3=High 4=Critical"
+      message: "Customer: event summary — may contain PII, restricted access"
 
   account_change:
     add_fields:
