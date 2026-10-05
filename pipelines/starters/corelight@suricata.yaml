@@ -1,0 +1,487 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DISCLAIMER: This preset is a starting point and is subject to change. Validate
+# every layer against your own data before production use:
+#   • Bronze — the source format (file type, delivery method) may differ from what
+#     this preset assumes.
+#   • Silver — the raw schema and data structure can vary by vendor log version.
+#   • Gold  — OCSF field mappings are subject to change; verify against the
+#     current OCSF schema.
+# Consult the vendor's log documentation to confirm which log format/version you
+# have, and use AI agents such as Databricks Genie to help verify format, schema,
+# and mapping correctness.
+# ═══════════════════════════════════════════════════════════════════════════════
+# Corelight Suricata alerts (suricata_corelight.log) → OCSF Detection Finding
+# Format: JSON (one record per line) exported by a Corelight sensor (JSON over S3 / Kafka / HTTP / syslog)
+# Covers: Suricata IDS rule matches enriched by Corelight with the Zeek connection context
+#         (uid, community_id, conn 5-tuple) and, when enabled, endpoint / vulnerable-host enrichment.
+#         Built from documentation only — no customer samples were available. Field list from
+#         Corelight's official ECS mapping (github.com/corelight/ecs-mapping: common-main and
+#         suricata_corelight pipelines) and a published suricata_corelight sample event.
+#         Corelight's JSON writer emits flat Zeek-style dotted keys ("id.orig_h", "alert.signature");
+#         silver also reads the nested EVE-style form (alert: {signature: ...}) so either export works.
+#         `ts` may be ISO 8601 ("2020-04-20T18:47:54.339051Z") or epoch seconds (Zeek default) —
+#         bronze accepts both.
+#         Pivot to other Corelight/Zeek logs on metadata.correlation_uid (= conn uid) or community_id.
+#         This preset expects only suricata_corelight records in its prefix. If the sensor exports
+#         several logs to one path, add a silver filter on _path = 'suricata_corelight'.
+#         Corelight can also export native Suricata EVE JSON (suricata_eve) — a different schema
+#         (timestamp, src_ip, dest_ip, event_type …); see aws@network_firewall for an EVE pattern.
+# Suricata EVE alert format: https://docs.suricata.io/en/latest/output/eve/eve-json-format.html
+# Corelight ECS mapping:     https://github.com/corelight/ecs-mapping
+
+name: corelight_suricata
+title: "Corelight Suricata Alerts"
+description: "Corelight sensor Suricata IDS alerts (suricata_corelight) with Zeek connection context"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/corelight/suricata/   # CHANGE ME
+  format: json
+
+bronze:
+  name: corelight_suricata_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  # suri_id identifies one Suricata alert instance (uid is per connection and repeats across alerts)
+  eventId: "try_variant_get(data, '$.suri_id', 'STRING')"
+  preTransform:
+    -
+      - CAST('corelight' AS STRING) AS source
+      - CAST('suricata' AS STRING) AS sourcetype
+      # epoch seconds first (try_variant_get to DOUBLE is NULL for an ISO string), then ISO 8601
+      - >-
+        COALESCE(
+          timestamp_seconds(try_variant_get(data, '$.ts', 'DOUBLE')),
+          TRY_CAST(try_variant_get(data, '$.ts', 'STRING') AS TIMESTAMP)
+        ) AS time
+      - "data"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                     #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: corelight_suricata_silver
+      clusterBy: [time]
+      filter: data IS NOT NULL
+      fields:
+        # ------------ Corelight log envelope ------------
+        - name: _path
+          expr: >-
+            try_variant_get(data, "$._path", 'STRING')
+        - name: _system_name
+          expr: >-
+            try_variant_get(data, "$._system_name", 'STRING')
+        - name: _write_ts
+          expr: >-
+            try_variant_get(data, "$._write_ts", 'STRING')
+        # ------------ Connection identity (shared with conn.log — pivot on uid / community_id) ------------
+        - name: uid
+          expr: >-
+            try_variant_get(data, "$.uid", 'STRING')
+        - name: community_id
+          expr: >-
+            try_variant_get(data, "$.community_id", 'STRING')
+        - name: id_orig_h
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.orig_h']", 'STRING'), try_variant_get(data, "$.id.orig_h", 'STRING'))
+        - name: id_orig_p
+          expr: >-
+            COALESCE(TRY_CAST(try_variant_get(data, "$['id.orig_p']", 'STRING') AS INT), TRY_CAST(try_variant_get(data, "$.id.orig_p", 'STRING') AS INT))
+        - name: id_resp_h
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.resp_h']", 'STRING'), try_variant_get(data, "$.id.resp_h", 'STRING'))
+        - name: id_resp_p
+          expr: >-
+            COALESCE(TRY_CAST(try_variant_get(data, "$['id.resp_p']", 'STRING') AS INT), TRY_CAST(try_variant_get(data, "$.id.resp_p", 'STRING') AS INT))
+        - name: vlan
+          expr: >-
+            TRY_CAST(try_variant_get(data, "$.vlan", 'STRING') AS INT)
+        - name: vlan_inner
+          expr: >-
+            TRY_CAST(try_variant_get(data, "$.vlan_inner", 'STRING') AS INT)
+        # ------------ Corelight endpoint enrichment (id.*_ep_* — populated when Known Entities / EDR enrichment is enabled) ------------
+        - name: id_orig_ep_status
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.orig_ep_status']", 'STRING'), try_variant_get(data, "$.id.orig_ep_status", 'STRING'))
+        - name: id_orig_ep_uid
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.orig_ep_uid']", 'STRING'), try_variant_get(data, "$.id.orig_ep_uid", 'STRING'))
+        - name: id_orig_ep_cid
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.orig_ep_cid']", 'STRING'), try_variant_get(data, "$.id.orig_ep_cid", 'STRING'))
+        - name: id_orig_ep_source
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.orig_ep_source']", 'STRING'), try_variant_get(data, "$.id.orig_ep_source", 'STRING'))
+        - name: id_resp_ep_status
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.resp_ep_status']", 'STRING'), try_variant_get(data, "$.id.resp_ep_status", 'STRING'))
+        - name: id_resp_ep_uid
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.resp_ep_uid']", 'STRING'), try_variant_get(data, "$.id.resp_ep_uid", 'STRING'))
+        - name: id_resp_ep_cid
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.resp_ep_cid']", 'STRING'), try_variant_get(data, "$.id.resp_ep_cid", 'STRING'))
+        - name: id_resp_ep_source
+          expr: >-
+            COALESCE(try_variant_get(data, "$['id.resp_ep_source']", 'STRING'), try_variant_get(data, "$.id.resp_ep_source", 'STRING'))
+        # ------------ Suricata alert ------------
+        - name: suri_id
+          expr: >-
+            try_variant_get(data, "$.suri_id", 'STRING')
+        - name: service
+          expr: >-
+            try_variant_get(data, "$.service", 'STRING')
+        - name: flow_id
+          expr: >-
+            TRY_CAST(try_variant_get(data, "$.flow_id", 'STRING') AS BIGINT)
+        - name: tx_id
+          expr: >-
+            TRY_CAST(try_variant_get(data, "$.tx_id", 'STRING') AS BIGINT)
+        - name: alert_action
+          expr: >-
+            COALESCE(try_variant_get(data, "$['alert.action']", 'STRING'), try_variant_get(data, "$.alert.action", 'STRING'))
+        - name: alert_gid
+          expr: >-
+            COALESCE(TRY_CAST(try_variant_get(data, "$['alert.gid']", 'STRING') AS INT), TRY_CAST(try_variant_get(data, "$.alert.gid", 'STRING') AS INT))
+        - name: alert_signature_id
+          expr: >-
+            COALESCE(TRY_CAST(try_variant_get(data, "$['alert.signature_id']", 'STRING') AS BIGINT), TRY_CAST(try_variant_get(data, "$.alert.signature_id", 'STRING') AS BIGINT))
+        - name: alert_rev
+          expr: >-
+            COALESCE(TRY_CAST(try_variant_get(data, "$['alert.rev']", 'STRING') AS INT), TRY_CAST(try_variant_get(data, "$.alert.rev", 'STRING') AS INT))
+        - name: alert_signature
+          expr: >-
+            COALESCE(try_variant_get(data, "$['alert.signature']", 'STRING'), try_variant_get(data, "$.alert.signature", 'STRING'))
+        - name: alert_category
+          expr: >-
+            COALESCE(try_variant_get(data, "$['alert.category']", 'STRING'), try_variant_get(data, "$.alert.category", 'STRING'))
+        - name: alert_severity
+          expr: >-
+            COALESCE(TRY_CAST(try_variant_get(data, "$['alert.severity']", 'STRING') AS INT), TRY_CAST(try_variant_get(data, "$.alert.severity", 'STRING') AS INT))
+        - name: alert_metadata
+          expr: >-
+            COALESCE(COALESCE(try_variant_get(data, "$['alert.metadata']", 'ARRAY<STRING>'), split(NULLIF(try_variant_get(data, "$['alert.metadata']", 'STRING'), ''), ',')), flatten(transform(map_entries(try_variant_get(data, "$.alert.metadata", 'MAP<STRING, ARRAY<STRING>>')), e -> transform(e.value, v -> concat(e.key, ':', v)))))
+        - name: metadata
+          expr: >-
+            try_variant_get(data, "$.metadata", 'VARIANT')
+        - name: payload
+          expr: >-
+            try_variant_get(data, "$.payload", 'STRING')
+        - name: pcap_cnt
+          expr: >-
+            TRY_CAST(try_variant_get(data, "$.pcap_cnt", 'STRING') AS BIGINT)
+        - name: retries
+          expr: >-
+            TRY_CAST(try_variant_get(data, "$.retries", 'STRING') AS INT)
+        # ------------ Vulnerable-host enrichment (populated when Corelight vulnerability enrichment is enabled) ------------
+        - name: orig_vulnerable_host_hostname
+          expr: >-
+            COALESCE(try_variant_get(data, "$['orig_vulnerable_host.hostname']", 'STRING'), try_variant_get(data, "$.orig_vulnerable_host.hostname", 'STRING'))
+        - name: orig_vulnerable_host_os_version
+          expr: >-
+            COALESCE(try_variant_get(data, "$['orig_vulnerable_host.os_version']", 'STRING'), try_variant_get(data, "$.orig_vulnerable_host.os_version", 'STRING'))
+        - name: orig_vulnerable_host_cid
+          expr: >-
+            COALESCE(try_variant_get(data, "$['orig_vulnerable_host.cid']", 'STRING'), try_variant_get(data, "$.orig_vulnerable_host.cid", 'STRING'))
+        - name: orig_vulnerable_host_criticality
+          expr: >-
+            COALESCE(try_variant_get(data, "$['orig_vulnerable_host.criticality']", 'STRING'), try_variant_get(data, "$.orig_vulnerable_host.criticality", 'STRING'))
+        - name: orig_vulnerable_host_cvs
+          expr: >-
+            COALESCE(try_variant_get(data, "$['orig_vulnerable_host.cvs']", 'VARIANT'), try_variant_get(data, "$.orig_vulnerable_host.cvs", 'VARIANT'))
+        - name: orig_vulnerable_host_source
+          expr: >-
+            COALESCE(try_variant_get(data, "$['orig_vulnerable_host.source']", 'STRING'), try_variant_get(data, "$.orig_vulnerable_host.source", 'STRING'))
+        - name: orig_vulnerable_host_uid
+          expr: >-
+            COALESCE(try_variant_get(data, "$['orig_vulnerable_host.uid']", 'STRING'), try_variant_get(data, "$.orig_vulnerable_host.uid", 'STRING'))
+        - name: resp_vulnerable_host_hostname
+          expr: >-
+            COALESCE(try_variant_get(data, "$['resp_vulnerable_host.hostname']", 'STRING'), try_variant_get(data, "$.resp_vulnerable_host.hostname", 'STRING'))
+        - name: resp_vulnerable_host_os_version
+          expr: >-
+            COALESCE(try_variant_get(data, "$['resp_vulnerable_host.os_version']", 'STRING'), try_variant_get(data, "$.resp_vulnerable_host.os_version", 'STRING'))
+        - name: resp_vulnerable_host_cid
+          expr: >-
+            COALESCE(try_variant_get(data, "$['resp_vulnerable_host.cid']", 'STRING'), try_variant_get(data, "$.resp_vulnerable_host.cid", 'STRING'))
+        - name: resp_vulnerable_host_criticality
+          expr: >-
+            COALESCE(try_variant_get(data, "$['resp_vulnerable_host.criticality']", 'STRING'), try_variant_get(data, "$.resp_vulnerable_host.criticality", 'STRING'))
+        - name: resp_vulnerable_host_cvs
+          expr: >-
+            COALESCE(try_variant_get(data, "$['resp_vulnerable_host.cvs']", 'VARIANT'), try_variant_get(data, "$.resp_vulnerable_host.cvs", 'VARIANT'))
+        - name: resp_vulnerable_host_source
+          expr: >-
+            COALESCE(try_variant_get(data, "$['resp_vulnerable_host.source']", 'STRING'), try_variant_get(data, "$.resp_vulnerable_host.source", 'STRING'))
+        - name: resp_vulnerable_host_uid
+          expr: >-
+            COALESCE(try_variant_get(data, "$['resp_vulnerable_host.uid']", 'STRING'), try_variant_get(data, "$.resp_vulnerable_host.uid", 'STRING'))
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                       #
+# --------------------------------------------------------------------------- #
+
+gold:
+  # ==========================================================================
+  # DETECTION FINDING — Suricata rule matches (class_uid 2004)
+  # Detection Finding has no dst_endpoint: the responder IP / port are kept in unmapped and observables.
+  # ==========================================================================
+  - name: detection_finding
+    flow_name: detection_finding_suricata
+    input: corelight_suricata_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: is_alert
+        expr: CAST(TRUE AS BOOLEAN)
+      # ------------ Severity ------------
+      # Prefer the rule's signature_severity metadata keyword (ET rulesets: Critical / Major / Minor /
+      # Informational). Otherwise use the Suricata classtype priority in alert.severity, where 1 is the
+      # most severe (classification.config ships priorities 1–4).
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN lower(try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'signature_severity:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1)) = 'critical'      THEN 5
+            WHEN lower(try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'signature_severity:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1)) = 'major'         THEN 4
+            WHEN lower(try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'signature_severity:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1)) = 'minor'         THEN 2
+            WHEN lower(try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'signature_severity:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1)) = 'informational' THEN 1
+            WHEN alert_severity = 1  THEN 4
+            WHEN alert_severity = 2  THEN 3
+            WHEN alert_severity = 3  THEN 2
+            WHEN alert_severity >= 4 THEN 1
+            ELSE 0
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 5 THEN 'Critical'
+            WHEN 4 THEN 'High'
+            WHEN 3 THEN 'Medium'
+            WHEN 2 THEN 'Low'
+            WHEN 1 THEN 'Informational'
+            ELSE 'Unknown'
+          END
+      # ------------ Status (finding lifecycle) ------------
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: New
+      # ------------ Action / Disposition ------------
+      # alert.action: allowed (IDS / pass-through — the sensor is passive) or blocked (IPS drop).
+      # A passive alert is a detection: disposition Detected unless the traffic was actually blocked.
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN lower(alert_action) = 'allowed'                THEN 1
+            WHEN lower(alert_action) IN ('blocked', 'drop')     THEN 2
+            WHEN alert_action IS NOT NULL                       THEN 99
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Denied'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE action_id
+            WHEN 2 THEN 2
+            ELSE 15
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE disposition_id
+            WHEN 2  THEN 'Blocked'
+            WHEN 15 THEN 'Detected'
+            ELSE 'Unknown'
+          END
+      # ------------ Confidence — ET rule metadata keyword "confidence:<High|Medium|Low>" ------------
+      - name: confidence_id
+        expr: |
+          CAST(CASE lower(try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'confidence:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1))
+            WHEN 'high'   THEN 3
+            WHEN 'medium' THEN 2
+            WHEN 'low'    THEN 1
+            ELSE 0
+          END AS INT)
+      - name: confidence
+        expr: |
+          CASE confidence_id
+            WHEN 3 THEN 'High'
+            WHEN 2 THEN 'Medium'
+            WHEN 1 THEN 'Low'
+            ELSE 'Unknown'
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(alert_signature, concat('Suricata sid ', COALESCE(CAST(alert_signature_id AS STRING), 'unknown'))),
+            ' — ', COALESCE(id_orig_h, ''), ':', COALESCE(CAST(id_orig_p AS STRING), ''),
+            ' -> ', COALESCE(id_resp_h, ''), ':', COALESCE(CAST(id_resp_p AS STRING), ''),
+            CASE WHEN service IS NOT NULL THEN concat(' (', service, ')') ELSE '' END)
+      # ------------ Finding info ------------
+      - name: finding_info.uid
+        expr: COALESCE(suri_id, uid)
+      - name: finding_info.title
+        expr: COALESCE(alert_signature, concat('Suricata sid ', CAST(alert_signature_id AS STRING)))
+      - name: finding_info.desc
+        expr: |
+          concat_ws(' ',
+            CASE WHEN alert_category IS NOT NULL THEN concat('category=', alert_category) END,
+            CASE WHEN alert_signature_id IS NOT NULL
+              THEN concat('sid=', CAST(alert_gid AS STRING), ':', CAST(alert_signature_id AS STRING), ':', CAST(alert_rev AS STRING)) END,
+            CASE WHEN service IS NOT NULL THEN concat('service=', service) END)
+      - name: finding_info.analytic.name
+        from: alert_signature
+      - name: finding_info.analytic.uid
+        expr: CAST(alert_signature_id AS STRING)
+      - name: finding_info.analytic.category
+        from: alert_category
+      - name: finding_info.analytic.version
+        expr: CAST(alert_rev AS STRING)
+      - name: finding_info.analytic.type
+        literal: Rule
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      # MITRE ATT&CK from rule metadata (mitre_technique_id / _name, mitre_tactic_id / _name keywords).
+      # One attack entry per technique; a dotted id (T1071.001) is split into technique + sub-technique.
+      - name: finding_info.attacks
+        expr: |
+          CASE WHEN size(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_technique_id:%'), x -> trim(substring(x, instr(x, ':') + 1)))) > 0 OR try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_tactic_id:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1) IS NOT NULL THEN
+            transform(
+              CASE WHEN size(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_technique_id:%'), x -> trim(substring(x, instr(x, ':') + 1)))) > 0 THEN transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_technique_id:%'), x -> trim(substring(x, instr(x, ':') + 1))) ELSE array(CAST(NULL AS STRING)) END,
+              (t, i) -> named_struct(
+                'sub_technique', CASE WHEN t LIKE '%.%' THEN named_struct(
+                    'name',    try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_technique_name:%'), x -> trim(substring(x, instr(x, ':') + 1))), i + 1),
+                    'uid',     upper(t),
+                    'src_url', concat('https://attack.mitre.org/techniques/', replace(upper(t), '.', '/'), '/'))
+                  ELSE CAST(NULL AS STRUCT<name: STRING, uid: STRING, src_url: STRING>) END,
+                'tactic', CASE WHEN try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_tactic_id:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1) IS NOT NULL THEN named_struct(
+                    'name',    try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_tactic_name:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1),
+                    'uid',     upper(try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_tactic_id:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1)),
+                    'src_url', concat('https://attack.mitre.org/tactics/', upper(try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_tactic_id:%'), x -> trim(substring(x, instr(x, ':') + 1))), 1)), '/'))
+                  ELSE CAST(NULL AS STRUCT<name: STRING, uid: STRING, src_url: STRING>) END,
+                'tactics', CAST(NULL AS ARRAY<STRUCT<name: STRING, uid: STRING, src_url: STRING>>),
+                'technique', CASE WHEN t IS NOT NULL THEN named_struct(
+                    'name',    CASE WHEN t LIKE '%.%' THEN CAST(NULL AS STRING) ELSE try_element_at(transform(filter(alert_metadata, x -> lower(x) LIKE 'mitre_technique_name:%'), x -> trim(substring(x, instr(x, ':') + 1))), i + 1) END,
+                    'uid',     upper(substring_index(t, '.', 1)),
+                    'src_url', concat('https://attack.mitre.org/techniques/', upper(substring_index(t, '.', 1)), '/'))
+                  ELSE CAST(NULL AS STRUCT<name: STRING, uid: STRING, src_url: STRING>) END,
+                'version', CAST(NULL AS STRING)))
+          END
+      # ------------ Source endpoint (connection originator) ------------
+      - name: src_endpoint.ip
+        from: id_orig_h
+      - name: src_endpoint.port
+        from: id_orig_p
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Corelight
+      - name: metadata.product.vendor_name
+        literal: Corelight
+      - name: metadata.log_provider
+        literal: corelight
+      - name: metadata.log_name
+        literal: suricata
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "corelight@suricata:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        from: suri_id
+      # Zeek connection uid — joins this alert to conn / http / dns / tls / files logs for the same session
+      - name: metadata.correlation_uid
+        from: uid
+      - name: metadata.event_code
+        expr: CAST(alert_signature_id AS STRING)
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip',            'type', 'IP Address', 'value', id_orig_h),
+            named_struct('name', 'unmapped.id_resp_h',         'type', 'IP Address', 'value', id_resp_h),
+            named_struct('name', 'unmapped.resp_vulnerable_host_hostname', 'type', 'Hostname', 'value', resp_vulnerable_host_hostname),
+            named_struct('name', 'unmapped.orig_vulnerable_host_hostname', 'type', 'Hostname', 'value', orig_vulnerable_host_hostname)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      # unmapped = every silver field not placed in an OCSF column above
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            '_path',                            _path,
+            '_system_name',                     _system_name,
+            '_write_ts',                        _write_ts,
+            'community_id',                     community_id,
+            'id_resp_h',                        id_resp_h,
+            'id_resp_p',                        id_resp_p,
+            'vlan',                             vlan,
+            'vlan_inner',                       vlan_inner,
+            'id_orig_ep_status',                id_orig_ep_status,
+            'id_orig_ep_uid',                   id_orig_ep_uid,
+            'id_orig_ep_cid',                   id_orig_ep_cid,
+            'id_orig_ep_source',                id_orig_ep_source,
+            'id_resp_ep_status',                id_resp_ep_status,
+            'id_resp_ep_uid',                   id_resp_ep_uid,
+            'id_resp_ep_cid',                   id_resp_ep_cid,
+            'id_resp_ep_source',                id_resp_ep_source,
+            'service',                          service,
+            'flow_id',                          flow_id,
+            'tx_id',                            tx_id,
+            'alert_gid',                        alert_gid,
+            'alert_severity',                   alert_severity,
+            'alert_metadata',                   alert_metadata,
+            'metadata',                         metadata,
+            'payload',                          payload,
+            'pcap_cnt',                         pcap_cnt,
+            'retries',                          retries,
+            'orig_vulnerable_host_hostname',    orig_vulnerable_host_hostname,
+            'orig_vulnerable_host_os_version',  orig_vulnerable_host_os_version,
+            'orig_vulnerable_host_cid',         orig_vulnerable_host_cid,
+            'orig_vulnerable_host_criticality', orig_vulnerable_host_criticality,
+            'orig_vulnerable_host_cvs',         orig_vulnerable_host_cvs,
+            'orig_vulnerable_host_source',      orig_vulnerable_host_source,
+            'orig_vulnerable_host_uid',         orig_vulnerable_host_uid,
+            'resp_vulnerable_host_hostname',    resp_vulnerable_host_hostname,
+            'resp_vulnerable_host_os_version',  resp_vulnerable_host_os_version,
+            'resp_vulnerable_host_cid',         resp_vulnerable_host_cid,
+            'resp_vulnerable_host_criticality', resp_vulnerable_host_criticality,
+            'resp_vulnerable_host_cvs',         resp_vulnerable_host_cvs,
+            'resp_vulnerable_host_source',      resp_vulnerable_host_source,
+            'resp_vulnerable_host_uid',         resp_vulnerable_host_uid
+          ))
