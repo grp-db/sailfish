@@ -1,0 +1,906 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DISCLAIMER: This preset is a starting point and is subject to change. Validate
+# every layer against your own data before production use:
+#   • Bronze — the source format (file type, delivery method) may differ from what
+#     this preset assumes.
+#   • Silver — the raw schema and data structure can vary by vendor log version.
+#   • Gold  — OCSF field mappings are subject to change; verify against the
+#     current OCSF schema.
+# Consult the vendor's log documentation to confirm which log format/version you
+# have, and use AI agents such as Databricks Genie to help verify format, schema,
+# and mapping correctness.
+# ═══════════════════════════════════════════════════════════════════════════════
+# Zscaler ZIA NSS Web Logs → OCSF HTTP Activity
+# Format: JSON (one record per line) delivered to S3 via a dedicated Zscaler NSS / Cloud NSS feed
+# Covers: Web proxy / URL filtering / cloud app control feed (one record per HTTP transaction)
+#         Silver extracts every field in the Zscaler "NSS Feed Output Format: Web Logs" reference,
+#         including the obfuscated (o*), base64 (b64*) and hex-encoded (e*) variants.
+#         Feed setup — NSS JSON keys are whatever the feed output template names them. This preset
+#         expects a flat template whose keys equal the NSS field names, e.g.
+#           {"time":"%s{time}","epochtime":"%d{epochtime}","login":"%s{login}", ...}
+#         Templates that nest under "event" or rename keys (common SIEM presets) need silver paths updated.
+#         Configure the feed's Feed Escape Character so `"` is hex-encoded — NSS does not JSON-escape field
+#         values (its URL hex encoding only covers control / non-ASCII characters), so a quote in a URL,
+#         user agent, or file name otherwise produces an unparseable line that Auto Loader cannot load.
+#         `eedone` reports whether escape-character encoding was applied to a record.
+#         Standalone alternative to the combined zscaler@zia starter. Do not deploy both — they share the
+#         zscaler_web_silver table name and the same gold flow.
+# NSS feed output format overview: https://help.zscaler.com/zia/documentation-knowledgebase/analytics/nss/nss-feeds/formatting-nss-feeds
+# Web log format: https://help.zscaler.com/zia/nss-feed-output-format-web-logs
+
+name: zscaler_zia_web
+title: "Zscaler ZIA NSS Web Logs"
+description: "Zscaler Internet Access NSS web proxy / URL filtering events"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/zscaler/zia_web/   # CHANGE ME
+  format: json
+
+bronze:
+  name: zscaler_zia_web_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    # epochtime is UTC and unambiguous — prefer it. `time` ("Mon Oct 16 22:55:48 2023") is rendered in
+    # the feed's configured time zone with no offset, so it is only correct as UTC when the feed uses GMT.
+    # DateTimeFormatter does not support E (day-of-week) in to_timestamp: strip the weekday prefix and
+    # collapse the double space NSS pads single-digit days with before parsing.
+    -
+      - CAST('zscaler' AS STRING) AS source
+      - CAST('zia_web' AS STRING) AS sourcetype
+      - >-
+        COALESCE(
+          timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS BIGINT)),
+          try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
+          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP)
+        ) AS time
+      - "data"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                     #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: zscaler_web_silver
+      clusterBy: [time]
+      filter: data IS NOT NULL
+      fields:
+        # ------------ Web log fields ------------
+        - name: tz
+          expr: try_variant_get(data, '$.tz', 'STRING')
+        - name: epochtime
+          expr: TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS BIGINT)
+        - name: login
+          expr: try_variant_get(data, '$.login', 'STRING')
+        - name: dept
+          expr: try_variant_get(data, '$.dept', 'STRING')
+        - name: company
+          expr: try_variant_get(data, '$.company', 'STRING')
+        - name: cloudname
+          expr: try_variant_get(data, '$.cloudname', 'STRING')
+        - name: txn_delay_req
+          expr: TRY_CAST(try_variant_get(data, '$.txn_delay_req', 'STRING') AS BIGINT)
+        - name: txn_delay_resp
+          expr: TRY_CAST(try_variant_get(data, '$.txn_delay_resp', 'STRING') AS BIGINT)
+        - name: throttlereqsize
+          expr: TRY_CAST(try_variant_get(data, '$.throttlereqsize', 'STRING') AS BIGINT)
+        - name: throttlerespsize
+          expr: TRY_CAST(try_variant_get(data, '$.throttlerespsize', 'STRING') AS BIGINT)
+        - name: bwthrottle
+          expr: try_variant_get(data, '$.bwthrottle', 'STRING')
+        - name: bwclassname
+          expr: try_variant_get(data, '$.bwclassname', 'STRING')
+        - name: bwrulename
+          expr: try_variant_get(data, '$.bwrulename', 'STRING')
+        - name: appname
+          expr: try_variant_get(data, '$.appname', 'STRING')
+        - name: appclass
+          expr: try_variant_get(data, '$.appclass', 'STRING')
+        - name: app_risk_score
+          expr: try_variant_get(data, '$.app_risk_score', 'STRING')
+        - name: app_status
+          expr: try_variant_get(data, '$.app_status', 'STRING')
+        - name: activity
+          expr: try_variant_get(data, '$.activity', 'STRING')
+        - name: prompt_req
+          expr: try_variant_get(data, '$.prompt_req', 'STRING')
+        - name: prompt_class
+          expr: try_variant_get(data, '$.prompt_class', 'STRING')
+        - name: inst_level1_type
+          expr: try_variant_get(data, '$.inst_level1_type', 'STRING')
+        - name: inst_level1_id
+          expr: try_variant_get(data, '$.inst_level1_id', 'STRING')
+        - name: inst_level1_name
+          expr: try_variant_get(data, '$.inst_level1_name', 'STRING')
+        - name: inst_level2_type
+          expr: try_variant_get(data, '$.inst_level2_type', 'STRING')
+        - name: inst_level2_id
+          expr: try_variant_get(data, '$.inst_level2_id', 'STRING')
+        - name: inst_level2_name
+          expr: try_variant_get(data, '$.inst_level2_name', 'STRING')
+        - name: inst_level3_type
+          expr: try_variant_get(data, '$.inst_level3_type', 'STRING')
+        - name: inst_level3_id
+          expr: try_variant_get(data, '$.inst_level3_id', 'STRING')
+        - name: inst_level3_name
+          expr: try_variant_get(data, '$.inst_level3_name', 'STRING')
+        - name: datacenter
+          expr: try_variant_get(data, '$.datacenter', 'STRING')
+        - name: datacentercity
+          expr: try_variant_get(data, '$.datacentercity', 'STRING')
+        - name: datacentercountry
+          expr: try_variant_get(data, '$.datacentercountry', 'STRING')
+        - name: dlpdict
+          expr: try_variant_get(data, '$.dlpdict', 'STRING')
+        - name: dlpdicthitcount
+          expr: try_variant_get(data, '$.dlpdicthitcount', 'STRING')
+        - name: dlpeng
+          expr: try_variant_get(data, '$.dlpeng', 'STRING')
+        - name: dlpidentifier
+          expr: TRY_CAST(try_variant_get(data, '$.dlpidentifier', 'STRING') AS BIGINT)
+        - name: exempt_dlpidentifier
+          expr: TRY_CAST(try_variant_get(data, '$.exempt_dlpidentifier', 'STRING') AS BIGINT)
+        - name: dlpmd5
+          expr: try_variant_get(data, '$.dlpmd5', 'STRING')
+        - name: dlprulename
+          expr: try_variant_get(data, '$.dlprulename', 'STRING')
+        - name: trig_dlprulename
+          expr: try_variant_get(data, '$.trig_dlprulename', 'STRING')
+        - name: other_dlprulenames
+          expr: try_variant_get(data, '$.other_dlprulenames', 'STRING')
+        - name: all_dlprulenames
+          expr: try_variant_get(data, '$.all_dlprulenames', 'STRING')
+        - name: extranet_name
+          expr: try_variant_get(data, '$.extranet_name', 'STRING')
+        - name: ft_rulename
+          expr: try_variant_get(data, '$.ft_rulename', 'STRING')
+        - name: fileclass
+          expr: try_variant_get(data, '$.fileclass', 'STRING')
+        - name: filetype
+          expr: try_variant_get(data, '$.filetype', 'STRING')
+        - name: filename
+          expr: try_variant_get(data, '$.filename', 'STRING')
+        - name: filesubtype
+          expr: try_variant_get(data, '$.filesubtype', 'STRING')
+        - name: upload_fileclass
+          expr: try_variant_get(data, '$.upload_fileclass', 'STRING')
+        - name: upload_filetype
+          expr: try_variant_get(data, '$.upload_filetype', 'STRING')
+        - name: upload_filename
+          expr: try_variant_get(data, '$.upload_filename', 'STRING')
+        - name: upload_filesubtype
+          expr: try_variant_get(data, '$.upload_filesubtype', 'STRING')
+        - name: upload_doctypename
+          expr: try_variant_get(data, '$.upload_doctypename', 'STRING')
+        - name: upload_doc_sub_type
+          expr: try_variant_get(data, '$.upload_doc_sub_type', 'STRING')
+        - name: unscannabletype
+          expr: try_variant_get(data, '$.unscannabletype', 'STRING')
+        - name: rdr_rulename
+          expr: try_variant_get(data, '$.rdr_rulename', 'STRING')
+        - name: fwd_type
+          expr: try_variant_get(data, '$.fwd_type', 'STRING')
+        - name: fwd_gw_name
+          expr: try_variant_get(data, '$.fwd_gw_name', 'STRING')
+        - name: fwd_gw_ip
+          expr: try_variant_get(data, '$.fwd_gw_ip', 'STRING')
+        - name: zpa_app_seg_name
+          expr: try_variant_get(data, '$.zpa_app_seg_name', 'STRING')
+        - name: reqdatasize
+          expr: TRY_CAST(try_variant_get(data, '$.reqdatasize', 'STRING') AS BIGINT)
+        - name: reqhdrsize
+          expr: TRY_CAST(try_variant_get(data, '$.reqhdrsize', 'STRING') AS BIGINT)
+        - name: reqsize
+          expr: TRY_CAST(try_variant_get(data, '$.reqsize', 'STRING') AS BIGINT)
+        - name: respdatasize
+          expr: TRY_CAST(try_variant_get(data, '$.respdatasize', 'STRING') AS BIGINT)
+        - name: resphdrsize
+          expr: TRY_CAST(try_variant_get(data, '$.resphdrsize', 'STRING') AS BIGINT)
+        - name: respsize
+          expr: TRY_CAST(try_variant_get(data, '$.respsize', 'STRING') AS BIGINT)
+        - name: totalsize
+          expr: TRY_CAST(try_variant_get(data, '$.totalsize', 'STRING') AS BIGINT)
+        - name: reqmethod
+          expr: try_variant_get(data, '$.reqmethod', 'STRING')
+        - name: reqversion
+          expr: try_variant_get(data, '$.reqversion', 'STRING')
+        - name: respcode
+          expr: try_variant_get(data, '$.respcode', 'STRING')
+        - name: respversion
+          expr: try_variant_get(data, '$.respversion', 'STRING')
+        - name: referer
+          expr: try_variant_get(data, '$.referer', 'STRING')
+        - name: refererhost
+          expr: try_variant_get(data, '$.refererhost', 'STRING')
+        - name: uaclass
+          expr: try_variant_get(data, '$.uaclass', 'STRING')
+        - name: ua
+          expr: try_variant_get(data, '$.ua', 'STRING')
+        - name: ua_token
+          expr: try_variant_get(data, '$.ua_token', 'STRING')
+        - name: host
+          expr: try_variant_get(data, '$.host', 'STRING')
+        - name: url
+          expr: try_variant_get(data, '$.url', 'STRING')
+        - name: df_hostname
+          expr: try_variant_get(data, '$.df_hostname', 'STRING')
+        - name: df_hosthead
+          expr: try_variant_get(data, '$.df_hosthead', 'STRING')
+        - name: contenttype
+          expr: try_variant_get(data, '$.contenttype', 'STRING')
+        - name: mobappname
+          expr: try_variant_get(data, '$.mobappname', 'STRING')
+        - name: mobappcat
+          expr: try_variant_get(data, '$.mobappcat', 'STRING')
+        - name: mobdevtype
+          expr: try_variant_get(data, '$.mobdevtype', 'STRING')
+        - name: cip
+          expr: try_variant_get(data, '$.cip', 'STRING')
+        - name: cintip
+          expr: try_variant_get(data, '$.cintip', 'STRING')
+        - name: cpubip
+          expr: try_variant_get(data, '$.cpubip', 'STRING')
+        - name: clt_sport
+          expr: TRY_CAST(try_variant_get(data, '$.clt_sport', 'STRING') AS BIGINT)
+        - name: srcip_country
+          expr: try_variant_get(data, '$.srcip_country', 'STRING')
+        - name: dstip_country
+          expr: try_variant_get(data, '$.dstip_country', 'STRING')
+        - name: is_src_cntry_risky
+          expr: try_variant_get(data, '$.is_src_cntry_risky', 'STRING')
+        - name: is_dst_cntry_risky
+          expr: try_variant_get(data, '$.is_dst_cntry_risky', 'STRING')
+        - name: sip
+          expr: try_variant_get(data, '$.sip', 'STRING')
+        - name: srv_dport
+          expr: TRY_CAST(try_variant_get(data, '$.srv_dport', 'STRING') AS BIGINT)
+        - name: proto
+          expr: try_variant_get(data, '$.proto', 'STRING')
+        - name: alpnprotocol
+          expr: try_variant_get(data, '$.alpnprotocol', 'STRING')
+        - name: trafficredirectmethod
+          expr: try_variant_get(data, '$.trafficredirectmethod', 'STRING')
+        - name: location
+          expr: try_variant_get(data, '$.location', 'STRING')
+        - name: userlocationname
+          expr: try_variant_get(data, '$.userlocationname', 'STRING')
+        - name: ruletype
+          expr: try_variant_get(data, '$.ruletype', 'STRING')
+        - name: rulelabel
+          expr: try_variant_get(data, '$.rulelabel', 'STRING')
+        - name: action
+          expr: try_variant_get(data, '$.action', 'STRING')
+        - name: reason
+          expr: try_variant_get(data, '$.reason', 'STRING')
+        - name: urlfilterrulelabel
+          expr: try_variant_get(data, '$.urlfilterrulelabel', 'STRING')
+        - name: apprulelabel
+          expr: try_variant_get(data, '$.apprulelabel', 'STRING')
+        - name: bamd5
+          expr: try_variant_get(data, '$.bamd5', 'STRING')
+        - name: sha256
+          expr: try_variant_get(data, '$.sha256', 'STRING')
+        - name: ssldecrypted
+          expr: try_variant_get(data, '$.ssldecrypted', 'STRING')
+        - name: ssl_rulename
+          expr: try_variant_get(data, '$.ssl_rulename', 'STRING')
+        - name: externalspr
+          expr: try_variant_get(data, '$.externalspr', 'STRING')
+        - name: keyprotectiontype
+          expr: try_variant_get(data, '$.keyprotectiontype', 'STRING')
+        - name: clientsslcipher
+          expr: try_variant_get(data, '$.clientsslcipher', 'STRING')
+        - name: clienttlsversion
+          expr: try_variant_get(data, '$.clienttlsversion', 'STRING')
+        - name: clientsslsessreuse
+          expr: try_variant_get(data, '$.clientsslsessreuse', 'STRING')
+        - name: cltsslfailreason
+          expr: try_variant_get(data, '$.cltsslfailreason', 'STRING')
+        - name: cltsslfailcount
+          expr: TRY_CAST(try_variant_get(data, '$.cltsslfailcount', 'STRING') AS BIGINT)
+        - name: client_tls_keyex_pqc_offers
+          expr: TRY_CAST(try_variant_get(data, '$.client_tls_keyex_pqc_offers', 'STRING') AS BIGINT)
+        - name: client_tls_keyex_non_pqc_offers
+          expr: TRY_CAST(try_variant_get(data, '$.client_tls_keyex_non_pqc_offers', 'STRING') AS BIGINT)
+        - name: client_tls_keyex_hybrid_offers
+          expr: TRY_CAST(try_variant_get(data, '$.client_tls_keyex_hybrid_offers', 'STRING') AS BIGINT)
+        - name: client_tls_keyex_unknown_offers
+          expr: TRY_CAST(try_variant_get(data, '$.client_tls_keyex_unknown_offers', 'STRING') AS BIGINT)
+        - name: client_tls_sig_pqc_offers
+          expr: TRY_CAST(try_variant_get(data, '$.client_tls_sig_pqc_offers', 'STRING') AS BIGINT)
+        - name: client_tls_sig_non_pqc_offers
+          expr: TRY_CAST(try_variant_get(data, '$.client_tls_sig_non_pqc_offers', 'STRING') AS BIGINT)
+        - name: client_tls_sig_hybrid_offers
+          expr: TRY_CAST(try_variant_get(data, '$.client_tls_sig_hybrid_offers', 'STRING') AS BIGINT)
+        - name: client_tls_sig_unknown_offers
+          expr: TRY_CAST(try_variant_get(data, '$.client_tls_sig_unknown_offers', 'STRING') AS BIGINT)
+        - name: client_tls_keyex_alg
+          expr: try_variant_get(data, '$.client_tls_keyex_alg', 'STRING')
+        - name: client_tls_sig_alg
+          expr: try_variant_get(data, '$.client_tls_sig_alg', 'STRING')
+        - name: srvsslcipher
+          expr: try_variant_get(data, '$.srvsslcipher', 'STRING')
+        - name: srvtlsversion
+          expr: try_variant_get(data, '$.srvtlsversion', 'STRING')
+        - name: serversslsessreuse
+          expr: try_variant_get(data, '$.serversslsessreuse', 'STRING')
+        - name: srvocspresult
+          expr: try_variant_get(data, '$.srvocspresult', 'STRING')
+        - name: srvcertchainvalpass
+          expr: try_variant_get(data, '$.srvcertchainvalpass', 'STRING')
+        - name: srvwildcardcert
+          expr: try_variant_get(data, '$.srvwildcardcert', 'STRING')
+        - name: srvcertvalidationtype
+          expr: try_variant_get(data, '$.srvcertvalidationtype', 'STRING')
+        - name: srvcertvalidityperiod
+          expr: try_variant_get(data, '$.srvcertvalidityperiod', 'STRING')
+        - name: is_ssluntrustedca
+          expr: try_variant_get(data, '$.is_ssluntrustedca', 'STRING')
+        - name: is_sslselfsigned
+          expr: try_variant_get(data, '$.is_sslselfsigned', 'STRING')
+        - name: is_sslexpiredca
+          expr: try_variant_get(data, '$.is_sslexpiredca', 'STRING')
+        - name: server_tls_keyex_alg
+          expr: try_variant_get(data, '$.server_tls_keyex_alg', 'STRING')
+        - name: server_tls_sig_alg
+          expr: try_variant_get(data, '$.server_tls_sig_alg', 'STRING')
+        - name: riskscore
+          expr: TRY_CAST(try_variant_get(data, '$.riskscore', 'STRING') AS BIGINT)
+        - name: threatseverity
+          expr: try_variant_get(data, '$.threatseverity', 'STRING')
+        - name: threatname
+          expr: try_variant_get(data, '$.threatname', 'STRING')
+        - name: malwarecat
+          expr: try_variant_get(data, '$.malwarecat', 'STRING')
+        - name: malwareclass
+          expr: try_variant_get(data, '$.malwareclass', 'STRING')
+        - name: ai_ml_detection_src
+          expr: try_variant_get(data, '$.ai_ml_detection_src', 'STRING')
+        - name: urlclass
+          expr: try_variant_get(data, '$.urlclass', 'STRING')
+        - name: urlsupercat
+          expr: try_variant_get(data, '$.urlsupercat', 'STRING')
+        - name: urlcat
+          expr: try_variant_get(data, '$.urlcat', 'STRING')
+        - name: urlcatmethod
+          expr: try_variant_get(data, '$.urlcatmethod', 'STRING')
+        - name: devicehostname
+          expr: try_variant_get(data, '$.devicehostname', 'STRING')
+        - name: devicemodel
+          expr: try_variant_get(data, '$.devicemodel', 'STRING')
+        - name: devicename
+          expr: try_variant_get(data, '$.devicename', 'STRING')
+        - name: devicetype
+          expr: try_variant_get(data, '$.devicetype', 'STRING')
+        - name: deviceostype
+          expr: try_variant_get(data, '$.deviceostype', 'STRING')
+        - name: deviceosversion
+          expr: try_variant_get(data, '$.deviceosversion', 'STRING')
+        - name: deviceowner
+          expr: try_variant_get(data, '$.deviceowner', 'STRING')
+        - name: deviceappversion
+          expr: try_variant_get(data, '$.deviceappversion', 'STRING')
+        - name: ztunnelversion
+          expr: try_variant_get(data, '$.ztunnelversion', 'STRING')
+        - name: external_devid
+          expr: try_variant_get(data, '$.external_devid', 'STRING')
+        - name: bypassed_traffic
+          expr: TRY_CAST(try_variant_get(data, '$.bypassed_traffic', 'STRING') AS BIGINT)
+        - name: bypassed_etime
+          expr: try_variant_get(data, '$.bypassed_etime', 'STRING')
+        - name: flow_type
+          expr: try_variant_get(data, '$.flow_type', 'STRING')
+        - name: recordid
+          expr: TRY_CAST(try_variant_get(data, '$.recordid', 'STRING') AS BIGINT)
+        - name: pcapid
+          expr: try_variant_get(data, '$.pcapid', 'STRING')
+        - name: productversion
+          expr: try_variant_get(data, '$.productversion', 'STRING')
+        - name: nsssvcip
+          expr: try_variant_get(data, '$.nsssvcip', 'STRING')
+        - name: eedone
+          expr: try_variant_get(data, '$.eedone', 'STRING')
+        # ------------ Obfuscated (o*) ------------
+        - name: ocip
+          expr: TRY_CAST(try_variant_get(data, '$.ocip', 'STRING') AS BIGINT)
+        - name: ologin
+          expr: try_variant_get(data, '$.ologin', 'STRING')
+        - name: obwclassname
+          expr: try_variant_get(data, '$.obwclassname', 'STRING')
+        - name: odlpdict
+          expr: try_variant_get(data, '$.odlpdict', 'STRING')
+        - name: odlpeng
+          expr: try_variant_get(data, '$.odlpeng', 'STRING')
+        - name: odlprulename
+          expr: try_variant_get(data, '$.odlprulename', 'STRING')
+        - name: ordr_rulename
+          expr: try_variant_get(data, '$.ordr_rulename', 'STRING')
+        - name: ofwd_gw_name
+          expr: try_variant_get(data, '$.ofwd_gw_name', 'STRING')
+        - name: ozpa_app_seg_name
+          expr: try_variant_get(data, '$.ozpa_app_seg_name', 'STRING')
+        - name: ocpubip
+          expr: TRY_CAST(try_variant_get(data, '$.ocpubip', 'STRING') AS BIGINT)
+        - name: ourlfilterrulelabel
+          expr: try_variant_get(data, '$.ourlfilterrulelabel', 'STRING')
+        - name: oapprulelabel
+          expr: try_variant_get(data, '$.oapprulelabel', 'STRING')
+        - name: ourlcat
+          expr: try_variant_get(data, '$.ourlcat', 'STRING')
+        - name: odevicehostname
+          expr: try_variant_get(data, '$.odevicehostname', 'STRING')
+        - name: odevicename
+          expr: try_variant_get(data, '$.odevicename', 'STRING')
+        - name: odeviceowner
+          expr: try_variant_get(data, '$.odeviceowner', 'STRING')
+        # ------------ Base64-encoded (b64*) ------------
+        - name: b64ua
+          expr: try_variant_get(data, '$.b64ua', 'STRING')
+        - name: b64filename
+          expr: try_variant_get(data, '$.b64filename', 'STRING')
+        - name: b64upload_filename
+          expr: try_variant_get(data, '$.b64upload_filename', 'STRING')
+        - name: b64threatname
+          expr: try_variant_get(data, '$.b64threatname', 'STRING')
+        - name: b64mobappname
+          expr: try_variant_get(data, '$.b64mobappname', 'STRING')
+        - name: b64host
+          expr: try_variant_get(data, '$.b64host', 'STRING')
+        - name: b64url
+          expr: try_variant_get(data, '$.b64url', 'STRING')
+        - name: b64referer
+          expr: try_variant_get(data, '$.b64referer', 'STRING')
+        - name: b64login
+          expr: try_variant_get(data, '$.b64login', 'STRING')
+        - name: b64location
+          expr: try_variant_get(data, '$.b64location', 'STRING')
+        - name: b64dept
+          expr: try_variant_get(data, '$.b64dept', 'STRING')
+        - name: b64urlcat
+          expr: try_variant_get(data, '$.b64urlcat', 'STRING')
+        - name: b64rulelabel
+          expr: try_variant_get(data, '$.b64rulelabel', 'STRING')
+        - name: b64urlfilterrulelabel
+          expr: try_variant_get(data, '$.b64urlfilterrulelabel', 'STRING')
+        - name: b64apprulelabel
+          expr: try_variant_get(data, '$.b64apprulelabel', 'STRING')
+        - name: b64dlprulename
+          expr: try_variant_get(data, '$.b64dlprulename', 'STRING')
+        - name: b64rdr_rulename
+          expr: try_variant_get(data, '$.b64rdr_rulename', 'STRING')
+        - name: b64fwd_gw_name
+          expr: try_variant_get(data, '$.b64fwd_gw_name', 'STRING')
+        - name: b64zpa_app_seg_name
+          expr: try_variant_get(data, '$.b64zpa_app_seg_name', 'STRING')
+        - name: b64userlocationname
+          expr: try_variant_get(data, '$.b64userlocationname', 'STRING')
+        # ------------ Hex-encoded (e*) ------------
+        - name: eua
+          expr: try_variant_get(data, '$.eua', 'STRING')
+        - name: efilename
+          expr: try_variant_get(data, '$.efilename', 'STRING')
+        - name: eupload_filename
+          expr: try_variant_get(data, '$.eupload_filename', 'STRING')
+        - name: emobappname
+          expr: try_variant_get(data, '$.emobappname', 'STRING')
+        - name: ehost
+          expr: try_variant_get(data, '$.ehost', 'STRING')
+        - name: eurl
+          expr: try_variant_get(data, '$.eurl', 'STRING')
+        - name: ereferer
+          expr: try_variant_get(data, '$.ereferer', 'STRING')
+        - name: erefererpath
+          expr: try_variant_get(data, '$.erefererpath', 'STRING')
+        - name: eurlpath
+          expr: try_variant_get(data, '$.eurlpath', 'STRING')
+        - name: erefererhost
+          expr: try_variant_get(data, '$.erefererhost', 'STRING')
+        - name: elogin
+          expr: try_variant_get(data, '$.elogin', 'STRING')
+        - name: elocation
+          expr: try_variant_get(data, '$.elocation', 'STRING')
+        - name: edepartment
+          expr: try_variant_get(data, '$.edepartment', 'STRING')
+        - name: erulelabel
+          expr: try_variant_get(data, '$.erulelabel', 'STRING')
+        - name: eurlfilterrulelabel
+          expr: try_variant_get(data, '$.eurlfilterrulelabel', 'STRING')
+        - name: eapprulelabel
+          expr: try_variant_get(data, '$.eapprulelabel', 'STRING')
+        - name: euserlocationname
+          expr: try_variant_get(data, '$.euserlocationname', 'STRING')
+        - name: edevicename
+          expr: try_variant_get(data, '$.edevicename', 'STRING')
+        - name: edevicehostname
+          expr: try_variant_get(data, '$.edevicehostname', 'STRING')
+        - name: eprompt_req
+          expr: try_variant_get(data, '$.eprompt_req', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                       #
+# --------------------------------------------------------------------------- #
+
+gold:
+  # NOTE: silver columns keep the NSS field names, and a silver column shadows a gold alias of the
+  # same name inside the gold select. `action` is both an NSS field and an OCSF column, so gold reads
+  # the raw NSS value via `action` and derives every normalized field from `action_id` instead.
+  - name: http_activity
+    flow_name: http_activity_web
+    input: zscaler_web_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: |
+          CAST(CASE UPPER(reqmethod)
+            WHEN 'CONNECT' THEN 1
+            WHEN 'DELETE'  THEN 2
+            WHEN 'GET'     THEN 3
+            WHEN 'HEAD'    THEN 4
+            WHEN 'OPTIONS' THEN 5
+            WHEN 'POST'    THEN 6
+            WHEN 'PUT'     THEN 7
+            WHEN 'TRACE'   THEN 8
+            WHEN 'PATCH'   THEN 9
+            WHEN 'INVALID' THEN 0
+            ELSE CASE WHEN reqmethod IS NULL THEN 0 ELSE 99 END
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Connect'
+            WHEN 2 THEN 'Delete'
+            WHEN 3 THEN 'Get'
+            WHEN 4 THEN 'Head'
+            WHEN 5 THEN 'Options'
+            WHEN 6 THEN 'Post'
+            WHEN 7 THEN 'Put'
+            WHEN 8 THEN 'Trace'
+            WHEN 9 THEN 'Patch'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: activity
+        from: activity_name
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4002 AS INT)
+      - name: class_name
+        literal: HTTP Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity — threatseverity is "<Level> (<score range>)", e.g. "Critical (90–100)" ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN threatseverity LIKE 'Critical%' THEN 5
+            WHEN threatseverity LIKE 'High%'     THEN 4
+            WHEN threatseverity LIKE 'Medium%'   THEN 3
+            WHEN threatseverity LIKE 'Low%'      THEN 2
+            WHEN threatseverity LIKE 'None%'     THEN 1
+            WHEN threatname IS NOT NULL     THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 5 THEN 'Critical'
+            WHEN 4 THEN 'High'
+            WHEN 3 THEN 'Medium'
+            WHEN 2 THEN 'Low'
+            ELSE 'Informational'
+          END
+      # ------------ Action / Disposition — NSS action: Allowed, Blocked (Cautioned also observed) ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN UPPER(action) LIKE 'ALLOW%' THEN 1
+            WHEN UPPER(action) LIKE 'BLOCK%' THEN 2
+            WHEN action IS NOT NULL          THEN 99
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Denied'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE action_id
+            WHEN 1  THEN 1
+            WHEN 2  THEN 2
+            WHEN 99 THEN 99
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE disposition_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Blocked'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      # ------------ Status — respcode is "<code> - <text>", e.g. "403 - Forbidden" ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 2 THEN 2
+            WHEN TRY_CAST(NULLIF(regexp_extract(respcode, '^\\s*(\\d{3})', 1), '') AS INT) >= 400 THEN 2
+            WHEN action_id IN (1, 99) THEN 1
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        expr: CAST(TRY_CAST(NULLIF(regexp_extract(respcode, '^\\s*(\\d{3})', 1), '') AS INT) AS STRING)
+      - name: status_detail
+        from: reason
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(action, 'Unknown'), ' ',
+            COALESCE(UPPER(reqmethod), ''), ' ',
+            COALESCE(COALESCE(url, try_url_decode(replace(eurl, '+', '%2B')), CAST(try_to_binary(b64url, 'base64') AS STRING)), ''),
+            ' by ', COALESCE(COALESCE(login, try_url_decode(replace(elogin, '+', '%2B')), CAST(try_to_binary(b64login, 'base64') AS STRING)), 'unknown'))
+      # ------------ HTTP request / response ------------
+      - name: http_request.http_method
+        expr: UPPER(reqmethod)
+      - name: http_request.version
+        from: reqversion
+      - name: http_request.url
+        expr: COALESCE(url, try_url_decode(replace(eurl, '+', '%2B')), CAST(try_to_binary(b64url, 'base64') AS STRING))
+      - name: http_request.user_agent
+        expr: COALESCE(ua, try_url_decode(replace(eua, '+', '%2B')), CAST(try_to_binary(b64ua, 'base64') AS STRING))
+      - name: http_request.referrer
+        expr: COALESCE(referer, try_url_decode(replace(ereferer, '+', '%2B')), CAST(try_to_binary(b64referer, 'base64') AS STRING))
+      - name: http_request.length
+        expr: TRY_CAST(reqsize AS INT)
+      - name: http_request.body_length
+        expr: TRY_CAST(reqdatasize AS INT)
+      - name: http_response.code
+        expr: TRY_CAST(NULLIF(regexp_extract(respcode, '^\\s*(\\d{3})', 1), '') AS INT)
+      - name: http_response.message
+        expr: NULLIF(TRIM(regexp_extract(respcode, '^\\s*\\d{3}\\s*-\\s*(.*)$', 1)), '')
+      - name: http_response.content_type
+        from: contenttype
+      - name: http_response.length
+        expr: TRY_CAST(respsize AS INT)
+      - name: http_response.body_length
+        expr: TRY_CAST(respdatasize AS INT)
+      # ------------ Traffic ------------
+      - name: traffic.bytes_out
+        from: reqsize
+      - name: traffic.bytes_in
+        from: respsize
+      - name: traffic.bytes
+        from: totalsize
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: cip
+      - name: src_endpoint.port
+        expr: TRY_CAST(clt_sport AS INT)
+      - name: src_endpoint.hostname
+        expr: COALESCE(devicehostname, try_url_decode(replace(edevicehostname, '+', '%2B')))
+      - name: dst_endpoint.ip
+        from: sip
+      - name: dst_endpoint.hostname
+        expr: COALESCE(host, try_url_decode(replace(ehost, '+', '%2B')), CAST(try_to_binary(b64host, 'base64') AS STRING))
+      - name: dst_endpoint.port
+        expr: TRY_CAST(srv_dport AS INT)
+      # ------------ App / policy / file ------------
+      - name: app_name
+        from: appname
+      - name: policy.name
+        expr: COALESCE(rulelabel, try_url_decode(replace(erulelabel, '+', '%2B')), CAST(try_to_binary(b64rulelabel, 'base64') AS STRING))
+      - name: file.name
+        expr: COALESCE(filename, try_url_decode(replace(efilename, '+', '%2B')), CAST(try_to_binary(b64filename, 'base64') AS STRING))
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia_web
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia_web:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        expr: CAST(recordid AS STRING)
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip',         'type', 'IP Address',      'value', cip),
+            named_struct('name', 'dst_endpoint.ip',         'type', 'IP Address',      'value', sip),
+            named_struct('name', 'dst_endpoint.hostname',   'type', 'Hostname',        'value', COALESCE(host, try_url_decode(replace(ehost, '+', '%2B')), CAST(try_to_binary(b64host, 'base64') AS STRING))),
+            named_struct('name', 'http_request.url',        'type', 'URL String',      'value', COALESCE(url, try_url_decode(replace(eurl, '+', '%2B')), CAST(try_to_binary(b64url, 'base64') AS STRING))),
+            named_struct('name', 'http_request.user_agent', 'type', 'HTTP User-Agent', 'value', COALESCE(ua, try_url_decode(replace(eua, '+', '%2B')), CAST(try_to_binary(b64ua, 'base64') AS STRING))),
+            named_struct('name', 'unmapped.login',          'type', 'User Name',       'value', COALESCE(login, try_url_decode(replace(elogin, '+', '%2B')), CAST(try_to_binary(b64login, 'base64') AS STRING))),
+            named_struct('name', 'unmapped.sha256',         'type', 'Hash',            'value', sha256),
+            named_struct('name', 'unmapped.bamd5',          'type', 'Hash',            'value', bamd5)
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      # unmapped = every primary NSS field not placed in an OCSF column above. The o*/b64*/e* variants
+      # are omitted (they duplicate primary fields); they remain in silver and in raw_data.
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'tz',                              tz,
+            'login',                           login,
+            'dept',                            dept,
+            'company',                         company,
+            'cloudname',                       cloudname,
+            'txn_delay_req',                   txn_delay_req,
+            'txn_delay_resp',                  txn_delay_resp,
+            'throttlereqsize',                 throttlereqsize,
+            'throttlerespsize',                throttlerespsize,
+            'bwthrottle',                      bwthrottle,
+            'bwclassname',                     bwclassname,
+            'bwrulename',                      bwrulename,
+            'appclass',                        appclass,
+            'app_risk_score',                  app_risk_score,
+            'app_status',                      app_status,
+            'activity',                        activity,
+            'prompt_req',                      prompt_req,
+            'prompt_class',                    prompt_class,
+            'inst_level1_type',                inst_level1_type,
+            'inst_level1_id',                  inst_level1_id,
+            'inst_level1_name',                inst_level1_name,
+            'inst_level2_type',                inst_level2_type,
+            'inst_level2_id',                  inst_level2_id,
+            'inst_level2_name',                inst_level2_name,
+            'inst_level3_type',                inst_level3_type,
+            'inst_level3_id',                  inst_level3_id,
+            'inst_level3_name',                inst_level3_name,
+            'datacenter',                      datacenter,
+            'datacentercity',                  datacentercity,
+            'datacentercountry',               datacentercountry,
+            'dlpdict',                         dlpdict,
+            'dlpdicthitcount',                 dlpdicthitcount,
+            'dlpeng',                          dlpeng,
+            'dlpidentifier',                   dlpidentifier,
+            'exempt_dlpidentifier',            exempt_dlpidentifier,
+            'dlpmd5',                          dlpmd5,
+            'dlprulename',                     dlprulename,
+            'trig_dlprulename',                trig_dlprulename,
+            'other_dlprulenames',              other_dlprulenames,
+            'all_dlprulenames',                all_dlprulenames,
+            'extranet_name',                   extranet_name,
+            'ft_rulename',                     ft_rulename,
+            'fileclass',                       fileclass,
+            'filetype',                        filetype,
+            'filesubtype',                     filesubtype,
+            'upload_fileclass',                upload_fileclass,
+            'upload_filetype',                 upload_filetype,
+            'upload_filename',                 upload_filename,
+            'upload_filesubtype',              upload_filesubtype,
+            'upload_doctypename',              upload_doctypename,
+            'upload_doc_sub_type',             upload_doc_sub_type,
+            'unscannabletype',                 unscannabletype,
+            'rdr_rulename',                    rdr_rulename,
+            'fwd_type',                        fwd_type,
+            'fwd_gw_name',                     fwd_gw_name,
+            'fwd_gw_ip',                       fwd_gw_ip,
+            'zpa_app_seg_name',                zpa_app_seg_name,
+            'reqhdrsize',                      reqhdrsize,
+            'resphdrsize',                     resphdrsize,
+            'respcode',                        respcode,
+            'respversion',                     respversion,
+            'refererhost',                     refererhost,
+            'uaclass',                         uaclass,
+            'ua_token',                        ua_token,
+            'df_hostname',                     df_hostname,
+            'df_hosthead',                     df_hosthead,
+            'mobappname',                      mobappname,
+            'mobappcat',                       mobappcat,
+            'mobdevtype',                      mobdevtype,
+            'cintip',                          cintip,
+            'cpubip',                          cpubip,
+            'srcip_country',                   srcip_country,
+            'dstip_country',                   dstip_country,
+            'is_src_cntry_risky',              is_src_cntry_risky,
+            'is_dst_cntry_risky',              is_dst_cntry_risky,
+            'proto',                           proto,
+            'alpnprotocol',                    alpnprotocol,
+            'trafficredirectmethod',           trafficredirectmethod,
+            'location',                        location,
+            'userlocationname',                userlocationname,
+            'ruletype',                        ruletype,
+            'action',                          action,
+            'reason',                          reason,
+            'urlfilterrulelabel',              urlfilterrulelabel,
+            'apprulelabel',                    apprulelabel,
+            'bamd5',                           bamd5,
+            'sha256',                          sha256,
+            'ssldecrypted',                    ssldecrypted,
+            'ssl_rulename',                    ssl_rulename,
+            'externalspr',                     externalspr,
+            'keyprotectiontype',               keyprotectiontype,
+            'clientsslcipher',                 clientsslcipher,
+            'clienttlsversion',                clienttlsversion,
+            'clientsslsessreuse',              clientsslsessreuse,
+            'cltsslfailreason',                cltsslfailreason,
+            'cltsslfailcount',                 cltsslfailcount,
+            'client_tls_keyex_pqc_offers',     client_tls_keyex_pqc_offers,
+            'client_tls_keyex_non_pqc_offers', client_tls_keyex_non_pqc_offers,
+            'client_tls_keyex_hybrid_offers',  client_tls_keyex_hybrid_offers,
+            'client_tls_keyex_unknown_offers', client_tls_keyex_unknown_offers,
+            'client_tls_sig_pqc_offers',       client_tls_sig_pqc_offers,
+            'client_tls_sig_non_pqc_offers',   client_tls_sig_non_pqc_offers,
+            'client_tls_sig_hybrid_offers',    client_tls_sig_hybrid_offers,
+            'client_tls_sig_unknown_offers',   client_tls_sig_unknown_offers,
+            'client_tls_keyex_alg',            client_tls_keyex_alg,
+            'client_tls_sig_alg',              client_tls_sig_alg,
+            'srvsslcipher',                    srvsslcipher,
+            'srvtlsversion',                   srvtlsversion,
+            'serversslsessreuse',              serversslsessreuse,
+            'srvocspresult',                   srvocspresult,
+            'srvcertchainvalpass',             srvcertchainvalpass,
+            'srvwildcardcert',                 srvwildcardcert,
+            'srvcertvalidationtype',           srvcertvalidationtype,
+            'srvcertvalidityperiod',           srvcertvalidityperiod,
+            'is_ssluntrustedca',               is_ssluntrustedca,
+            'is_sslselfsigned',                is_sslselfsigned,
+            'is_sslexpiredca',                 is_sslexpiredca,
+            'server_tls_keyex_alg',            server_tls_keyex_alg,
+            'server_tls_sig_alg',              server_tls_sig_alg,
+            'riskscore',                       riskscore,
+            'threatseverity',                  threatseverity,
+            'threatname',                      threatname,
+            'malwarecat',                      malwarecat,
+            'malwareclass',                    malwareclass,
+            'ai_ml_detection_src',             ai_ml_detection_src,
+            'urlclass',                        urlclass,
+            'urlsupercat',                     urlsupercat,
+            'urlcat',                          urlcat,
+            'urlcatmethod',                    urlcatmethod,
+            'devicemodel',                     devicemodel,
+            'devicename',                      devicename,
+            'devicetype',                      devicetype,
+            'deviceostype',                    deviceostype,
+            'deviceosversion',                 deviceosversion,
+            'deviceowner',                     deviceowner,
+            'deviceappversion',                deviceappversion,
+            'ztunnelversion',                  ztunnelversion,
+            'external_devid',                  external_devid,
+            'bypassed_traffic',                bypassed_traffic,
+            'bypassed_etime',                  bypassed_etime,
+            'flow_type',                       flow_type,
+            'pcapid',                          pcapid,
+            'productversion',                  productversion,
+            'nsssvcip',                        nsssvcip,
+            'eedone',                          eedone
+          ))

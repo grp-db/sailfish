@@ -1,0 +1,485 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DISCLAIMER: This preset is a starting point and is subject to change. Validate
+# every layer against your own data before production use:
+#   • Bronze — the source format (file type, delivery method) may differ from what
+#     this preset assumes.
+#   • Silver — the raw schema and data structure can vary by vendor log version.
+#   • Gold  — OCSF field mappings are subject to change; verify against the
+#     current OCSF schema.
+# Consult the vendor's log documentation to confirm which log format/version you
+# have, and use AI agents such as Databricks Genie to help verify format, schema,
+# and mapping correctness.
+# ═══════════════════════════════════════════════════════════════════════════════
+# Zscaler ZIA NSS Firewall Logs → OCSF Network Activity
+# Format: JSON (one record per line) delivered to S3 via a dedicated Zscaler NSS / Cloud NSS feed
+# Covers: Cloud Firewall feed (one record per session, or per aggregate of allowed sessions)
+#         Silver extracts every field in the Zscaler "NSS Feed Output Format: Firewall Logs" reference,
+#         including the obfuscated (o*), base64 (b64*) and hex-encoded (e*) variants.
+#         Standard Firewall subscriptions log allowed sessions in aggregate (15-minute window per user /
+#         rule / service / app / IP category) — see `aggregate` and `numsessions` in unmapped.
+#         Feed setup — NSS JSON keys are whatever the feed output template names them. This preset
+#         expects a flat template whose keys equal the NSS field names, e.g.
+#           {"time":"%s{time}","epochtime":"%d{epochtime}","login":"%s{login}", ...}
+#         Templates that nest under "event" or rename keys (common SIEM presets) need silver paths updated.
+#         Configure the feed's Feed Escape Character so `"` is hex-encoded — NSS does not JSON-escape field
+#         values (its URL hex encoding only covers control / non-ASCII characters), so a quote in a URL,
+#         user agent, or file name otherwise produces an unparseable line that Auto Loader cannot load.
+#         `eedone` reports whether escape-character encoding was applied to a record.
+#         Standalone alternative to the combined zscaler@zia starter. Do not deploy both — they share the
+#         zscaler_firewall_silver table name and the same gold flow.
+# NSS feed output format overview: https://help.zscaler.com/zia/documentation-knowledgebase/analytics/nss/nss-feeds/formatting-nss-feeds
+# Firewall log format: https://help.zscaler.com/zia/nss-feed-output-format-firewall-logs
+
+name: zscaler_zia_firewall
+title: "Zscaler ZIA NSS Firewall Logs"
+description: "Zscaler Internet Access NSS Cloud Firewall session events"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/zscaler/zia_firewall/   # CHANGE ME
+  format: json
+
+bronze:
+  name: zscaler_zia_firewall_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    # epochtime is UTC and unambiguous — prefer it. `time` ("Mon Oct 16 22:55:48 2023") is rendered in
+    # the feed's configured time zone with no offset, so it is only correct as UTC when the feed uses GMT.
+    # DateTimeFormatter does not support E (day-of-week) in to_timestamp: strip the weekday prefix and
+    # collapse the double space NSS pads single-digit days with before parsing.
+    -
+      - CAST('zscaler' AS STRING) AS source
+      - CAST('zia_firewall' AS STRING) AS sourcetype
+      - >-
+        COALESCE(
+          timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS BIGINT)),
+          try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
+          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP)
+        ) AS time
+      - "data"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                     #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: zscaler_firewall_silver
+      clusterBy: [time]
+      filter: data IS NOT NULL
+      fields:
+        # ------------ Firewall log fields ------------
+        - name: tz
+          expr: try_variant_get(data, '$.tz', 'STRING')
+        - name: epochtime
+          expr: TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS BIGINT)
+        - name: csip
+          expr: try_variant_get(data, '$.csip', 'STRING')
+        - name: csport
+          expr: TRY_CAST(try_variant_get(data, '$.csport', 'STRING') AS BIGINT)
+        - name: cdip
+          expr: try_variant_get(data, '$.cdip', 'STRING')
+        - name: cdport
+          expr: TRY_CAST(try_variant_get(data, '$.cdport', 'STRING') AS BIGINT)
+        - name: cdfqdn
+          expr: try_variant_get(data, '$.cdfqdn', 'STRING')
+        - name: tsip
+          expr: try_variant_get(data, '$.tsip', 'STRING')
+        - name: location
+          expr: try_variant_get(data, '$.location', 'STRING')
+        - name: ttype
+          expr: try_variant_get(data, '$.ttype', 'STRING')
+        - name: aggregate
+          expr: try_variant_get(data, '$.aggregate', 'STRING')
+        - name: srcip_country
+          expr: try_variant_get(data, '$.srcip_country', 'STRING')
+        - name: extranet_name
+          expr: try_variant_get(data, '$.extranet_name', 'STRING')
+        - name: threatcat
+          expr: try_variant_get(data, '$.threatcat', 'STRING')
+        - name: threatname
+          expr: try_variant_get(data, '$.threatname', 'STRING')
+        - name: threat_score
+          expr: TRY_CAST(try_variant_get(data, '$.threat_score', 'STRING') AS BIGINT)
+        - name: threat_severity
+          expr: try_variant_get(data, '$.threat_severity', 'STRING')
+        - name: ipsrulelabel
+          expr: try_variant_get(data, '$.ipsrulelabel', 'STRING')
+        - name: ips_custom_signature
+          expr: TRY_CAST(try_variant_get(data, '$.ips_custom_signature', 'STRING') AS BIGINT)
+        - name: sdport
+          expr: TRY_CAST(try_variant_get(data, '$.sdport', 'STRING') AS BIGINT)
+        - name: sdip
+          expr: try_variant_get(data, '$.sdip', 'STRING')
+        - name: ssip
+          expr: try_variant_get(data, '$.ssip', 'STRING')
+        - name: ssport
+          expr: TRY_CAST(try_variant_get(data, '$.ssport', 'STRING') AS BIGINT)
+        - name: ipcat
+          expr: try_variant_get(data, '$.ipcat', 'STRING')
+        - name: avgduration
+          expr: TRY_CAST(try_variant_get(data, '$.avgduration', 'STRING') AS BIGINT)
+        - name: duration
+          expr: TRY_CAST(try_variant_get(data, '$.duration', 'STRING') AS BIGINT)
+        - name: durationms
+          expr: TRY_CAST(try_variant_get(data, '$.durationms', 'STRING') AS BIGINT)
+        - name: numsessions
+          expr: TRY_CAST(try_variant_get(data, '$.numsessions', 'STRING') AS BIGINT)
+        - name: stateful
+          expr: try_variant_get(data, '$.stateful', 'STRING')
+        - name: rulelabel
+          expr: try_variant_get(data, '$.rulelabel', 'STRING')
+        - name: action
+          expr: try_variant_get(data, '$.action', 'STRING')
+        - name: dnat
+          expr: try_variant_get(data, '$.dnat', 'STRING')
+        - name: dnatrulelabel
+          expr: try_variant_get(data, '$.dnatrulelabel', 'STRING')
+        - name: recordid
+          expr: TRY_CAST(try_variant_get(data, '$.recordid', 'STRING') AS BIGINT)
+        - name: pcapid
+          expr: try_variant_get(data, '$.pcapid', 'STRING')
+        - name: inbytes
+          expr: TRY_CAST(try_variant_get(data, '$.inbytes', 'STRING') AS BIGINT)
+        - name: outbytes
+          expr: TRY_CAST(try_variant_get(data, '$.outbytes', 'STRING') AS BIGINT)
+        - name: nwapp
+          expr: try_variant_get(data, '$.nwapp', 'STRING')
+        - name: nwsvc
+          expr: try_variant_get(data, '$.nwsvc', 'STRING')
+        - name: ipproto
+          expr: try_variant_get(data, '$.ipproto', 'STRING')
+        - name: destcountry
+          expr: try_variant_get(data, '$.destcountry', 'STRING')
+        - name: eedone
+          expr: try_variant_get(data, '$.eedone', 'STRING')
+        - name: login
+          expr: try_variant_get(data, '$.login', 'STRING')
+        - name: dept
+          expr: try_variant_get(data, '$.dept', 'STRING')
+        - name: devicehostname
+          expr: try_variant_get(data, '$.devicehostname', 'STRING')
+        - name: devicemodel
+          expr: try_variant_get(data, '$.devicemodel', 'STRING')
+        - name: devicename
+          expr: try_variant_get(data, '$.devicename', 'STRING')
+        - name: deviceostype
+          expr: try_variant_get(data, '$.deviceostype', 'STRING')
+        - name: deviceosversion
+          expr: try_variant_get(data, '$.deviceosversion', 'STRING')
+        - name: deviceowner
+          expr: try_variant_get(data, '$.deviceowner', 'STRING')
+        - name: deviceappversion
+          expr: try_variant_get(data, '$.deviceappversion', 'STRING')
+        - name: external_deviceid
+          expr: try_variant_get(data, '$.external_deviceid', 'STRING')
+        - name: ztunnelversion
+          expr: try_variant_get(data, '$.ztunnelversion', 'STRING')
+        - name: bypassed_session
+          expr: TRY_CAST(try_variant_get(data, '$.bypassed_session', 'STRING') AS BIGINT)
+        - name: bypass_etime
+          expr: try_variant_get(data, '$.bypass_etime', 'STRING')
+        - name: flow_type
+          expr: try_variant_get(data, '$.flow_type', 'STRING')
+        - name: datacenter
+          expr: try_variant_get(data, '$.datacenter', 'STRING')
+        - name: datacentercity
+          expr: try_variant_get(data, '$.datacentercity', 'STRING')
+        - name: datacentercountry
+          expr: try_variant_get(data, '$.datacentercountry', 'STRING')
+        - name: rdr_rulename
+          expr: try_variant_get(data, '$.rdr_rulename', 'STRING')
+        - name: fwd_type
+          expr: try_variant_get(data, '$.fwd_type', 'STRING')
+        - name: fwd_gw_name
+          expr: try_variant_get(data, '$.fwd_gw_name', 'STRING')
+        - name: zpa_app_seg_name
+          expr: try_variant_get(data, '$.zpa_app_seg_name', 'STRING')
+        # ------------ Obfuscated (o*) ------------
+        - name: ocsip
+          expr: TRY_CAST(try_variant_get(data, '$.ocsip', 'STRING') AS BIGINT)
+        - name: oipsrulelabel
+          expr: try_variant_get(data, '$.oipsrulelabel', 'STRING')
+        - name: oipcat
+          expr: try_variant_get(data, '$.oipcat', 'STRING')
+        - name: orulelabel
+          expr: try_variant_get(data, '$.orulelabel', 'STRING')
+        - name: odnatrulelabel
+          expr: try_variant_get(data, '$.odnatrulelabel', 'STRING')
+        - name: odevicehostname
+          expr: try_variant_get(data, '$.odevicehostname', 'STRING')
+        - name: odevicename
+          expr: try_variant_get(data, '$.odevicename', 'STRING')
+        - name: odeviceowner
+          expr: try_variant_get(data, '$.odeviceowner', 'STRING')
+        - name: ordr_rulename
+          expr: try_variant_get(data, '$.ordr_rulename', 'STRING')
+        - name: ofwd_gw_name
+          expr: try_variant_get(data, '$.ofwd_gw_name', 'STRING')
+        - name: ozpa_app_seg_name
+          expr: try_variant_get(data, '$.ozpa_app_seg_name', 'STRING')
+        # ------------ Hex-encoded (e*) ------------
+        - name: ethreatname
+          expr: try_variant_get(data, '$.ethreatname', 'STRING')
+        - name: elocation
+          expr: try_variant_get(data, '$.elocation', 'STRING')
+        - name: edepartment
+          expr: try_variant_get(data, '$.edepartment', 'STRING')
+        - name: erulelabel
+          expr: try_variant_get(data, '$.erulelabel', 'STRING')
+        - name: elogin
+          expr: try_variant_get(data, '$.elogin', 'STRING')
+        - name: edevicehostname
+          expr: try_variant_get(data, '$.edevicehostname', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                       #
+# --------------------------------------------------------------------------- #
+
+gold:
+  # NOTE: silver columns keep the NSS field names, and a silver column shadows a gold alias of the
+  # same name inside the gold select. `action` is both an NSS field and an OCSF column, so gold reads
+  # the raw NSS value via `action` and derives every normalized field from `action_id` instead.
+  - name: network_activity
+    flow_name: network_activity_firewall
+    input: zscaler_firewall_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(6 AS INT)
+      - name: activity_name
+        literal: Traffic
+      - name: activity
+        from: activity_name
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4001 AS INT)
+      - name: class_name
+        literal: Network Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity — threat_severity is "<Level> (<score range>)", set by the IPS engine ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN threat_severity LIKE 'Critical%' THEN 5
+            WHEN threat_severity LIKE 'High%'     THEN 4
+            WHEN threat_severity LIKE 'Medium%'   THEN 3
+            WHEN threat_severity LIKE 'Low%'      THEN 2
+            WHEN threat_severity LIKE 'None%'     THEN 1
+            WHEN threatname IS NOT NULL     THEN 3
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 5 THEN 'Critical'
+            WHEN 4 THEN 'High'
+            WHEN 3 THEN 'Medium'
+            WHEN 2 THEN 'Low'
+            ELSE 'Informational'
+          END
+      # ------------ Action / Disposition — NSS action: Allowed, Blocked (Drop / Reset also observed) ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN UPPER(action) LIKE 'ALLOW%'                         THEN 1
+            WHEN UPPER(action) RLIKE '^(BLOCK|DROP|RESET|DENY|DENIED)' THEN 2
+            WHEN action IS NOT NULL                                  THEN 99
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Denied'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 1                THEN 1
+            WHEN UPPER(action) LIKE 'DROP%'   THEN 6
+            WHEN action_id = 2                THEN 2
+            WHEN action_id = 99               THEN 99
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE disposition_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Blocked'
+            WHEN 6  THEN 'Dropped'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      # ------------ Status ------------
+      - name: status_id
+        expr: |
+          CAST(CASE action_id
+            WHEN 1  THEN 1
+            WHEN 2  THEN 2
+            WHEN 99 THEN 99
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1  THEN 'Success'
+            WHEN 2  THEN 'Failure'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(action, 'Unknown'), ' ',
+            COALESCE(LOWER(ipproto), ''), ' ',
+            COALESCE(csip, ''), ':', COALESCE(CAST(csport AS STRING), ''),
+            ' -> ',
+            COALESCE(cdip, ''), ':', COALESCE(CAST(cdport AS STRING), ''),
+            ' rule=', COALESCE(COALESCE(rulelabel, try_url_decode(replace(erulelabel, '+', '%2B'))), ''))
+      # ------------ Endpoints — c* = client-side leg, s* = server-side leg (ssip/sdip/ssport/sdport in unmapped).
+      # For aggregated sessions, NSS reports the addresses of the last session in the aggregate.
+      - name: src_endpoint.ip
+        from: csip
+      - name: src_endpoint.port
+        expr: TRY_CAST(csport AS INT)
+      - name: src_endpoint.hostname
+        expr: COALESCE(devicehostname, try_url_decode(replace(edevicehostname, '+', '%2B')))
+      - name: dst_endpoint.ip
+        from: cdip
+      - name: dst_endpoint.port
+        expr: TRY_CAST(cdport AS INT)
+      - name: dst_endpoint.hostname
+        from: cdfqdn
+      - name: dst_endpoint.svc_name
+        from: nwsvc
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: LOWER(ipproto)
+      - name: connection_info.protocol_num
+        expr: |
+          CAST(CASE UPPER(ipproto)
+            WHEN 'ICMP'   THEN 1
+            WHEN 'TCP'    THEN 6
+            WHEN 'UDP'    THEN 17
+            WHEN 'GRE'    THEN 47
+            WHEN 'ESP'    THEN 50
+            WHEN 'ICMPV6' THEN 58
+            ELSE NULL
+          END AS INT)
+      # ------------ Traffic ------------
+      - name: traffic.bytes_in
+        from: inbytes
+      - name: traffic.bytes_out
+        from: outbytes
+      - name: traffic.bytes
+        expr: inbytes + outbytes
+      # ------------ Policy ------------
+      - name: policy.name
+        expr: COALESCE(rulelabel, try_url_decode(replace(erulelabel, '+', '%2B')))
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia_firewall
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia_firewall:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        expr: CAST(recordid AS STRING)
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip',       'type', 'IP Address', 'value', csip),
+            named_struct('name', 'dst_endpoint.ip',       'type', 'IP Address', 'value', cdip),
+            named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname',   'value', cdfqdn),
+            named_struct('name', 'unmapped.login',        'type', 'User Name',  'value', COALESCE(login, try_url_decode(replace(elogin, '+', '%2B'))))
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      # unmapped = every primary NSS field not placed in an OCSF column above. The o*/e* variants are
+      # omitted (they duplicate primary fields); they remain in silver and in raw_data.
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'tz',                   tz,
+            'tsip',                 tsip,
+            'location',             location,
+            'ttype',                ttype,
+            'aggregate',            aggregate,
+            'srcip_country',        srcip_country,
+            'extranet_name',        extranet_name,
+            'threatcat',            threatcat,
+            'threatname',           threatname,
+            'threat_score',         threat_score,
+            'threat_severity',      threat_severity,
+            'ipsrulelabel',         ipsrulelabel,
+            'ips_custom_signature', ips_custom_signature,
+            'sdport',               sdport,
+            'sdip',                 sdip,
+            'ssip',                 ssip,
+            'ssport',               ssport,
+            'ipcat',                ipcat,
+            'avgduration',          avgduration,
+            'duration',             duration,
+            'durationms',           durationms,
+            'numsessions',          numsessions,
+            'stateful',             stateful,
+            'action',               action,
+            'dnat',                 dnat,
+            'dnatrulelabel',        dnatrulelabel,
+            'pcapid',               pcapid,
+            'nwapp',                nwapp,
+            'destcountry',          destcountry,
+            'eedone',               eedone,
+            'login',                login,
+            'dept',                 dept,
+            'devicemodel',          devicemodel,
+            'devicename',           devicename,
+            'deviceostype',         deviceostype,
+            'deviceosversion',      deviceosversion,
+            'deviceowner',          deviceowner,
+            'deviceappversion',     deviceappversion,
+            'external_deviceid',    external_deviceid,
+            'ztunnelversion',       ztunnelversion,
+            'bypassed_session',     bypassed_session,
+            'bypass_etime',         bypass_etime,
+            'flow_type',            flow_type,
+            'datacenter',           datacenter,
+            'datacentercity',       datacentercity,
+            'datacentercountry',    datacentercountry,
+            'rdr_rulename',         rdr_rulename,
+            'fwd_type',             fwd_type,
+            'fwd_gw_name',          fwd_gw_name,
+            'zpa_app_seg_name',     zpa_app_seg_name
+          ))

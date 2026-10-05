@@ -13,13 +13,16 @@
 # Zscaler ZIA NSS Logs → OCSF HTTP Activity, Network Activity, DNS Activity, Detection Finding, Data Security Finding
 # Format: JSON text (one record per line) delivered to S3 via Zscaler NSS feeds
 # Covers: Web proxy, firewall, DNS, cloud sandbox, endpoint DLP, and VPN tunnel log feeds
-#         format: text is used (not format: json) because Zscaler NSS can emit malformed JSON
-#         (unescaped characters in URL fields like eurl, eurlpath, ereferer, erefererpath).
-#         preTransform uses a two-tier parser: (1) try_parse_json for clean records,
-#         (2) _corrupt_record wrapper for unrecoverable lines. Corrupt records still route to
-#         silver — each silver field COALESCEs the normal VARIANT path with a regexp_extract
-#         fallback on the raw _corrupt_record string. time/date/dsl_id are populated in bronze
-#         pass 2 via the same regexp_extract approach.
+#         Zscaler NSS can emit malformed JSON: field values are not JSON-escaped, and the URL hex
+#         encoding (eurl, eurlpath, ereferer, …) only covers control / non-ASCII characters, so a `"`
+#         in a URL, user agent, referer, or file name breaks the line unless the feed's Feed Escape
+#         Character hex-encodes it.
+#         Records load with loadAsSingleVariant (format: json → data VARIANT). Auto Loader cannot
+#         encode a malformed line as VARIANT; in PERMISSIVE mode it lands in the _corrupt_record
+#         column (autoloader.options.columnNameOfCorruptRecord). Bronze pass 1 re-wraps those lines
+#         as data = {"_corrupt_record": "<raw line>"} so they still route to silver — each silver
+#         field COALESCEs the normal VARIANT path with a regexp_extract fallback on the raw
+#         _corrupt_record string. time/date/dsl_id are populated in bronze pass 2 the same way.
 #         Query corrupt records with: try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
 #         All feeds share one bronze table. Silver tables route by unique field presence:
 #         reqmethod→web, csip→firewall, req→DNS, verdict→sandbox,
@@ -40,30 +43,36 @@ author: "Databricks Community"
 autoloader:
   inputs:
     - /Volumes/<catalog>/<schema>/raw/zscaler/zia/   # CHANGE ME
-  format: text
+  format: json
+  options:
+    # PERMISSIVE (default) mode routes lines that cannot be encoded as VARIANT here
+    columnNameOfCorruptRecord: _corrupt_record
 
 bronze:
   name: zscaler_zia_bronze
   clusterBy: [time]
+  loadAsSingleVariant: true
   preTransform:
-    # Pass 1: parse raw text → VARIANT data. Two-tier COALESCE:
-    # 1. try_parse_json — full fidelity VARIANT. Guarded by timestamp field presence to reject
-    #    JSON scalar strings (e.g. "Tue Apr 21 12:12:12 2025") that parse successfully but are
-    #    not real ZIA records.
-    # 2. _corrupt_record wrapper — unrecoverable lines (invalid JSON or no timestamp field).
-    #    Silver tables recover these via regexp_extract COALESCEs on the raw string. Query with:
-    #    try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
-    #    Pass 2 extracts time/date/dsl_id for these records via regexp_extract fallbacks.
+    # Pass 1: normalize data VARIANT. Three cases:
+    # 1. Malformed line (Auto Loader set _corrupt_record) → wrap the raw line.
+    # 2. Valid JSON with a timestamp field → keep data as parsed.
+    # 3. Valid JSON without a timestamp field (e.g. a bare JSON string "Tue Apr 21 12:12:12 2025")
+    #    → not a real ZIA record; wrap its JSON text so it is still visible.
+    # Silver tables recover wrapped records via regexp_extract COALESCEs on the raw string. Query with:
+    #   try_variant_get(data, '$._corrupt_record', 'STRING') IS NOT NULL
+    # Pass 2 extracts time/date/dsl_id for these records via regexp_extract fallbacks.
     -
       - >-
-        COALESCE(
-          CASE WHEN
-            try_variant_get(try_parse_json(TRIM(value)), '$.time',      'STRING') IS NOT NULL OR
-            try_variant_get(try_parse_json(TRIM(value)), '$.datetime',  'STRING') IS NOT NULL OR
-            try_variant_get(try_parse_json(TRIM(value)), '$.epochtime', 'STRING') IS NOT NULL
-          THEN try_parse_json(TRIM(value)) END,
-          to_variant_object(named_struct('_corrupt_record', TRIM(value)))
-        ) AS data
+        CASE
+          WHEN _corrupt_record IS NOT NULL
+            THEN to_variant_object(named_struct('_corrupt_record', TRIM(_corrupt_record)))
+          WHEN try_variant_get(data, '$.time',      'STRING') IS NOT NULL OR
+               try_variant_get(data, '$.datetime',  'STRING') IS NOT NULL OR
+               try_variant_get(data, '$.epochtime', 'STRING') IS NOT NULL
+            THEN data
+          WHEN data IS NOT NULL
+            THEN to_variant_object(named_struct('_corrupt_record', to_json(data)))
+        END AS data
     # Pass 2: produce final columns. _metadata carried explicitly (not auto-injected).
     # COALESCE time fields: time (web/fw/DNS/sandbox/DLP), datetime (tunnel), epochtime (fallback).
     # Zscaler NSS timestamps look like "Mon Jan  1 00:00:00 2024". DateTimeFormatter (Spark 3.0+)
@@ -83,7 +92,7 @@ bronze:
           try_to_timestamp(regexp_replace(regexp_replace(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"time"\\s*:\\s*"([^"]*)"', 1), ''), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
           TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"time"\\s*:\\s*"([^"]*)"', 1), '') AS TIMESTAMP),
           try_to_timestamp(regexp_replace(regexp_replace(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"datetime"\\s*:\\s*"([^"]*)"', 1), ''), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
-          timestamp_seconds(TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"epochtime"\\s*:\\s*"([^"]*)"', 1), '') AS DOUBLE))
+          timestamp_seconds(TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"epochtime"\\s*:\\s*"?(\\d+)', 1), '') AS DOUBLE))
         ) AS time
       - data
       - "_metadata"
@@ -141,24 +150,20 @@ silver:
               try_variant_get(data, '$.url', 'STRING'),
               NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"url"\\s*:\\s*"([^"]*)"', 1), '')
             )
-        - name: web_urlpath
-          expr: >-
-            COALESCE(
-              try_variant_get(data, '$.urlpath', 'STRING'),
-              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"urlpath"\\s*:\\s*"([^"]*)"', 1), '')
-            )
         - name: web_reqmethod
           expr: >-
             COALESCE(
               try_variant_get(data, '$.reqmethod', 'STRING'),
               NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reqmethod"\\s*:\\s*"([^"]*)"', 1), '')
             )
+        # respcode is "<code> - <text>" (e.g. "403 - Forbidden") — keep only the leading 3-digit code
         - name: web_status
           expr: >-
-            COALESCE(
-              TRY_CAST(try_variant_get(data, '$.respcode', 'STRING') AS INT),
-              TRY_CAST(NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"respcode"\\s*:\\s*"([^"]*)"', 1), '') AS INT)
-            )
+            TRY_CAST(NULLIF(regexp_extract(
+              COALESCE(
+                try_variant_get(data, '$.respcode', 'STRING'),
+                NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"respcode"\\s*:\\s*"([^"]*)"', 1), '')
+              ), '^\\s*(\\d{3})', 1), '') AS INT)
         - name: web_reqsize
           expr: >-
             COALESCE(
@@ -489,6 +494,12 @@ silver:
               try_variant_get(data, '$.reqtype', 'STRING'),
               NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"reqtype"\\s*:\\s*"([^"]*)"', 1), '')
             )
+        - name: dns_restype
+          expr: >-
+            COALESCE(
+              try_variant_get(data, '$.restype', 'STRING'),
+              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"restype"\\s*:\\s*"([^"]*)"', 1), '')
+            )
         - name: dns_action
           expr: >-
             COALESCE(
@@ -662,12 +673,6 @@ silver:
             COALESCE(
               try_variant_get(data, '$.dlpengnames', 'STRING'),
               NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dlpengnames"\\s*:\\s*"([^"]*)"', 1), '')
-            )
-        - name: edlp_dlpidentifier
-          expr: >-
-            COALESCE(
-              try_variant_get(data, '$.dlpidentifier', 'STRING'),
-              NULLIF(regexp_extract(try_variant_get(data, '$._corrupt_record', 'STRING'), '"dlpidentifier"\\s*:\\s*"([^"]*)"', 1), '')
             )
         - name: edlp_filename
           expr: >-
@@ -870,13 +875,40 @@ gold:
     fields:
       - name: time
         from: time
-      # ------------ Activity / class ------------
+      # ------------ Activity / class — HTTP Activity activity_id is the HTTP method ------------
+      # NSS reqmethod is lowercase (e.g. get, connect); "invalid" marks an unparseable request line.
       - name: activity_id
-        expr: CAST(1 AS INT)
+        expr: |
+          CAST(CASE UPPER(web_reqmethod)
+            WHEN 'CONNECT' THEN 1
+            WHEN 'DELETE'  THEN 2
+            WHEN 'GET'     THEN 3
+            WHEN 'HEAD'    THEN 4
+            WHEN 'OPTIONS' THEN 5
+            WHEN 'POST'    THEN 6
+            WHEN 'PUT'     THEN 7
+            WHEN 'TRACE'   THEN 8
+            WHEN 'PATCH'   THEN 9
+            WHEN 'INVALID' THEN 0
+            ELSE CASE WHEN web_reqmethod IS NULL THEN 0 ELSE 99 END
+          END AS INT)
       - name: activity_name
-        literal: Request
+        expr: |
+          CASE activity_id
+            WHEN 1  THEN 'Connect'
+            WHEN 2  THEN 'Delete'
+            WHEN 3  THEN 'Get'
+            WHEN 4  THEN 'Head'
+            WHEN 5  THEN 'Options'
+            WHEN 6  THEN 'Post'
+            WHEN 7  THEN 'Put'
+            WHEN 8  THEN 'Trace'
+            WHEN 9  THEN 'Patch'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
       - name: activity
-        literal: Request
+        from: activity_name
       - name: category_uid
         expr: CAST(4 AS INT)
       - name: category_name
@@ -908,26 +940,33 @@ gold:
             ELSE 'Informational'
           END
       # ------------ Action / Disposition (defined before status_id so it can reference action_id) ------------
+      # NSS web action: Allowed / Blocked; other values (e.g. Cautioned) → Other
       - name: action_id
         expr: |
-          CAST(CASE UPPER(web_action)
-            WHEN 'ALLOW'   THEN 1
-            WHEN 'ALLOWED' THEN 1
-            WHEN 'BLOCK'   THEN 2
-            WHEN 'BLOCKED' THEN 2
+          CAST(CASE
+            WHEN UPPER(web_action) LIKE 'ALLOW%' THEN 1
+            WHEN UPPER(web_action) LIKE 'BLOCK%' THEN 2
+            WHEN web_action IS NOT NULL          THEN 99
             ELSE 0
           END AS INT)
       - name: action
         expr: |
           CASE action_id
-            WHEN 1 THEN 'Allowed'
-            WHEN 2 THEN 'Denied'
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Denied'
+            WHEN 99 THEN 'Other'
             ELSE 'Unknown'
           END
       - name: disposition_id
         from: action_id
       - name: disposition
-        from: action
+        expr: |
+          CASE disposition_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Blocked'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
       # ------------ Status ------------
       - name: status_id
         expr: |
@@ -949,12 +988,12 @@ gold:
         expr: |
           concat(
             COALESCE(action, 'Unknown'), ' ',
-            COALESCE(web_reqmethod, ''), ' ',
+            COALESCE(UPPER(web_reqmethod), ''), ' ',
             COALESCE(web_url, ''),
             ' by ', COALESCE(web_user, 'unknown'))
       # ------------ HTTP Request / Response ------------
       - name: http_request.http_method
-        from: web_reqmethod
+        expr: UPPER(web_reqmethod)
       - name: http_request.url
         from: web_url
       - name: http_request.user_agent
@@ -1014,7 +1053,6 @@ gold:
         expr: |
           to_variant_object(named_struct(
             'web_dept',         web_dept,
-            'web_urlpath',      web_urlpath,
             'web_urlcat',       web_urlcat,
             'web_bamd5',        web_bamd5,
             'web_threat',       web_threat,
@@ -1042,7 +1080,7 @@ gold:
         from: time
       # ------------ Activity / class ------------
       - name: activity_id
-        expr: CAST(5 AS INT)
+        expr: CAST(6 AS INT)
       - name: activity_name
         literal: Traffic
       - name: activity
@@ -1062,28 +1100,41 @@ gold:
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       # ------------ Action / Disposition (defined before status_id so it can reference action_id) ------------
+      # NSS firewall action: Allowed / Blocked (Drop and Reset also observed)
       - name: action_id
         expr: |
-          CAST(CASE UPPER(fw_action)
-            WHEN 'ALLOW'   THEN 1
-            WHEN 'ALLOWED' THEN 1
-            WHEN 'BLOCK'   THEN 2
-            WHEN 'BLOCKED' THEN 2
-            WHEN 'DROP'    THEN 2
-            WHEN 'DROPPED' THEN 2
+          CAST(CASE
+            WHEN UPPER(fw_action) LIKE 'ALLOW%'                          THEN 1
+            WHEN UPPER(fw_action) RLIKE '^(BLOCK|DROP|RESET|DENY|DENIED)' THEN 2
+            WHEN fw_action IS NOT NULL                                   THEN 99
             ELSE 0
           END AS INT)
       - name: action
         expr: |
           CASE action_id
-            WHEN 1 THEN 'Allowed'
-            WHEN 2 THEN 'Denied'
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Denied'
+            WHEN 99 THEN 'Other'
             ELSE 'Unknown'
           END
       - name: disposition_id
-        from: action_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 1                 THEN 1
+            WHEN UPPER(fw_action) LIKE 'DROP%' THEN 6
+            WHEN action_id = 2                 THEN 2
+            WHEN action_id = 99                THEN 99
+            ELSE 0
+          END AS INT)
       - name: disposition
-        from: action
+        expr: |
+          CASE disposition_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Blocked'
+            WHEN 6  THEN 'Dropped'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
       # ------------ Severity ------------
       - name: severity_id
         expr: |
@@ -1175,7 +1226,6 @@ gold:
           filter(array(
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address',   'value', fw_csip),
             named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address',   'value', fw_cdip),
-            named_struct('name', 'policy.name',     'type', 'Resource UID', 'value', fw_rulelabel),
             named_struct('name', 'actor.user.name', 'type', 'User Name',    'value', fw_user)
           ), x -> x.value IS NOT NULL)
       - name: raw_data
@@ -1237,32 +1287,41 @@ gold:
       - name: severity
         literal: Informational
       # ------------ Action / Disposition (defined before status_id so it can reference action_id) ------------
+      # dns_action = reqaction (REQ_ALLOW / REQ_BLOCK); dns_resaction = resaction (RES_ALLOW / RES_BLOCK).
+      # A block on either the request or the response blocks the transaction.
       - name: action_id
         expr: |
-          CAST(CASE UPPER(dns_action)
-            WHEN 'ALLOW'   THEN 1
-            WHEN 'ALLOWED' THEN 1
-            WHEN 'BLOCK'   THEN 2
-            WHEN 'BLOCKED' THEN 2
+          CAST(CASE
+            WHEN UPPER(dns_action) LIKE '%BLOCK%' OR UPPER(dns_resaction) LIKE '%BLOCK%' THEN 2
+            WHEN UPPER(dns_action) LIKE '%ALLOW%' THEN 1
+            WHEN dns_action IS NOT NULL THEN 99
             ELSE 0
           END AS INT)
       - name: action
         expr: |
           CASE action_id
-            WHEN 1 THEN 'Allowed'
-            WHEN 2 THEN 'Denied'
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Denied'
+            WHEN 99 THEN 'Other'
             ELSE 'Unknown'
           END
       - name: disposition_id
         from: action_id
       - name: disposition
-        from: action
-      # ------------ Status ------------
+        expr: |
+          CASE disposition_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Blocked'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      # ------------ Status — dns_error carries the DNS error code (e.g. EMPTY_RESP) ------------
       - name: status_id
         expr: |
           CAST(CASE
-            WHEN action_id = 1 THEN 1
             WHEN action_id = 2 THEN 2
+            WHEN NULLIF(NULLIF(UPPER(TRIM(dns_error)), ''), 'NONE') IS NOT NULL THEN 2
+            WHEN action_id IN (1, 99) THEN 1
             ELSE 0
           END AS INT)
       - name: status
@@ -1277,47 +1336,63 @@ gold:
         expr: |
           concat(
             COALESCE(action, 'Unknown'), ' DNS ',
-            COALESCE(dns_dns_reqtype, ''), ' query for ',
+            COALESCE(NULLIF(TRIM(regexp_replace(dns_dns_reqtype, '(?i)\\s*record$', '')), ''), ''), ' query for ',
             COALESCE(dns_dns_req, ''),
             ' by ', COALESCE(dns_user, 'unknown'))
+      - name: status_detail
+        from: dns_error
       # ------------ DNS query / response ------------
       - name: query.hostname
         from: dns_dns_req
+      # NSS reqtype is "<type> record" (e.g. "A record") — keep the bare RR type
       - name: query.type
-        from: dns_dns_reqtype
+        expr: NULLIF(TRIM(regexp_replace(dns_dns_reqtype, '(?i)\\s*record$', '')), '')
       - name: query.class
         literal: IN
       - name: query.opcode
         literal: Query
       - name: query.opcode_id
         expr: CAST(0 AS INT)
+      # res is the resolved IP or name; NSS writes an error code (e.g. EMPTY_RESP) there when there is no answer
       - name: answers
         expr: |
           filter(array(
             named_struct(
               'rdata',      dns_dns_resp,
-              'type',       dns_dns_reqtype,
+              'type',       CASE dns_restype
+                              WHEN 'IPv4' THEN 'A'
+                              WHEN 'IPv6' THEN 'AAAA'
+                              ELSE NULLIF(TRIM(regexp_replace(dns_dns_reqtype, '(?i)\\s*record$', '')), '')
+                            END,
               'class',      'IN',
               'ttl',        CAST(NULL AS INT),
               'packet_uid', CAST(NULL AS INT),
               'flag_ids',   CAST(NULL AS ARRAY<INT>),
               'flags',      CAST(NULL AS ARRAY<STRING>)
             )
-          ), x -> x.rdata IS NOT NULL)
+          ), x -> x.rdata IS NOT NULL AND x.rdata != '' AND NOT x.rdata RLIKE '^[A-Z_]+$')
       - name: rcode_id
         expr: |
-          CAST(CASE UPPER(dns_action)
-            WHEN 'ALLOW'   THEN 0
-            WHEN 'ALLOWED' THEN 0
-            WHEN 'BLOCK'   THEN 5
-            WHEN 'BLOCKED' THEN 5
+          CAST(CASE
+            WHEN NULLIF(NULLIF(UPPER(TRIM(dns_error)), ''), 'NONE') = 'FORMERR'  THEN 1
+            WHEN NULLIF(NULLIF(UPPER(TRIM(dns_error)), ''), 'NONE') = 'SERVFAIL' THEN 2
+            WHEN NULLIF(NULLIF(UPPER(TRIM(dns_error)), ''), 'NONE') = 'NXDOMAIN' THEN 3
+            WHEN NULLIF(NULLIF(UPPER(TRIM(dns_error)), ''), 'NONE') = 'NOTIMP'   THEN 4
+            WHEN NULLIF(NULLIF(UPPER(TRIM(dns_error)), ''), 'NONE') = 'REFUSED'  THEN 5
+            WHEN action_id = 2 THEN 5
+            WHEN NULLIF(NULLIF(UPPER(TRIM(dns_error)), ''), 'NONE') IS NOT NULL THEN 99
+            WHEN action_id = 1 THEN 0
             ELSE 99
           END AS INT)
       - name: rcode
         expr: |
           CASE rcode_id
-            WHEN 0  THEN 'NoError'
-            WHEN 5  THEN 'Refused'
+            WHEN 0 THEN 'NoError'
+            WHEN 1 THEN 'FormErr'
+            WHEN 2 THEN 'ServFail'
+            WHEN 3 THEN 'NXDomain'
+            WHEN 4 THEN 'NotImp'
+            WHEN 5 THEN 'Refused'
             ELSE 'Other'
           END
       # ------------ Endpoints ------------
@@ -1362,6 +1437,7 @@ gold:
             'dns_location',    dns_location,
             'dns_resaction',   dns_resaction,
             'dns_respipcat',   dns_respipcat,
+            'dns_restype',     dns_restype,
             'dns_resrulelabel', dns_resrulelabel,
             'dns_reqrulelabel', dns_reqrulelabel,
             'dns_durationms',  dns_durationms,
@@ -1398,9 +1474,11 @@ gold:
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       # ------------ Severity ------------
+      # Verdicts: Benign, Suspicious, or a threat category / sandbox subtype (e.g. "Advance Threat Ransomware")
       - name: severity_id
         expr: |
           CAST(CASE
+            WHEN sbx_verdict IS NULL               THEN 0
             WHEN UPPER(sbx_verdict) = 'BENIGN'     THEN 1
             WHEN UPPER(sbx_verdict) = 'SUSPICIOUS' THEN 3
             ELSE 4
@@ -1410,7 +1488,8 @@ gold:
           CASE severity_id
             WHEN 4 THEN 'High'
             WHEN 3 THEN 'Medium'
-            ELSE 'Informational'
+            WHEN 1 THEN 'Informational'
+            ELSE 'Unknown'
           END
       # ------------ Status ------------
       - name: status_id
@@ -1418,31 +1497,26 @@ gold:
       - name: status
         literal: New
       # ------------ Action / Disposition ------------
+      # A sandbox verdict is an analysis result, not an enforcement decision — whether the file was
+      # blocked is recorded in the web log, not here. action = Observed; disposition reflects the
+      # verdict: Benign → Exonerated, anything else → Detected.
       - name: action_id
-        expr: |
-          CAST(CASE
-            WHEN UPPER(sbx_verdict) = 'BENIGN' THEN 1
-            ELSE 2
-          END AS INT)
+        expr: CAST(3 AS INT)
       - name: action
-        expr: |
-          CASE action_id
-            WHEN 2 THEN 'Denied'
-            ELSE 'Allowed'
-          END
+        literal: Observed
       - name: disposition_id
         expr: |
           CAST(CASE
-            WHEN UPPER(sbx_verdict) = 'BENIGN'     THEN 1
-            WHEN UPPER(sbx_verdict) = 'SUSPICIOUS' THEN 3
-            ELSE 2
+            WHEN sbx_verdict IS NULL           THEN 0
+            WHEN UPPER(sbx_verdict) = 'BENIGN' THEN 10
+            ELSE 15
           END AS INT)
       - name: disposition
         expr: |
           CASE disposition_id
-            WHEN 2 THEN 'Blocked'
-            WHEN 3 THEN 'Quarantined'
-            ELSE 'Allowed'
+            WHEN 10 THEN 'Exonerated'
+            WHEN 15 THEN 'Detected'
+            ELSE 'Unknown'
           END
       # ------------ Message ------------
       - name: message
@@ -1461,10 +1535,11 @@ gold:
             'verdict=', COALESCE(sbx_verdict, ''),
             ' filetype=', COALESCE(sbx_filetype, ''))
       # ------------ Confidence ------------
+      # Confidence in the verdict itself: Suspicious is inconclusive, Benign / threat verdicts are firm
       - name: confidence_id
         expr: |
           CAST(CASE
-            WHEN UPPER(sbx_verdict) = 'BENIGN'     THEN 1
+            WHEN sbx_verdict IS NULL               THEN 0
             WHEN UPPER(sbx_verdict) = 'SUSPICIOUS' THEN 2
             ELSE 3
           END AS INT)
@@ -1473,7 +1548,7 @@ gold:
           CASE confidence_id
             WHEN 3 THEN 'High'
             WHEN 2 THEN 'Medium'
-            ELSE 'Low'
+            ELSE 'Unknown'
           END
       # ------------ Metadata ------------
       - name: metadata.version
@@ -1536,17 +1611,19 @@ gold:
         expr: CAST(2006 AS INT)
       - name: class_name
         literal: Data Security Finding
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: type_name
         expr: "concat(class_name, ': ', activity_name)"
       - name: timezone_offset
         expr: CAST(NULL AS INT)
-      # ------------ Severity ------------
+      # ------------ Severity — NSS severity: High / Medium / Low / Info Severity ------------
       - name: severity_id
         expr: |
-          CAST(CASE LOWER(edlp_severity)
-            WHEN 'high'   THEN 4
-            WHEN 'medium' THEN 3
-            WHEN 'low'    THEN 2
+          CAST(CASE
+            WHEN LOWER(edlp_severity) LIKE 'high%'   THEN 4
+            WHEN LOWER(edlp_severity) LIKE 'medium%' THEN 3
+            WHEN LOWER(edlp_severity) LIKE 'low%'    THEN 2
             ELSE 1
           END AS INT)
       - name: severity
@@ -1565,32 +1642,34 @@ gold:
       # ------------ Action / Disposition ------------
       - name: action_id
         expr: |
-          CAST(CASE UPPER(edlp_action)
-            WHEN 'ALLOW'   THEN 1
-            WHEN 'ALLOWED' THEN 1
-            WHEN 'BLOCK'   THEN 2
-            WHEN 'BLOCKED' THEN 2
+          CAST(CASE
+            WHEN UPPER(edlp_action) LIKE 'ALLOW%' THEN 1
+            WHEN UPPER(edlp_action) LIKE 'BLOCK%' THEN 2
+            WHEN edlp_action IS NOT NULL          THEN 99
             ELSE 0
           END AS INT)
       - name: action
         expr: |
           CASE action_id
-            WHEN 1 THEN 'Allowed'
-            WHEN 2 THEN 'Denied'
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Denied'
+            WHEN 99 THEN 'Other'
             ELSE 'Unknown'
           END
       - name: disposition_id
         expr: |
           CAST(CASE action_id
-            WHEN 1 THEN 1
-            WHEN 2 THEN 2
+            WHEN 1  THEN 1
+            WHEN 2  THEN 2
+            WHEN 99 THEN 99
             ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE disposition_id
-            WHEN 1 THEN 'Allowed'
-            WHEN 2 THEN 'Blocked'
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Blocked'
+            WHEN 99 THEN 'Other'
             ELSE 'Unknown'
           END
       # ------------ Message ------------
@@ -1605,7 +1684,7 @@ gold:
       - name: finding_info.title
         expr: "COALESCE(edlp_dlpdict, 'DLP Policy Violation')"
       - name: finding_info.uid
-        expr: "COALESCE(edlp_dlpidentifier, edlp_filemd5)"
+        expr: "COALESCE(edlp_filemd5, edlp_filesha)"
       - name: finding_info.desc
         expr: |
           concat(
@@ -1657,7 +1736,6 @@ gold:
           to_variant_object(named_struct(
             'edlp_dept',               edlp_dept,
             'edlp_dlpeng',             edlp_dlpeng,
-            'edlp_dlpidentifier',      edlp_dlpidentifier,
             'edlp_filemd5',            edlp_filemd5,
             'edlp_filedoctype',        edlp_filedoctype,
             'edlp_channel',            edlp_channel,
@@ -1673,7 +1751,9 @@ gold:
   # ==========================================================================
   # NETWORK ACTIVITY — Zscaler VPN tunnel events (class_uid 4001)
   # Covers GRE/IPSec site-to-site tunnels from branch offices to Zscaler PoPs.
-  # activity_id is driven by the tunnel lifecycle event (Phase 1/2 up/down/rekey).
+  # Two NSS tunnel record types carry tunneltype: tunnel events (event = UP, DOWN, REKEY,
+  # PHASE1_DOWN, PHASE2_DOWN, PHASE1_ERROR, PHASE2_ERROR) and 60-second traffic samples (no event,
+  # tx/rx bytes and packets). IKE Phase 1 / Phase 2 records have no tunneltype and are not routed here.
   # ==========================================================================
   - name: network_activity
     flow_name: network_activity_tunnel
@@ -1684,13 +1764,11 @@ gold:
       # ------------ Activity / class ------------
       - name: activity_id
         expr: |
-          CAST(CASE UPPER(tunnel_event)
-            WHEN 'PHASE1_UP'    THEN 1
-            WHEN 'PHASE2_UP'    THEN 1
-            WHEN 'PHASE1_DOWN'  THEN 2
-            WHEN 'PHASE2_DOWN'  THEN 2
-            WHEN 'PHASE2_REKEY' THEN 99
-            WHEN 'HEARTBEAT'    THEN 5
+          CAST(CASE
+            WHEN tunnel_event IS NULL                    THEN 6
+            WHEN UPPER(tunnel_event) = 'UP'              THEN 1
+            WHEN UPPER(tunnel_event) RLIKE '(^|_)DOWN$'  THEN 2
+            WHEN UPPER(tunnel_event) RLIKE '(^|_)ERROR$' THEN 4
             ELSE 99
           END AS INT)
       - name: activity_name
@@ -1698,17 +1776,12 @@ gold:
           CASE activity_id
             WHEN 1 THEN 'Open'
             WHEN 2 THEN 'Close'
-            WHEN 5 THEN 'Traffic'
+            WHEN 4 THEN 'Fail'
+            WHEN 6 THEN 'Traffic'
             ELSE 'Other'
           END
       - name: activity
-        expr: |
-          CASE activity_id
-            WHEN 1 THEN 'Open'
-            WHEN 2 THEN 'Close'
-            WHEN 5 THEN 'Traffic'
-            ELSE 'Other'
-          END
+        from: activity_name
       - name: category_uid
         expr: CAST(4 AS INT)
       - name: category_name
@@ -1723,12 +1796,11 @@ gold:
         expr: "concat(class_name, ': ', activity_name)"
       - name: timezone_offset
         expr: CAST(NULL AS INT)
-      # ------------ Severity — DOWN events indicate disruption ------------
+      # ------------ Severity — DOWN / ERROR events indicate disruption ------------
       - name: severity_id
         expr: |
-          CAST(CASE UPPER(tunnel_event)
-            WHEN 'PHASE1_DOWN' THEN 3
-            WHEN 'PHASE2_DOWN' THEN 3
+          CAST(CASE
+            WHEN activity_id IN (2, 4) THEN 3
             ELSE 1
           END AS INT)
       - name: severity
@@ -1748,9 +1820,8 @@ gold:
         literal: Allowed
       - name: status_id
         expr: |
-          CAST(CASE UPPER(tunnel_event)
-            WHEN 'PHASE1_DOWN' THEN 2
-            WHEN 'PHASE2_DOWN' THEN 2
+          CAST(CASE
+            WHEN activity_id IN (2, 4) THEN 2
             ELSE 1
           END AS INT)
       - name: status
@@ -1774,24 +1845,23 @@ gold:
               ELSE ''
             END)
       # ------------ Endpoints ------------
+      # src = customer tunnel endpoint (sourceip), dst = Zscaler VIP (destvip)
       - name: src_endpoint.ip
         from: tunnel_oip
-      - name: src_endpoint.location.city
-        from: tunnel_oloc
       - name: dst_endpoint.ip
         from: tunnel_dip
       # ------------ Connection info ------------
       - name: connection_info.protocol_name
         expr: LOWER(tunnel_type)
-      # ------------ Traffic ------------
+      # ------------ Traffic — NSS tx* = Zscaler → customer (dst → src), rx* = customer → Zscaler ------------
       - name: traffic.bytes_in
-        from: tunnel_rxbytes
-      - name: traffic.bytes_out
         from: tunnel_txbytes
+      - name: traffic.bytes_out
+        from: tunnel_rxbytes
       - name: traffic.packets_in
-        from: tunnel_rxpackets
-      - name: traffic.packets_out
         from: tunnel_txpackets
+      - name: traffic.packets_out
+        from: tunnel_rxpackets
       # ------------ Metadata ------------
       - name: metadata.version
         literal: "1.7.0"
@@ -1823,6 +1893,7 @@ gold:
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
+            'tunnel_oloc',     tunnel_oloc,
             'tunnel_user',     tunnel_user,
             'tunnel_lifetime', tunnel_lifetime,
             'tunnel_dpdrec',   tunnel_dpdrec,

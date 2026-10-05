@@ -1,0 +1,444 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DISCLAIMER: This preset is a starting point and is subject to change. Validate
+# every layer against your own data before production use:
+#   • Bronze — the source format (file type, delivery method) may differ from what
+#     this preset assumes.
+#   • Silver — the raw schema and data structure can vary by vendor log version.
+#   • Gold  — OCSF field mappings are subject to change; verify against the
+#     current OCSF schema.
+# Consult the vendor's log documentation to confirm which log format/version you
+# have, and use AI agents such as Databricks Genie to help verify format, schema,
+# and mapping correctness.
+# ═══════════════════════════════════════════════════════════════════════════════
+# Zscaler ZIA NSS DNS Logs → OCSF DNS Activity
+# Format: JSON (one record per line) delivered to S3 via a dedicated Zscaler NSS / Cloud NSS feed
+# Covers: DNS security / DNS control feed (one record per DNS transaction)
+#         Silver extracts every field in the Zscaler "NSS Feed Output Format: DNS Logs" reference,
+#         including the obfuscated (o*), base64 (b64*) and hex-encoded (e*) variants.
+#         Feed setup — NSS JSON keys are whatever the feed output template names them. This preset
+#         expects a flat template whose keys equal the NSS field names, e.g.
+#           {"time":"%s{time}","epochtime":"%d{epochtime}","login":"%s{login}", ...}
+#         Templates that nest under "event" or rename keys (common SIEM presets) need silver paths updated.
+#         Configure the feed's Feed Escape Character so `"` is hex-encoded — NSS does not JSON-escape field
+#         values (its URL hex encoding only covers control / non-ASCII characters), so a quote in a URL,
+#         user agent, or file name otherwise produces an unparseable line that Auto Loader cannot load.
+#         `eedone` reports whether escape-character encoding was applied to a record.
+#         Standalone alternative to the combined zscaler@zia starter. Do not deploy both — they share the
+#         zscaler_dns_silver table name and the same gold flow.
+# NSS feed output format overview: https://help.zscaler.com/zia/documentation-knowledgebase/analytics/nss/nss-feeds/formatting-nss-feeds
+# DNS log format: https://help.zscaler.com/zia/nss-feed-output-format-dns-logs
+
+name: zscaler_zia_dns
+title: "Zscaler ZIA NSS DNS Logs"
+description: "Zscaler Internet Access NSS DNS security / DNS control events"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/zscaler/zia_dns/   # CHANGE ME
+  format: json
+
+bronze:
+  name: zscaler_zia_dns_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  preTransform:
+    # epochtime is UTC and unambiguous — prefer it. `time` ("Mon Oct 16 22:55:48 2023") is rendered in
+    # the feed's configured time zone with no offset, so it is only correct as UTC when the feed uses GMT.
+    # DateTimeFormatter does not support E (day-of-week) in to_timestamp: strip the weekday prefix and
+    # collapse the double space NSS pads single-digit days with before parsing.
+    -
+      - CAST('zscaler' AS STRING) AS source
+      - CAST('zia_dns' AS STRING) AS sourcetype
+      - >-
+        COALESCE(
+          timestamp_seconds(TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS BIGINT)),
+          try_to_timestamp(regexp_replace(regexp_replace(try_variant_get(data, '$.time', 'STRING'), '  +', ' '), '^\\w+\\s+', ''), 'MMM d HH:mm:ss yyyy'),
+          TRY_CAST(try_variant_get(data, '$.time', 'STRING') AS TIMESTAMP)
+        ) AS time
+      - "data"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                     #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: zscaler_dns_silver
+      clusterBy: [time]
+      filter: data IS NOT NULL
+      fields:
+        # ------------ DNS log fields ------------
+        - name: tz
+          expr: try_variant_get(data, '$.tz', 'STRING')
+        - name: epochtime
+          expr: TRY_CAST(try_variant_get(data, '$.epochtime', 'STRING') AS BIGINT)
+        - name: extranet_name
+          expr: try_variant_get(data, '$.extranet_name', 'STRING')
+        - name: reqrulelabel
+          expr: try_variant_get(data, '$.reqrulelabel', 'STRING')
+        - name: reqaction
+          expr: try_variant_get(data, '$.reqaction', 'STRING')
+        - name: resrulelabel
+          expr: try_variant_get(data, '$.resrulelabel', 'STRING')
+        - name: resaction
+          expr: try_variant_get(data, '$.resaction', 'STRING')
+        - name: ecs_slot
+          expr: try_variant_get(data, '$.ecs_slot', 'STRING')
+        - name: dnsgw_slot
+          expr: try_variant_get(data, '$.dnsgw_slot', 'STRING')
+        - name: istcp
+          expr: TRY_CAST(try_variant_get(data, '$.istcp', 'STRING') AS BIGINT)
+        - name: cip
+          expr: try_variant_get(data, '$.cip', 'STRING')
+        - name: durationms
+          expr: TRY_CAST(try_variant_get(data, '$.durationms', 'STRING') AS BIGINT)
+        - name: sip
+          expr: try_variant_get(data, '$.sip', 'STRING')
+        - name: recordid
+          expr: TRY_CAST(try_variant_get(data, '$.recordid', 'STRING') AS BIGINT)
+        - name: pcapid
+          expr: try_variant_get(data, '$.pcapid', 'STRING')
+        - name: location
+          expr: try_variant_get(data, '$.location', 'STRING')
+        - name: req
+          expr: try_variant_get(data, '$.req', 'STRING')
+        - name: res
+          expr: try_variant_get(data, '$.res', 'STRING')
+        - name: domcat
+          expr: try_variant_get(data, '$.domcat', 'STRING')
+        - name: respipcat
+          expr: try_variant_get(data, '$.respipcat', 'STRING')
+        - name: reqtype
+          expr: try_variant_get(data, '$.reqtype', 'STRING')
+        - name: restype
+          expr: try_variant_get(data, '$.restype', 'STRING')
+        - name: sport
+          expr: TRY_CAST(try_variant_get(data, '$.sport', 'STRING') AS BIGINT)
+        - name: eedone
+          expr: try_variant_get(data, '$.eedone', 'STRING')
+        - name: error
+          expr: try_variant_get(data, '$.error', 'STRING')
+        - name: ecs_prefix
+          expr: try_variant_get(data, '$.ecs_prefix', 'STRING')
+        - name: dnsgw_srv_proto
+          expr: try_variant_get(data, '$.dnsgw_srv_proto', 'STRING')
+        - name: dnsgw_flags
+          expr: try_variant_get(data, '$.dnsgw_flags', 'STRING')
+        - name: http_code
+          expr: try_variant_get(data, '$.http_code', 'STRING')
+        - name: dnsappcat
+          expr: try_variant_get(data, '$.dnsappcat', 'STRING')
+        - name: dnsapp
+          expr: try_variant_get(data, '$.dnsapp', 'STRING')
+        - name: protocol
+          expr: try_variant_get(data, '$.protocol', 'STRING')
+        - name: login
+          expr: try_variant_get(data, '$.login', 'STRING')
+        - name: dept
+          expr: try_variant_get(data, '$.dept', 'STRING')
+        - name: company
+          expr: try_variant_get(data, '$.company', 'STRING')
+        - name: cloudname
+          expr: try_variant_get(data, '$.cloudname', 'STRING')
+        - name: devicehostname
+          expr: try_variant_get(data, '$.devicehostname', 'STRING')
+        - name: devicename
+          expr: try_variant_get(data, '$.devicename', 'STRING')
+        - name: deviceowner
+          expr: try_variant_get(data, '$.deviceowner', 'STRING')
+        - name: devicemodel
+          expr: try_variant_get(data, '$.devicemodel', 'STRING')
+        - name: deviceosversion
+          expr: try_variant_get(data, '$.deviceosversion', 'STRING')
+        - name: deviceostype
+          expr: try_variant_get(data, '$.deviceostype', 'STRING')
+        - name: deviceappversion
+          expr: try_variant_get(data, '$.deviceappversion', 'STRING')
+        - name: devicetype
+          expr: try_variant_get(data, '$.devicetype', 'STRING')
+        - name: datacenter
+          expr: try_variant_get(data, '$.datacenter', 'STRING')
+        - name: datacentercity
+          expr: try_variant_get(data, '$.datacentercity', 'STRING')
+        - name: datacentercountry
+          expr: try_variant_get(data, '$.datacentercountry', 'STRING')
+        # ------------ Obfuscated (o*) ------------
+        - name: ocip
+          expr: TRY_CAST(try_variant_get(data, '$.ocip', 'STRING') AS BIGINT)
+        - name: odomcat
+          expr: try_variant_get(data, '$.odomcat', 'STRING')
+        - name: odevicehostname
+          expr: try_variant_get(data, '$.odevicehostname', 'STRING')
+        - name: odevicename
+          expr: try_variant_get(data, '$.odevicename', 'STRING')
+        - name: odeviceowner
+          expr: try_variant_get(data, '$.odeviceowner', 'STRING')
+        # ------------ Hex-encoded (e*) ------------
+        - name: elocation
+          expr: try_variant_get(data, '$.elocation', 'STRING')
+        - name: edepartment
+          expr: try_variant_get(data, '$.edepartment', 'STRING')
+        - name: erulelabel
+          expr: try_variant_get(data, '$.erulelabel', 'STRING')
+        - name: elogin
+          expr: try_variant_get(data, '$.elogin', 'STRING')
+        - name: edevicehostname
+          expr: try_variant_get(data, '$.edevicehostname', 'STRING')
+        - name: ednsreq
+          expr: try_variant_get(data, '$.ednsreq', 'STRING')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                       #
+# --------------------------------------------------------------------------- #
+
+gold:
+  - name: dns_activity
+    flow_name: dns_activity_dns
+    input: zscaler_dns_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Query
+      - name: activity
+        from: activity_name
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4003 AS INT)
+      - name: class_name
+        literal: DNS Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: CAST(1 AS INT)
+      - name: severity
+        literal: Informational
+      # ------------ Action / Disposition — reqaction REQ_ALLOW / REQ_BLOCK, resaction RES_ALLOW / RES_BLOCK ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN (UPPER(reqaction) LIKE '%BLOCK%' OR UPPER(resaction) LIKE '%BLOCK%') THEN 2
+            WHEN UPPER(reqaction) LIKE '%ALLOW%' THEN 1
+            WHEN reqaction IS NOT NULL THEN 99
+            ELSE 0
+          END AS INT)
+      - name: action
+        expr: |
+          CASE action_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Denied'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE action_id
+            WHEN 1  THEN 1
+            WHEN 2  THEN 2
+            WHEN 99 THEN 99
+            ELSE 0
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE disposition_id
+            WHEN 1  THEN 'Allowed'
+            WHEN 2  THEN 'Blocked'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      # ------------ Status — error carries the DNS error code (e.g. EMPTY_RESP) ------------
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN action_id = 2 THEN 2
+            WHEN NULLIF(NULLIF(UPPER(TRIM(error)), ''), 'NONE') IS NOT NULL THEN 2
+            WHEN action_id IN (1, 99) THEN 1
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1 THEN 'Success'
+            WHEN 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_detail
+        from: error
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            action, ' DNS ',
+            COALESCE(NULLIF(TRIM(regexp_replace(reqtype, '(?i)\\s*record$', '')), ''), ''), ' query for ',
+            COALESCE(COALESCE(req, try_url_decode(replace(ednsreq, '+', '%2B'))), ''),
+            ' by ', COALESCE(COALESCE(login, try_url_decode(replace(elogin, '+', '%2B'))), 'unknown'))
+      # ------------ DNS query / response ------------
+      - name: query.hostname
+        expr: COALESCE(req, try_url_decode(replace(ednsreq, '+', '%2B')))
+      - name: query.type
+        expr: NULLIF(TRIM(regexp_replace(reqtype, '(?i)\\s*record$', '')), '')
+      - name: query.class
+        literal: IN
+      - name: query.opcode
+        literal: Query
+      - name: query.opcode_id
+        expr: CAST(0 AS INT)
+      # res is the resolved IP or name; NSS writes the error code (e.g. EMPTY_RESP) here when there is no answer
+      - name: answers
+        expr: |
+          filter(array(
+            named_struct(
+              'class',      'IN',
+              'packet_uid', CAST(NULL AS INT),
+              'type',       CASE restype WHEN 'IPv4' THEN 'A' WHEN 'IPv6' THEN 'AAAA' ELSE NULLIF(TRIM(regexp_replace(reqtype, '(?i)\\s*record$', '')), '') END,
+              'flag_ids',   CAST(NULL AS ARRAY<INT>),
+              'flags',      CAST(NULL AS ARRAY<STRING>),
+              'rdata',      res,
+              'ttl',        CAST(NULL AS INT)
+            )
+          ), x -> x.rdata IS NOT NULL AND x.rdata != '' AND NOT x.rdata RLIKE '^[A-Z_]+$')
+      - name: rcode_id
+        expr: |
+          CAST(CASE
+            WHEN NULLIF(NULLIF(UPPER(TRIM(error)), ''), 'NONE') = 'FORMERR'  THEN 1
+            WHEN NULLIF(NULLIF(UPPER(TRIM(error)), ''), 'NONE') = 'SERVFAIL' THEN 2
+            WHEN NULLIF(NULLIF(UPPER(TRIM(error)), ''), 'NONE') = 'NXDOMAIN' THEN 3
+            WHEN NULLIF(NULLIF(UPPER(TRIM(error)), ''), 'NONE') = 'NOTIMP'   THEN 4
+            WHEN NULLIF(NULLIF(UPPER(TRIM(error)), ''), 'NONE') = 'REFUSED'  THEN 5
+            WHEN action_id = 2 THEN 5
+            WHEN NULLIF(NULLIF(UPPER(TRIM(error)), ''), 'NONE') IS NOT NULL THEN 99
+            WHEN action_id = 1 THEN 0
+            ELSE 99
+          END AS INT)
+      - name: rcode
+        expr: |
+          CASE rcode_id
+            WHEN 0 THEN 'NoError'
+            WHEN 1 THEN 'FormErr'
+            WHEN 2 THEN 'ServFail'
+            WHEN 3 THEN 'NXDomain'
+            WHEN 4 THEN 'NotImp'
+            WHEN 5 THEN 'Refused'
+            ELSE 'Other'
+          END
+      # ------------ Endpoints ------------
+      - name: src_endpoint.ip
+        from: cip
+      - name: src_endpoint.hostname
+        expr: COALESCE(devicehostname, try_url_decode(replace(edevicehostname, '+', '%2B')))
+      - name: dst_endpoint.ip
+        from: sip
+      - name: dst_endpoint.port
+        expr: TRY_CAST(sport AS INT)
+      # ------------ Connection info — istcp: 1 = TCP, 0 = UDP; protocol: TCP / UDP / DoH ------------
+      - name: connection_info.protocol_name
+        expr: |
+          CASE
+            WHEN istcp = 1 THEN 'tcp'
+            WHEN istcp = 0 THEN 'udp'
+            WHEN UPPER(protocol) IN ('TCP', 'UDP') THEN LOWER(protocol)
+            ELSE NULL
+          END
+      - name: connection_info.protocol_num
+        expr: |
+          CAST(CASE
+            WHEN istcp = 1 OR UPPER(protocol) = 'TCP' THEN 6
+            WHEN istcp = 0 OR UPPER(protocol) = 'UDP' THEN 17
+            ELSE NULL
+          END AS INT)
+      # ------------ App / policy ------------
+      - name: app_name
+        from: dnsapp
+      - name: policy.name
+        expr: COALESCE(reqrulelabel, try_url_decode(replace(erulelabel, '+', '%2B')))
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Zscaler ZIA
+      - name: metadata.product.vendor_name
+        literal: Zscaler
+      - name: metadata.log_provider
+        literal: zscaler
+      - name: metadata.log_name
+        literal: zia_dns
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "zscaler@zia_dns:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        expr: CAST(recordid AS STRING)
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', cip),
+            named_struct('name', 'dst_endpoint.ip', 'type', 'IP Address', 'value', sip),
+            named_struct('name', 'query.hostname',  'type', 'Hostname',   'value', COALESCE(req, try_url_decode(replace(ednsreq, '+', '%2B')))),
+            named_struct('name', 'unmapped.login',  'type', 'User Name',  'value', COALESCE(login, try_url_decode(replace(elogin, '+', '%2B'))))
+          ), x -> x.value IS NOT NULL AND x.value != '')
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      # unmapped = every primary NSS field not placed in an OCSF column above. The o*/e* variants are
+      # omitted (they duplicate primary fields); they remain in silver and in raw_data.
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'tz',                tz,
+            'extranet_name',     extranet_name,
+            'reqaction',         reqaction,
+            'resrulelabel',      resrulelabel,
+            'resaction',         resaction,
+            'ecs_slot',          ecs_slot,
+            'dnsgw_slot',        dnsgw_slot,
+            'istcp',             istcp,
+            'durationms',        durationms,
+            'pcapid',            pcapid,
+            'location',          location,
+            'res',               res,
+            'domcat',            domcat,
+            'respipcat',         respipcat,
+            'reqtype',           reqtype,
+            'restype',           restype,
+            'eedone',            eedone,
+            'error',             error,
+            'ecs_prefix',        ecs_prefix,
+            'dnsgw_srv_proto',   dnsgw_srv_proto,
+            'dnsgw_flags',       dnsgw_flags,
+            'http_code',         http_code,
+            'dnsappcat',         dnsappcat,
+            'protocol',          protocol,
+            'login',             login,
+            'dept',              dept,
+            'company',           company,
+            'cloudname',         cloudname,
+            'devicename',        devicename,
+            'deviceowner',       deviceowner,
+            'devicemodel',       devicemodel,
+            'deviceosversion',   deviceosversion,
+            'deviceostype',      deviceostype,
+            'deviceappversion',  deviceappversion,
+            'devicetype',        devicetype,
+            'datacenter',        datacenter,
+            'datacentercity',    datacentercity,
+            'datacentercountry', datacentercountry
+          ))
