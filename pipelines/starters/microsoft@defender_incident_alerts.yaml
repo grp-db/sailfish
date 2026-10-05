@@ -1,0 +1,468 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DISCLAIMER: This preset is a starting point and is subject to change. Validate
+# every layer against your own data before production use:
+#   • Bronze — the source format (file type, delivery method) may differ from what
+#     this preset assumes.
+#   • Silver — the raw schema and data structure can vary by vendor log version.
+#   • Gold  — OCSF field mappings are subject to change; verify against the
+#     current OCSF schema.
+# Consult the vendor's log documentation to confirm which log format/version you
+# have, and use AI agents such as Databricks Genie to help verify format, schema,
+# and mapping correctness.
+# ═══════════════════════════════════════════════════════════════════════════════
+# Microsoft Defender XDR incident alerts (Incidents REST API) → OCSF Detection Finding
+# Format: JSON (one alert object per line)
+# Covers: alerts from Microsoft Defender XDR incidents — Defender for Endpoint, Office 365,
+#         Identity, and Cloud Apps — with SOC triage state (status, classification,
+#         determination, assignedTo) and nested devices[] / entities[] evidence.
+#
+#         Where the data comes from — Microsoft does not push this log. A collector polls the
+#         Defender XDR Incidents API (GET https://api.security.microsoft.com/api/incidents), which
+#         returns incidents with a nested alerts[] array. The Splunk Add-on for Microsoft Security
+#         splits that array and indexes one event per alert as sourcetype
+#         ms365:defender:incident:alerts — this preset ingests exactly that per-alert JSON.
+#
+#         Not the same data as microsoft@defender_xdr, which ingests the Advanced Hunting
+#         streaming export (Event Hub, Avro): raw telemetry tables in which an alert is split
+#         across AlertInfo + AlertEvidence. This API instead gives one self-contained alert plus
+#         its triage state. Deploying both produces two detection_finding rows per alert —
+#         deduplicate on finding_info.uid (= alertId).
+#
+#         Delivery shapes accepted by bronze (one record per line):
+#           1. the bare alert object (Splunk _raw export, or a poller that writes alerts)
+#           2. a Splunk HEC-style envelope: {"time": …, "host": …, "sourcetype": …, "event": <alert>}
+#              with "event" as an object or a JSON string. Envelope fields are not kept.
+#         A poller that writes whole incident objects (alerts[] nested) is not handled — explode
+#         $.alerts in bronze first.
+#
+#         Alerts are re-emitted as they change (status, classification, assignment). Each version
+#         is a new gold row: activity Create on first sight, Update afterwards, Close once Resolved.
+#         dsl_id is stable per (alertId, lastUpdatedTime), so a re-polled unchanged alert dedupes.
+#
+#         Naming: Microsoft Defender XDR was called Microsoft 365 Defender until Microsoft rebranded
+#         it in 2023. Splunk's sourcetype predates the rename and kept the "ms365" label — it is the
+#         same product and API. This preset uses the current product name.
+#
+#         Microsoft now recommends the Graph security API (/security/incidents, alerts_v2), which
+#         has a different schema (evidence[] with @odata.type) and is not covered here.
+# Incidents API (alert / device / entity schema): https://learn.microsoft.com/en-us/defender-xdr/api-list-incidents
+# Splunk Add-on for Microsoft Security:          https://splunkbase.splunk.com/app/6207
+
+name: microsoft_defender_incident_alerts
+title: "Microsoft Defender XDR Incident Alerts"
+description: "Microsoft Defender XDR alerts from the Incidents API (Splunk sourcetype ms365:defender:incident:alerts) with triage state and evidence"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/microsoft/defender_incident_alerts/   # CHANGE ME
+  format: json
+
+bronze:
+  name: microsoft_defender_incident_alerts_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  # One dsl_id per alert version: the same alert re-polled without changes maps to the same id
+  eventId: "concat_ws('|', try_variant_get(data, '$.alertId', 'STRING'), try_variant_get(data, '$.lastUpdatedTime', 'STRING'))"
+  preTransform:
+    # Pass 1: unwrap a Splunk HEC-style envelope so data is always the alert object
+    -
+      - >-
+        CASE
+          WHEN try_variant_get(data, '$.alertId', 'STRING') IS NOT NULL THEN data
+          WHEN try_variant_get(data, '$.event.alertId', 'STRING') IS NOT NULL
+            THEN try_variant_get(data, '$.event', 'VARIANT')
+          ELSE try_parse_json(try_variant_get(data, '$.event', 'STRING'))
+        END AS data
+    # Pass 2: standard bronze columns. _metadata must be carried explicitly after the first pass.
+    # time = when this alert version was written (lastUpdatedTime); creationTime is kept in
+    # finding_info.created_time. Microsoft timestamps carry 7 fractional digits; the cast truncates
+    # to microseconds.
+    -
+      - CAST('microsoft' AS STRING) AS source
+      - CAST('defender_incident_alerts' AS STRING) AS sourcetype
+      - >-
+        COALESCE(
+          TRY_CAST(try_variant_get(data, '$.lastUpdatedTime', 'STRING') AS TIMESTAMP),
+          TRY_CAST(try_variant_get(data, '$.creationTime', 'STRING') AS TIMESTAMP)
+        ) AS time
+      - "data"
+      - "_metadata"
+
+# --------------------------------------------------------------------------- #
+#  SILVER                                                                     #
+# --------------------------------------------------------------------------- #
+
+silver:
+  transform:
+    - name: microsoft_defender_incident_alerts_silver
+      clusterBy: [time]
+      filter: try_variant_get(data, '$.alertId', 'STRING') IS NOT NULL
+      fields:
+        # ------------ Alert identity ------------
+        - name: alertId
+          expr: try_variant_get(data, '$.alertId', 'STRING')
+        - name: providerAlertId
+          expr: try_variant_get(data, '$.providerAlertId', 'STRING')
+        - name: incidentId
+          expr: TRY_CAST(try_variant_get(data, '$.incidentId', 'STRING') AS BIGINT)
+        - name: serviceSource
+          expr: try_variant_get(data, '$.serviceSource', 'STRING')
+        - name: detectionSource
+          expr: try_variant_get(data, '$.detectionSource', 'STRING')
+        - name: detectorId
+          expr: try_variant_get(data, '$.detectorId', 'STRING')
+        # ------------ Timeline ------------
+        - name: creationTime
+          expr: TRY_CAST(try_variant_get(data, '$.creationTime', 'STRING') AS TIMESTAMP)
+        - name: lastUpdatedTime
+          expr: TRY_CAST(try_variant_get(data, '$.lastUpdatedTime', 'STRING') AS TIMESTAMP)
+        - name: resolvedTime
+          expr: TRY_CAST(try_variant_get(data, '$.resolvedTime', 'STRING') AS TIMESTAMP)
+        - name: firstActivity
+          expr: TRY_CAST(try_variant_get(data, '$.firstActivity', 'STRING') AS TIMESTAMP)
+        - name: lastActivity
+          expr: TRY_CAST(try_variant_get(data, '$.lastActivity', 'STRING') AS TIMESTAMP)
+        # ------------ Detection ------------
+        - name: title
+          expr: try_variant_get(data, '$.title', 'STRING')
+        - name: description
+          expr: try_variant_get(data, '$.description', 'STRING')
+        - name: category
+          expr: try_variant_get(data, '$.category', 'STRING')
+        - name: severity
+          expr: try_variant_get(data, '$.severity', 'STRING')
+        - name: mitreTechniques
+          expr: try_variant_get(data, '$.mitreTechniques', 'ARRAY<STRING>')
+        - name: actorName
+          expr: try_variant_get(data, '$.actorName', 'STRING')
+        - name: threatFamilyName
+          expr: try_variant_get(data, '$.threatFamilyName', 'STRING')
+        # ------------ Triage state ------------
+        - name: status
+          expr: try_variant_get(data, '$.status', 'STRING')
+        - name: classification
+          expr: try_variant_get(data, '$.classification', 'STRING')
+        - name: determination
+          expr: try_variant_get(data, '$.determination', 'STRING')
+        - name: assignedTo
+          expr: try_variant_get(data, '$.assignedTo', 'STRING')
+        - name: investigationId
+          expr: TRY_CAST(try_variant_get(data, '$.investigationId', 'STRING') AS BIGINT)
+        - name: investigationState
+          expr: try_variant_get(data, '$.investigationState', 'STRING')
+        # ------------ Evidence (kept as VARIANT arrays; gold reads the entity types it maps) ------------
+        # devices[]:  mdatpDeviceId, aadDeviceId, deviceDnsName, osPlatform, version, osProcessor,
+        #             osBuild, healthStatus, riskScore, rbacGroupName, rbacGroupId, firstSeen, tags,
+        #             defenderAvStatus, onboardingStatus, vmMetadata, loggedOnUsers
+        # entities[]: entityType = User | Ip | Url | File | Process | MailBox | MailMessage |
+        #             MailCluster | Registry | SecurityGroup, plus verdict, remediationStatus,
+        #             evidenceCreationTime and the type-specific fields
+        - name: devices
+          expr: try_variant_get(data, '$.devices', 'ARRAY<VARIANT>')
+        - name: entities
+          expr: try_variant_get(data, '$.entities', 'ARRAY<VARIANT>')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# --------------------------------------------------------------------------- #
+#  GOLD                                                                       #
+# --------------------------------------------------------------------------- #
+
+gold:
+  # ==========================================================================
+  # DETECTION FINDING — one row per alert version (class_uid 2004)
+  # NOTE: silver keeps the Microsoft field names, and status / severity are both Microsoft
+  # fields and OCSF columns. A silver column shadows a gold alias of the same name, so gold
+  # reads the raw Microsoft value via `status` / `severity` and derives every normalized
+  # field from status_id / severity_id instead.
+  # ==========================================================================
+  - name: detection_finding
+    flow_name: detection_finding_defender_incident_alert
+    input: microsoft_defender_incident_alerts_silver
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      # Resolved → Close; updated more than 60 s after creation → Update; otherwise Create.
+      # (lastUpdatedTime trails creationTime by a second or two on a brand-new alert.)
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN status = 'Resolved' THEN 3
+            WHEN timestampdiff(SECOND, creationTime, lastUpdatedTime) > 60 THEN 2
+            ELSE 1
+          END AS INT)
+      - name: activity_name
+        expr: |
+          CASE activity_id
+            WHEN 1 THEN 'Create'
+            WHEN 2 THEN 'Update'
+            WHEN 3 THEN 'Close'
+            ELSE 'Unknown'
+          END
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "concat(class_name, ': ', activity_name)"
+      - name: timezone_offset
+        expr: CAST(NULL AS INT)
+      - name: is_alert
+        expr: CAST(TRUE AS BOOLEAN)
+      # ------------ Severity — Informational / Low / Medium / High ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE severity
+            WHEN 'Informational' THEN 1
+            WHEN 'Low'           THEN 2
+            WHEN 'Medium'        THEN 3
+            WHEN 'High'          THEN 4
+            ELSE CASE WHEN severity IS NULL THEN 0 ELSE 99 END
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE severity_id
+            WHEN 1  THEN 'Informational'
+            WHEN 2  THEN 'Low'
+            WHEN 3  THEN 'Medium'
+            WHEN 4  THEN 'High'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      # ------------ Status — Defender New / InProgress (Active) / Resolved → finding lifecycle ------------
+      - name: status_id
+        expr: |
+          CAST(CASE status
+            WHEN 'New'        THEN 1
+            WHEN 'InProgress' THEN 2
+            WHEN 'Active'     THEN 2
+            WHEN 'Resolved'   THEN 4
+            ELSE CASE WHEN status IS NULL THEN 0 ELSE 99 END
+          END AS INT)
+      - name: status
+        expr: |
+          CASE status_id
+            WHEN 1  THEN 'New'
+            WHEN 2  THEN 'In Progress'
+            WHEN 4  THEN 'Resolved'
+            WHEN 99 THEN 'Other'
+            ELSE 'Unknown'
+          END
+      - name: status_detail
+        expr: |
+          concat_ws(' / ',
+            CASE WHEN classification IS NOT NULL THEN concat('classification=', classification) END,
+            CASE WHEN determination  IS NOT NULL THEN concat('determination=', determination) END)
+      # ------------ Action / Disposition ------------
+      # The alert record does not say whether activity was allowed or blocked (per-entity
+      # remediationStatus is kept in evidences). Disposition reflects the SOC classification:
+      # FalsePositive → Exonerated, otherwise Detected.
+      - name: action_id
+        expr: CAST(0 AS INT)
+      - name: action
+        literal: Unknown
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN classification = 'FalsePositive' THEN 10
+            ELSE 15
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE disposition_id
+            WHEN 10 THEN 'Exonerated'
+            WHEN 15 THEN 'Detected'
+            ELSE 'Unknown'
+          END
+      # ------------ Message ------------
+      - name: message
+        expr: |
+          concat(
+            COALESCE(title, 'Defender alert'),
+            ' [', COALESCE(severity, 'Unknown'), ', ', COALESCE(status, 'Unknown'), ']',
+            CASE WHEN serviceSource IS NOT NULL THEN concat(' via ', serviceSource) ELSE '' END,
+            CASE WHEN incidentId IS NOT NULL THEN concat(' — incident ', CAST(incidentId AS STRING)) ELSE '' END)
+      # ------------ Finding info ------------
+      - name: finding_info.uid
+        from: alertId
+      - name: finding_info.title
+        from: title
+      - name: finding_info.desc
+        from: description
+      - name: finding_info.created_time
+        from: creationTime
+      - name: finding_info.modified_time
+        from: lastUpdatedTime
+      - name: finding_info.first_seen_time
+        from: firstActivity
+      - name: finding_info.last_seen_time
+        from: lastActivity
+      - name: finding_info.data_sources
+        from: serviceSource
+      - name: finding_info.src_url
+        expr: concat('https://security.microsoft.com/alerts/', alertId)
+      - name: finding_info.analytic.uid
+        from: detectorId
+      - name: finding_info.analytic.name
+        from: title
+      - name: finding_info.analytic.category
+        from: category
+      - name: finding_info.analytic.type
+        literal: Rule
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      # MITRE ATT&CK — one attack per mitreTechniques entry; a dotted id (T1566.002) is split into
+      # technique + sub-technique. Defender's alert category is a kill-chain stage; when it names a
+      # MITRE tactic it becomes attacks[].tactic (Malware / SuspiciousActivity / … carry no tactic).
+      - name: finding_info.attacks
+        expr: |
+          CASE WHEN size(mitreTechniques) > 0 THEN
+            transform(mitreTechniques, t -> named_struct(
+              'sub_technique', CASE WHEN t LIKE '%.%' THEN named_struct(
+                  'name',    CAST(NULL AS STRING),
+                  'uid',     upper(t),
+                  'src_url', concat('https://attack.mitre.org/techniques/', replace(upper(t), '.', '/'), '/'))
+                ELSE CAST(NULL AS STRUCT<name: STRING, uid: STRING, src_url: STRING>) END,
+              'tactic', CASE category
+                  WHEN 'InitialAccess'        THEN named_struct('name', 'Initial Access',       'uid', 'TA0001', 'src_url', 'https://attack.mitre.org/tactics/TA0001/')
+                  WHEN 'Execution'            THEN named_struct('name', 'Execution',            'uid', 'TA0002', 'src_url', 'https://attack.mitre.org/tactics/TA0002/')
+                  WHEN 'Persistence'          THEN named_struct('name', 'Persistence',          'uid', 'TA0003', 'src_url', 'https://attack.mitre.org/tactics/TA0003/')
+                  WHEN 'PrivilegeEscalation'  THEN named_struct('name', 'Privilege Escalation', 'uid', 'TA0004', 'src_url', 'https://attack.mitre.org/tactics/TA0004/')
+                  WHEN 'DefenseEvasion'       THEN named_struct('name', 'Defense Evasion',      'uid', 'TA0005', 'src_url', 'https://attack.mitre.org/tactics/TA0005/')
+                  WHEN 'CredentialAccess'     THEN named_struct('name', 'Credential Access',    'uid', 'TA0006', 'src_url', 'https://attack.mitre.org/tactics/TA0006/')
+                  WHEN 'Discovery'            THEN named_struct('name', 'Discovery',            'uid', 'TA0007', 'src_url', 'https://attack.mitre.org/tactics/TA0007/')
+                  WHEN 'LateralMovement'      THEN named_struct('name', 'Lateral Movement',     'uid', 'TA0008', 'src_url', 'https://attack.mitre.org/tactics/TA0008/')
+                  WHEN 'Collection'           THEN named_struct('name', 'Collection',           'uid', 'TA0009', 'src_url', 'https://attack.mitre.org/tactics/TA0009/')
+                  WHEN 'Exfiltration'         THEN named_struct('name', 'Exfiltration',         'uid', 'TA0010', 'src_url', 'https://attack.mitre.org/tactics/TA0010/')
+                  WHEN 'CommandAndControl'    THEN named_struct('name', 'Command and Control',  'uid', 'TA0011', 'src_url', 'https://attack.mitre.org/tactics/TA0011/')
+                  WHEN 'Impact'               THEN named_struct('name', 'Impact',               'uid', 'TA0040', 'src_url', 'https://attack.mitre.org/tactics/TA0040/')
+                  ELSE CAST(NULL AS STRUCT<name: STRING, uid: STRING, src_url: STRING>)
+                END,
+              'tactics', CAST(NULL AS ARRAY<STRUCT<name: STRING, uid: STRING, src_url: STRING>>),
+              'technique', named_struct(
+                  'name',    CAST(NULL AS STRING),
+                  'uid',     upper(substring_index(t, '.', 1)),
+                  'src_url', concat('https://attack.mitre.org/techniques/', upper(substring_index(t, '.', 1)), '/')),
+              'version', CAST(NULL AS STRING)))
+          END
+      # ------------ Device — first device on the alert (all devices are in resources) ------------
+      - name: device.hostname
+        expr: try_variant_get(try_element_at(devices, 1), '$.deviceDnsName', 'STRING')
+      - name: device.uid
+        expr: try_variant_get(try_element_at(devices, 1), '$.mdatpDeviceId', 'STRING')
+      - name: device.risk_level
+        expr: try_variant_get(try_element_at(devices, 1), '$.riskScore', 'STRING')
+      - name: device.risk_level_id
+        expr: |
+          CAST(CASE try_variant_get(try_element_at(devices, 1), '$.riskScore', 'STRING')
+            WHEN 'Informational' THEN 0
+            WHEN 'Low'           THEN 1
+            WHEN 'Medium'        THEN 2
+            WHEN 'High'          THEN 3
+            ELSE NULL
+          END AS INT)
+      - name: resources
+        expr: |
+          transform(devices, d -> named_struct(
+            'hostname', try_variant_get(d, '$.deviceDnsName', 'STRING'),
+            'ip',       CAST(NULL AS STRING),
+            'name',     try_variant_get(d, '$.deviceDnsName', 'STRING'),
+            'uid',      try_variant_get(d, '$.mdatpDeviceId', 'STRING')))
+      # ------------ Actor — first User and first Process entity ------------
+      - name: actor.user.name
+        expr: |
+          COALESCE(
+            try_variant_get(try_element_at(filter(entities, e -> try_variant_get(e, '$.entityType', 'STRING') = 'User'), 1), '$.userPrincipalName', 'STRING'),
+            try_variant_get(try_element_at(filter(entities, e -> try_variant_get(e, '$.entityType', 'STRING') = 'User'), 1), '$.accountName', 'STRING'))
+      - name: actor.user.uid
+        expr: |
+          COALESCE(
+            try_variant_get(try_element_at(filter(entities, e -> try_variant_get(e, '$.entityType', 'STRING') = 'User'), 1), '$.aadUserId', 'STRING'),
+            try_variant_get(try_element_at(filter(entities, e -> try_variant_get(e, '$.entityType', 'STRING') = 'User'), 1), '$.userSid', 'STRING'))
+      - name: actor.process.name
+        expr: try_variant_get(try_element_at(filter(entities, e -> try_variant_get(e, '$.entityType', 'STRING') = 'Process'), 1), '$.fileName', 'STRING')
+      - name: actor.process.cmd_line
+        expr: try_variant_get(try_element_at(filter(entities, e -> try_variant_get(e, '$.entityType', 'STRING') = 'Process'), 1), '$.processCommandLine', 'STRING')
+      - name: actor.process.pid
+        expr: TRY_CAST(try_variant_get(try_element_at(filter(entities, e -> try_variant_get(e, '$.entityType', 'STRING') = 'Process'), 1), '$.processId', 'STRING') AS INT)
+      # ------------ Evidences — every entity as-is ------------
+      - name: evidences
+        from: entities
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Microsoft Defender XDR
+      - name: metadata.product.vendor_name
+        literal: Microsoft
+      - name: metadata.log_provider
+        literal: microsoft
+      - name: metadata.log_name
+        literal: defender_incident_alerts
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "microsoft@defender_incident_alerts:version@1.0"
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      - name: metadata.uid
+        from: alertId
+      # incidentId groups related alerts — the Defender XDR incident this alert belongs to
+      - name: metadata.correlation_uid
+        expr: CAST(incidentId AS STRING)
+      - name: metadata.modified_time
+        from: lastUpdatedTime
+      # ------------ Observables — from every entity and device ------------
+      - name: observables
+        expr: |
+          array_distinct(filter(
+            concat(
+              COALESCE(flatten(transform(entities, e -> array(
+                named_struct('name', 'evidences.url',               'type', 'URL String',    'value', try_variant_get(e, '$.url', 'STRING')),
+                named_struct('name', 'evidences.ipAddress',         'type', 'IP Address',    'value', try_variant_get(e, '$.ipAddress', 'STRING')),
+                named_struct('name', 'evidences.sha256',            'type', 'Hash',          'value', try_variant_get(e, '$.sha256', 'STRING')),
+                named_struct('name', 'evidences.sha1',              'type', 'Hash',          'value', try_variant_get(e, '$.sha1', 'STRING')),
+                named_struct('name', 'evidences.fileName',          'type', 'File Name',     'value', try_variant_get(e, '$.fileName', 'STRING')),
+                named_struct('name', 'evidences.userPrincipalName', 'type', 'User Name',     'value', try_variant_get(e, '$.userPrincipalName', 'STRING')),
+                named_struct('name', 'evidences.accountName',       'type', 'User Name',     'value', try_variant_get(e, '$.accountName', 'STRING')),
+                named_struct('name', 'evidences.mailboxAddress',    'type', 'Email Address', 'value', try_variant_get(e, '$.mailboxAddress', 'STRING')),
+                named_struct('name', 'evidences.sender',            'type', 'Email Address', 'value', try_variant_get(e, '$.sender', 'STRING'))))),
+                CAST(array() AS ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>)),
+              COALESCE(transform(devices, d ->
+                named_struct('name', 'resources.hostname', 'type', 'Hostname', 'value', try_variant_get(d, '$.deviceDnsName', 'STRING'))),
+                CAST(array() AS ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>>))),
+            x -> x.value IS NOT NULL AND x.value != ''))
+      - name: raw_data
+        expr: "CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)"
+      # unmapped = alert fields not placed in an OCSF column above
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'providerAlertId',    providerAlertId,
+            'incidentId',         incidentId,
+            'detectionSource',    detectionSource,
+            'resolvedTime',       resolvedTime,
+            'category',           category,
+            'mitreTechniques',    mitreTechniques,
+            'actorName',          actorName,
+            'threatFamilyName',   threatFamilyName,
+            'status',             status,
+            'severity',           severity,
+            'classification',     classification,
+            'determination',      determination,
+            'assignedTo',         assignedTo,
+            'investigationId',    investigationId,
+            'investigationState', investigationState,
+            'devices',            devices
+          ))
