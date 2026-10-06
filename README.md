@@ -54,7 +54,7 @@ Sailfish implements a **Bronze** (ingest & amend) → **Silver** (parse & curate
 sailfish/
 ├── src/              # Python engine (DSL core, SDP + SSS entry points)
 ├── pipelines/        # Preset YAML configurations
-│   ├── starters/     #   30 ready-to-use presets — AWS, Azure, GCP, Cloudflare, Corelight, Microsoft Defender, Zscaler ZIA
+│   ├── starters/     #   31 ready-to-use presets — AWS, Azure, GCP, Cloudflare, Corelight, Microsoft Defender, Zscaler ZIA
 │   ├── examples/     #   reference presets (Cisco, Zeek, Cloudflare, GitHub, Okta, AWS)
 │   ├── customers/    #   customer-private presets
 │   └── templates/    #   scaffold for new presets

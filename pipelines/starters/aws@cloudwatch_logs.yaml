@@ -1,0 +1,141 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DISCLAIMER: This preset is a starting point and is subject to change. Validate
+# every layer against your own data before production use:
+#   • Bronze — the source format (file type, delivery method) may differ from what
+#     this preset assumes.
+#   • Silver — the raw schema and data structure can vary by vendor log version.
+#   • Gold  — OCSF field mappings are subject to change; verify against the
+#     current OCSF schema.
+# Consult the vendor's log documentation to confirm which log format/version you
+# have, and use AI agents such as Databricks Genie to help verify format, schema,
+# and mapping correctness.
+# ═══════════════════════════════════════════════════════════════════════════════
+# AWS CloudWatch Logs (subscription filter delivery) → bronze + silver only (no OCSF gold)
+# Format: JSON (one subscription-filter envelope per line), delivered via Kinesis Data Streams /
+#         Data Firehose / Lambda to S3
+# Covers: any CloudWatch Logs log group forwarded by a subscription filter. The envelope is
+#         the same for every log group:
+#
+#           {"owner": "111111111111", "logGroup": "CloudTrail/logs",
+#            "logStream": "111111111111_CloudTrail/logs_us-east-1",
+#            "subscriptionFilters": ["Destination"], "messageType": "DATA_MESSAGE",
+#            "logEvents": [{"id": "3195…568", "timestamp": 1432826855000, "message": "…"}]}
+#
+#         CloudWatch Logs only transports the events. logEvents[].message holds whatever the
+#         source log group wrote: CloudTrail JSON, VPC flow records, Lambda/app text, Route 53 Resolver
+#         JSON, etc. So the gold OCSF class depends on the log group, not on CloudWatch, and
+#         this starter stops at silver (gold: []). Copy it to pipelines/customers/ and add gold
+#         per log group — see the example at the bottom of this file.
+#
+#         Bronze explodes logEvents[] to one row per log event and keeps every messageType,
+#         including CONTROL_MESSAGE (CloudWatch's destination health checks: "CWL CONTROL
+#         MESSAGE: Checking health of destination …"). Silver keeps only
+#         messageType = 'DATA_MESSAGE'; bronze retains every type for audit. An envelope with
+#         an empty or missing logEvents[] produces no rows. Each row's data carries the
+#         envelope fields plus that one event under logEvent:
+#
+#           {"owner", "logGroup", "logStream", "subscriptionFilters", "messageType",
+#            "logEvent": {"id", "timestamp", "message"}}
+#
+#         Delivery assumptions to verify:
+#           • Payloads are decompressed. Subscription data is gzip + base64 on the wire; Firehose
+#             can decompress it (enable "Decompress source records from Amazon CloudWatch Logs").
+#             Gzipped S3 objects are read natively only if their key ends in .gz.
+#           • One envelope per line. Firehose concatenates records with no separator unless
+#             "Add a new line delimiter" is enabled. Without it the reader sees `}{` and only
+#             the first envelope per file parses.
+# Documentation: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html
+name: aws_cloudwatch_logs
+title: "AWS CloudWatch Logs"
+description: "AWS CloudWatch Logs subscription filter deliveries (Kinesis / Firehose / Lambda) — one row per log event with owner account, log group, and log stream context"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/aws/cloudwatch_logs/   # CHANGE ME
+  format: json
+
+bronze:
+  name: aws_cloudwatch_logs_bronze
+  clusterBy: [time]
+  loadAsSingleVariant: true
+  # logEvents[].id is unique per log event; the same event delivered twice (Firehose retry,
+  # overlapping subscription filters) maps to the same dsl_id. Control messages carry id "",
+  # so NULLIF sends them to the engine's random suffix instead of all sharing one hash.
+  eventId: "NULLIF(try_variant_get(data, '$.logEvent.id', 'STRING'), '')"
+  preTransform:
+    # Pass 1: one row per log event. Every messageType is kept, CONTROL_MESSAGE included (it
+    # carries a one-entry logEvents[] with the health-check text); silver keeps DATA_MESSAGE
+    # only. The envelope is kept in data for pass 2.
+    -
+      - "data"
+      - "explode(try_variant_get(data, '$.logEvents', 'ARRAY<VARIANT>')) AS logEvent"
+    # Pass 2: standard bronze columns. data = envelope fields + this one log event.
+    # _metadata must be carried explicitly after the first pass.
+    -
+      - CAST('aws' AS STRING) AS source
+      - CAST('cloudwatch_logs' AS STRING) AS sourcetype
+      - COALESCE(timestamp_millis(try_variant_get(logEvent, '$.timestamp', 'BIGINT')), _metadata.file_modification_time) AS time
+      - >-
+        to_variant_object(named_struct(
+          'owner',               try_variant_get(data, '$.owner', 'STRING'),
+          'logGroup',            try_variant_get(data, '$.logGroup', 'STRING'),
+          'logStream',           try_variant_get(data, '$.logStream', 'STRING'),
+          'subscriptionFilters', try_variant_get(data, '$.subscriptionFilters', 'ARRAY<STRING>'),
+          'messageType',         try_variant_get(data, '$.messageType', 'STRING'),
+          'logEvent', named_struct(
+            'id',        try_variant_get(logEvent, '$.id', 'STRING'),
+            'timestamp', try_variant_get(logEvent, '$.timestamp', 'BIGINT'),
+            'message',   try_variant_get(logEvent, '$.message', 'STRING')
+          )
+        )) AS data
+      - "_metadata"
+
+silver:
+  transform:
+    - name: aws_cloudwatch_logs_silver
+      clusterBy: [time]
+      # Real log events only — CONTROL_MESSAGE health checks (and any new type) stay in bronze;
+      # check with: SELECT data:messageType, count(*) FROM aws_cloudwatch_logs_bronze GROUP BY 1
+      filter: try_variant_get(data, '$.messageType', 'STRING') = 'DATA_MESSAGE'
+      fields:
+        # ------------ Envelope fields ------------
+        - name: owner
+          expr: try_variant_get(data, '$.owner', 'STRING')
+        - name: logGroup
+          expr: try_variant_get(data, '$.logGroup', 'STRING')
+        - name: logStream
+          expr: try_variant_get(data, '$.logStream', 'STRING')
+        - name: subscriptionFilters
+          expr: try_variant_get(data, '$.subscriptionFilters', 'ARRAY<STRING>')
+        - name: messageType
+          expr: try_variant_get(data, '$.messageType', 'STRING')
+        # ------------ Log event fields ------------
+        - name: logEvent_id
+          expr: try_variant_get(data, '$.logEvent.id', 'STRING')
+        - name: logEvent_timestamp
+          expr: try_variant_get(data, '$.logEvent.timestamp', 'BIGINT')
+        - name: logEvent_message
+          expr: try_variant_get(data, '$.logEvent.message', 'STRING')
+        # Derived: message parsed as VARIANT when it is a JSON object (CloudTrail, Route 53
+        # Resolver, structured app logs). NULL for plain-text messages (VPC flow, Lambda text).
+        - name: logEvent_message_json
+          expr: CASE WHEN ltrim(try_variant_get(data, '$.logEvent.message', 'STRING')) LIKE '{%' THEN try_parse_json(try_variant_get(data, '$.logEvent.message', 'STRING')) END
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+# Intentionally empty — the OCSF class depends on which log groups are subscribed (see header).
+# In a customer copy, add one gold entry per log group, filtered on logGroup (names are
+# customer-defined) and reading fields from logEvent_message / logEvent_message_json, e.g.:
+#
+#   gold:
+#     - name: network_activity                       # VPC Flow Logs (space-delimited text)
+#       input: aws_cloudwatch_logs_silver
+#       filter: logGroup RLIKE '(?i)flow'            # CHANGE ME
+#       fields: [...]
+#     - name: api_activity                           # EKS audit (JSON)
+#       input: aws_cloudwatch_logs_silver
+#       filter: logGroup LIKE '/aws/eks/%' AND logStream LIKE 'kube-apiserver-audit-%'
+#       fields: [...]
+gold: []

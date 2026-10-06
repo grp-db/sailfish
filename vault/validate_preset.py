@@ -9,7 +9,7 @@ Checks:
   - bronze.preTransform contains a `time` column
   - silver.transform entries each have a name and at least one field
   - silver transform names match their bronze input (naming convention)
-  - gold entries each have: name, input, fields
+  - gold entries each have: name, input, fields (explicit `gold: []` = bronze/silver-only, allowed)
   - gold input names reference a defined silver table
   - No un-replaced <placeholder> values remain
 
@@ -46,8 +46,12 @@ def warn(msg: str) -> str:
     return f"  ⚠  {msg}"
 
 
+# Informational messages — printed, but do not fail the preset.
+NOTE_PREFIX = "  ℹ  "
+
+
 def validate_preset(path: Path) -> list[str]:
-    """Return a list of error strings for a single preset file. Empty = pass."""
+    """Return a list of error strings for a single preset file. Empty (or NOTE_PREFIX-only) = pass."""
     errors = []
 
     try:
@@ -202,8 +206,13 @@ def validate_preset(path: Path) -> list[str]:
             errors.append(f"  ⚠  silver.transform '{t_name}': no fields defined (is preserve unreferencedColumns sufficient?)")
 
     # ── gold ─────────────────────────────────────────────────────────────────
-    gold = preset.get("gold", [])
-    if not gold:
+    # An explicit `gold: []` opts out of gold (bronze/silver-only presets, e.g. transport
+    # envelopes like CloudWatch Logs whose OCSF class depends on the payload). Warn, don't fail.
+    # A missing gold key is still caught by the required top-level key check above.
+    gold = preset.get("gold") or []
+    if preset["gold"] == []:
+        errors.append(f"{NOTE_PREFIX}gold: [] — bronze/silver-only preset, no OCSF tables will be written")
+    elif not gold:
         errors.append("  ✗  gold is empty or missing")
 
     for g in gold:
@@ -257,13 +266,15 @@ def main(paths: list[Path]) -> int:
         except ValueError:
             rel = path
         errors = validate_preset(path)
-        if errors:
+        if any(not e.startswith(NOTE_PREFIX) for e in errors):
             failed += 1
             print(f"\n❌  {rel}")
             for e in errors:
                 print(e)
         else:
             print(f"✓   {rel}")
+            for e in errors:
+                print(e)
 
     print(f"\n{'─' * 50}")
     print(f"Checked {total} preset(s) — {total - failed} passed, {failed} failed.")
