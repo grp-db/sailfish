@@ -29,6 +29,13 @@
       ]
     },
     {
+      "name": "ocsf-inventory-kpi",
+      "displayName": "Log Inventory KPIs",
+      "queryLines": [
+        "SELECT COUNT(DISTINCT log_provider) AS unique_log_providers, COUNT(DISTINCT log_provider, log_name) AS unique_log_names, COUNT(DISTINCT reporter_name) AS unique_reporters FROM (SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.authentication WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.account_change WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.authorize_session WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.group_management WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.entity_management WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.user_access WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.network_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.http_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.dns_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.dhcp_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.ssh_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.email_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.ftp_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.detection_finding WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.vulnerability_finding WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.data_security_finding WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.incident_finding WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.file_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.process_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.script_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.scheduled_job_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.kernel_extension_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.api_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.datastore_activity WHERE time >= date_sub(current_date(), 30) UNION ALL SELECT DISTINCT metadata.log_provider AS log_provider, metadata.log_name AS log_name, metadata.reporter.name AS reporter_name FROM `sailfish`.`ocsf`.file_hosting_activity WHERE time >= date_sub(current_date(), 30))"
+      ]
+    },
+    {
       "name": "ocsf-freshness",
       "displayName": "Data Freshness",
       "queryLines": [
@@ -353,6 +360,126 @@
         },
         {
           "widget": {
+            "name": "p1-kpi-providers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-inventory-kpi",
+                  "fields": [
+                    {
+                      "name": "unique_log_providers",
+                      "expression": "`unique_log_providers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_log_providers",
+                  "displayName": "Log Providers"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Log Providers (Sources)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-kpi-lognames",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-inventory-kpi",
+                  "fields": [
+                    {
+                      "name": "unique_log_names",
+                      "expression": "`unique_log_names`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_log_names",
+                  "displayName": "Log Names"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Log Names (Sourcetypes)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 13,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "p1-kpi-reporters",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ocsf-inventory-kpi",
+                  "fields": [
+                    {
+                      "name": "unique_reporters",
+                      "expression": "`unique_reporters`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "unique_reporters",
+                  "displayName": "Reporters"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Reporters"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 13,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
             "name": "p1-tbl-sources",
             "queries": [
               {
@@ -452,7 +579,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 16,
             "width": 12,
             "height": 8
           }
