@@ -24,7 +24,7 @@
 #         user agent, or file name otherwise produces an unparseable line that Auto Loader cannot load.
 #         `eedone` reports whether escape-character encoding was applied to a record.
 #         Standalone alternative to the combined zscaler@zia starter. Do not deploy both — they share the
-#         zscaler_web_silver table name and the same gold flow.
+#         zscaler_zia_web_silver table name and the same gold flow.
 # NSS feed output format overview: https://help.zscaler.com/zia/documentation-knowledgebase/analytics/nss/nss-feeds/formatting-nss-feeds
 # Web log format: https://help.zscaler.com/zia/nss-feed-output-format-web-logs
 
@@ -64,7 +64,7 @@ bronze:
 
 silver:
   transform:
-    - name: zscaler_web_silver
+    - name: zscaler_zia_web_silver
       clusterBy: [time]
       filter: data IS NOT NULL
       fields:
@@ -532,7 +532,7 @@ gold:
   # the raw NSS value via `action` and derives every normalized field from `action_id` instead.
   - name: http_activity
     flow_name: http_activity_web
-    input: zscaler_web_silver
+    input: zscaler_zia_web_silver
     fields:
       - name: time
         from: time

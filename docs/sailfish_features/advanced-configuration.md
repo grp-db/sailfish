@@ -369,7 +369,7 @@ Set `startingVersion` (or `startingTimestamp`) on the new Gold transform block s
 gold:
   - name: http_activity
     flow_name: http_activity_web
-    input: zscaler_web_silver
+    input: zscaler_zia_web_silver
     startingVersion: 1234          # Silver's current version at split time
     fields:
       - name: http_request.http_method
@@ -380,7 +380,7 @@ gold:
 Use `startingTimestamp: "2026-07-08T00:00:00Z"` as an alternative (if both are set, `startingVersion` wins). Find the version to use right before the first run of the new pipeline:
 
 ```sql
-DESCRIBE HISTORY <catalog>.<silver_schema>.zscaler_web_silver LIMIT 1;
+DESCRIBE HISTORY <catalog>.<silver_schema>.zscaler_zia_web_silver LIMIT 1;
 -- use the `version` from the latest (top) row
 ```
 

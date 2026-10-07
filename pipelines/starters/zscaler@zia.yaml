@@ -106,7 +106,7 @@ silver:
     # ==========================================================================
     # WEB SILVER — Zscaler web proxy / URL filtering feed
     # ==========================================================================
-    - name: zscaler_web_silver
+    - name: zscaler_zia_web_silver
       clusterBy: [time]
       filter: >-
         data IS NOT NULL AND (
@@ -291,7 +291,7 @@ silver:
     # ==========================================================================
     # FIREWALL SILVER — Zscaler Cloud Firewall feed
     # ==========================================================================
-    - name: zscaler_firewall_silver
+    - name: zscaler_zia_firewall_silver
       clusterBy: [time]
       filter: >-
         data IS NOT NULL AND (
@@ -456,7 +456,7 @@ silver:
     # ==========================================================================
     # DNS SILVER — Zscaler DNS security feed
     # ==========================================================================
-    - name: zscaler_dns_silver
+    - name: zscaler_zia_dns_silver
       clusterBy: [time]
       filter: >-
         data IS NOT NULL AND (
@@ -579,7 +579,7 @@ silver:
     # ==========================================================================
     # SANDBOX SILVER — Zscaler Cloud Sandbox feed
     # ==========================================================================
-    - name: zscaler_sandbox_silver
+    - name: zscaler_zia_sandbox_silver
       clusterBy: [time]
       filter: >-
         data IS NOT NULL AND (
@@ -636,7 +636,7 @@ silver:
     # ==========================================================================
     # ENDPOINT DLP SILVER — Zscaler Endpoint DLP feed
     # ==========================================================================
-    - name: zscaler_edlp_silver
+    - name: zscaler_zia_edlp_silver
       clusterBy: [time]
       filter: >-
         data IS NOT NULL AND (
@@ -759,7 +759,7 @@ silver:
     # ==========================================================================
     # TUNNEL SILVER — Zscaler VPN tunnel events (GRE/IPSec site-to-site)
     # ==========================================================================
-    - name: zscaler_tunnel_silver
+    - name: zscaler_zia_tunnel_silver
       clusterBy: [time]
       filter: >-
         data IS NOT NULL AND (
@@ -871,7 +871,7 @@ gold:
   # ==========================================================================
   - name: http_activity
     flow_name: http_activity_web
-    input: zscaler_web_silver
+    input: zscaler_zia_web_silver
     fields:
       - name: time
         from: time
@@ -1074,7 +1074,7 @@ gold:
   # ==========================================================================
   - name: network_activity
     flow_name: network_activity_firewall
-    input: zscaler_firewall_silver
+    input: zscaler_zia_firewall_silver
     fields:
       - name: time
         from: time
@@ -1256,7 +1256,7 @@ gold:
   # ==========================================================================
   - name: dns_activity
     flow_name: dns_activity_dns
-    input: zscaler_dns_silver
+    input: zscaler_zia_dns_silver
     fields:
       - name: time
         from: time
@@ -1450,7 +1450,7 @@ gold:
   # ==========================================================================
   - name: detection_finding
     flow_name: detection_finding_sandbox
-    input: zscaler_sandbox_silver
+    input: zscaler_zia_sandbox_silver
     fields:
       - name: time
         from: time
@@ -1594,7 +1594,7 @@ gold:
   # ==========================================================================
   - name: data_security_finding
     flow_name: data_security_finding_edlp
-    input: zscaler_edlp_silver
+    input: zscaler_zia_edlp_silver
     fields:
       - name: time
         from: time
@@ -1757,7 +1757,7 @@ gold:
   # ==========================================================================
   - name: network_activity
     flow_name: network_activity_tunnel
-    input: zscaler_tunnel_silver
+    input: zscaler_zia_tunnel_silver
     fields:
       - name: time
         from: time
