@@ -6,7 +6,7 @@ This is the **runtime** companion to the deploy docs:
 
 - Auth / profile setup → [`vscode_databricks_setup.md`](vscode_databricks_setup.md) and [`databrickscfg.template`](databrickscfg.template)
 - Validate / deploy / variables / targets → [`../bundles/README.md`](../bundles/README.md)
-- Checkpoint resets → [`../docs/sailfish_features/advanced-configuration.md`](../docs/sailfish_features/advanced-configuration.md)
+- Checkpoint resets → [`../docs/sailfish_features/checkpoint-management.md`](../docs/sailfish_features/checkpoint-management.md)
 
 ---
 
@@ -149,7 +149,7 @@ The equivalent through the bundle:
 databricks bundle run okta_system_log_sdp -t stg --full-refresh-all --profile customer-stg
 ```
 
-> ⚠️ **Full refresh replays from the beginning of the source.** For gold OCSF tables this can create duplicates across schema versions — see the checkpoint-reset + stale-record cleanup procedure in [`advanced-configuration.md`](../docs/sailfish_features/advanced-configuration.md). Flag surface varies slightly by CLI version; run `databricks pipelines start-update --help` to confirm.
+> ⚠️ **Full refresh replays from the beginning of the source.** For gold OCSF tables this can create duplicates across schema versions — see the checkpoint-reset + stale-record cleanup procedure in [`checkpoint-management.md`](../docs/sailfish_features/checkpoint-management.md). Flag surface varies slightly by CLI version; run `databricks pipelines start-update --help` to confirm.
 
 ---
 

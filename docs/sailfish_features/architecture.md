@@ -4,6 +4,28 @@ Sailfish implements a three-layer medallion architecture optimized for cybersecu
 
 > For landing-zone file layout, log-delivery-method identification, and Unity Catalog naming conventions, see [Cybersecurity Data Engineering Best Practices](../best-practices.md).
 
+## Contents
+
+- [Common Input Formats](#common-input-formats)
+- [Layer-by-Layer Architecture](#layer-by-layer-architecture)
+- [Example Pipeline Graph](#example-pipeline-graph)
+- [Example Pipeline Outputs](#example-pipeline-outputs)
+- [Bronze preTransform Standard (8-Column Schema)](#bronze-pretransform-standard-8-column-schema)
+  - [JSON Example (Cloudflare Gateway DNS)](#json-example-cloudflare-gateway-dns)
+  - [Text / Syslog Example (Cisco IOS)](#text--syslog-example-cisco-ios)
+  - [Standard Column Reference](#standard-column-reference)
+- [Data Flow Examples by Format](#data-flow-examples-by-format)
+  - [JSON / JSON Lines](#json--json-lines)
+  - [Syslog / Text](#syslog--text)
+  - [CSV with Header — variable / optional columns (e.g. VPC Flow Logs)](#csv-with-header--variable--optional-columns-eg-vpc-flow-logs)
+  - [CSV with Header — fixed known columns](#csv-with-header--fixed-known-columns)
+  - [CSV without Header](#csv-without-header)
+- [OCSF Metadata Field Mapping](#ocsf-metadata-field-mapping)
+  - [Metadata Field Mappings](#metadata-field-mappings)
+  - [Schema Version Tracking](#schema-version-tracking)
+  - [Example OCSF Metadata Structure](#example-ocsf-metadata-structure)
+- [Performance Optimization Guidelines](#performance-optimization-guidelines)
+
 ---
 
 ## Common Input Formats
@@ -176,7 +198,7 @@ The `metadata.log_version` field uses a custom format to track schema changes ov
 - `"github@audit_logs:version@1.0"` — GitHub audit logs, schema version 1.0
 - `"aws@vpc_flowlogs:version@1.0"` — AWS VPC Flow Logs, schema version 1.0
 
-**Use Case:** When you update your OCSF mapping (e.g., add new enrichments or change field mappings), increment the schema version. This enables selective record deletion or reprocessing. See [Advanced Configuration — Checkpoint Resets](advanced-configuration.md#checkpoint-resets-in-sdp-spark-declarative-pipeline) for the full workflow.
+**Use Case:** When you update your OCSF mapping (e.g., add new enrichments or change field mappings), increment the schema version. This enables selective record deletion or reprocessing. See [Checkpoint Management — Checkpoint Resets](checkpoint-management.md#checkpoint-resets-in-sdp-spark-declarative-pipeline) for the full workflow.
 
 ### Example OCSF Metadata Structure
 

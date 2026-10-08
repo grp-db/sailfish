@@ -125,7 +125,9 @@ You should see the sample Okta events, normalized into OCSF. Then explore furthe
 
 ## Next: onboard your own source
 
-Once the example works, point Sailfish at your own logs:
+Once the example works, point Sailfish at your own logs. Read the
+[Best Practices guide](best-practices.md) first — its onboarding checklist covers landing-zone
+layout, delivery-method detection, and naming, which are much cheaper to get right before the first run.
 
 1. **Generate a preset** — run `notebooks/agent/preset_agent.py` against your raw files or a
    bronze/silver table; it drafts the `preset.yaml`. (Set `input_layer` to what you have:
@@ -134,9 +136,14 @@ Once the example works, point Sailfish at your own logs:
 3. **Deploy** — copy a bundle from `bundles/templates/`, set `source`/`source_type`, and repeat
    Steps 2–4 above.
 
-See [`bundles/README.md`](../bundles/README.md) for the full bundle reference and
+> **Editing a preset that has already run?** Re-deploying applies the change to **new data only** —
+> existing bronze/silver/gold rows are not reprocessed. To fix history, or before renaming an input
+> path or `flow_name`, check the [checkpoint decision table](sailfish_features/checkpoint-management.md#choosing-a-checkpoint--reprocessing-approach).
+
+See [`bundles/README.md`](../bundles/README.md) for the full bundle reference,
 [`docs/sailfish_features/architecture.md`](sailfish_features/architecture.md) for how the
-layers fit together.
+layers fit together, and [`checkpoint-management.md`](sailfish_features/checkpoint-management.md)
+for resets and reprocessing.
 
 ---
 
@@ -148,3 +155,7 @@ layers fit together.
 | Pipeline runs but the gold table is empty | Check the preset's Auto Loader `inputs` path (Step 3) matches where you uploaded the sample (Step 2), and that the pipeline update succeeded. |
 | `PERMISSION_DENIED` | You need create/write on the catalog + schema. Ask your UC admin, or use a catalog you own. |
 | Bundle deploy can't reach Terraform registry | These bundles use `engine: direct` (no Terraform); ensure your CLI is v1.12+. |
+| Changed the preset and re-ran, but existing gold rows didn't change | Expected — changes apply to new data only. To reprocess history, follow the [checkpoint decision table](sailfish_features/checkpoint-management.md#choosing-a-checkpoint--reprocessing-approach). |
+| Re-ran Step 1 and the gold table is now empty | The DDL notebook recreates the tables; the pipeline's checkpoints don't replay. See [Gold Table Recreated](sailfish_features/checkpoint-management.md#gold-table-recreated-by-the-ddl-notebook). |
+| Duplicate gold rows after editing the input path or `flow_name` | Renaming creates a new checkpoint that replays history. See [What Identifies a Checkpoint](sailfish_features/checkpoint-management.md#what-identifies-a-checkpoint) and [Cleanup](sailfish_features/checkpoint-management.md#cleanup-if-duplicates-already-landed). |
+| `FAILED_READ_FILE.DBR_FILE_NOT_EXIST` | A flow fell behind a `VACUUM` or an upstream refresh. See [Recovering a Broken Gold Flow](sailfish_features/checkpoint-management.md#recovering-a-broken-gold-flow-without-replay-failed_read_filedbr_file_not_exist). |

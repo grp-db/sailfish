@@ -4,7 +4,7 @@ A pre-flight guide for onboarding a new source to Sailfish successfully: lay out
 
 > **Best practices, not prerequisites.** Sailfish works without any of this — you can still ingest, parse, and normalize any source to OCSF. What they buy you is a lakehouse that stays **consistent, reliable, reusable, and performant** as sources multiply. Skip them and it still runs, but security data is heterogeneous — many vendors, formats, and delivery methods — and an unmanaged landing zone curdles into a *data-lake swamp*: polluted, inconsistent, and progressively harder to scale. Adopt them incrementally; each one makes the next source easier to onboard.
 
-Related: [Architecture](sailfish_features/architecture.md) · [Advanced Configuration](sailfish_features/advanced-configuration.md) · [Bronze Patterns](../.agents/skills/sailfish/references/2-bronze-patterns.md)
+Related: [Architecture](sailfish_features/architecture.md) · [Advanced Configuration](sailfish_features/advanced-configuration.md) · [Checkpoint Management](sailfish_features/checkpoint-management.md) · [Bronze Patterns](../.agents/skills/sailfish/references/2-bronze-patterns.md)
 
 ---
 
@@ -199,15 +199,16 @@ The above gets logs in and organized; these keep the lakehouse trustworthy — t
 - Separate volatile (threat-intel) from stable (asset inventory) reference data; choose ingest-time (point-in-time) vs query-time (latest) enrichment per use case.
 
 ### 4.7 Reprocessing & schema evolution
-- **Version mappings** with `metadata.log_version` (`<source>@<sourcetype>:version@<n>`) so you can reprocess one version without replaying all history. ([Checkpoint Resets](sailfish_features/advanced-configuration.md))
-- **Treat checkpoints as state** — deleting one forces a full re-list/replay.
+- **Version mappings** with `metadata.log_version` (`<source>@<sourcetype>:version@<n>`). A reprocess still replays history — but because Gold is an append-only sink, the replay lands *alongside* the old rows; the version tag is what lets you delete exactly the old copy afterwards. Bump it whenever you intentionally replay history. ([Checkpoint Management](sailfish_features/checkpoint-management.md))
+- **Treat checkpoints as state** — deleting one forces a full re-list/replay, and so does **renaming** what it's keyed on: an `autoloader.inputs` path, a Silver `name`, a Gold `flow_name` (or `name`), or the pipeline itself. Add new input paths instead of editing existing ones, and never rename these cosmetically. ([What Identifies a Checkpoint](sailfish_features/checkpoint-management.md#what-identifies-a-checkpoint))
+- **Retention must outlast downtime** — a downstream stream that falls behind a `VACUUM` fails with `FAILED_READ_FILE.DBR_FILE_NOT_EXIST` and can't catch up. Keep Bronze/Silver `delta.deletedFileRetentionDuration` (default 7 days) and landing-zone raw-file retention longer than any flow could be stopped, and alert on pipeline failures so a stall doesn't outlive it. ([Recovery](sailfish_features/checkpoint-management.md#recovering-a-broken-gold-flow-without-replay-failed_read_filedbr_file_not_exist))
 - **Validate before deploy** (`vault/validate_preset.py`) and test parsers against real samples.
 
 ### 4.8 Cost & performance
 - **Filter noise early** (`preFilter` / `filter`) — drop health-checks/known-good before silver/gold.
-- **Manage small files** — rely on Auto Loader + predictive optimization / `OPTIMIZE`; use file-notification mode at scale to avoid directory-listing `LIST` costs.
+- **Manage small files** — rely on Auto Loader + predictive optimization / `OPTIMIZE`; use file-notification mode at scale to avoid directory-listing `LIST` costs. Predictive optimization also runs `VACUUM` automatically — size retention per 4.7.
 - **Cluster gold for query shape** — beyond `CLUSTER BY (time)`, add the entity predicates hunts filter on (`src_endpoint.ip`, actor/user).
-- **Tier raw retention** — age old raw logs to cheaper storage via lifecycle rules on the date-partitioned zone (1.2).
+- **Tier raw retention** — age old raw logs to cheaper storage via lifecycle rules on the date-partitioned zone (1.2). Expiring (not just tiering) raw files caps how far back a Bronze full refresh can rebuild.
 
 ### 4.9 Security & governance
 - **Classify PII at bronze** via the `data_policy` struct; enforce with UC column masks / row filters. ([Data Policy](../.agents/skills/sailfish/references/9-data-policy.md))
@@ -229,9 +230,11 @@ Two phases: get the **landing zone** right first (outside Databricks), then buil
 ### Phase 2 — Preset development in Databricks
 - [ ] **Naming** — schema = source, table = `<source>_<sourcetype>_<layer>` (3.1).
 - [ ] **OCSF gold tables exist** — run the DDL notebooks once per environment *before* the first pipeline run; gold is an append-only sink and won't create its target (3.3).
-- [ ] **Gold mapping** — map to the OCSF class table; set `metadata.log_provider` = source, `metadata.log_name` = sourcetype (3.2).
+- [ ] **Gold mapping** — map to the OCSF class table; set `metadata.log_provider` = source, `metadata.log_name` = sourcetype (3.1).
+- [ ] **Version the mapping** — set `metadata.log_version` = `<source>@<sourcetype>:version@1.0`; bump it on any intentional history replay (4.7).
 - [ ] **Identity** — leave `eventId` unset unless truly unique per event (4.2).
 - [ ] **Bound the first load** — cap the backfill (`maxFilesPerTrigger`/`maxBytesPerTrigger`) so months of history don't swamp the stream on day one (4.1).
 - [ ] **Never lose data** — preserve the raw payload in bronze VARIANT + route unmatched fields to `unmapped` (4.4).
 - [ ] **Secrets** — vendor tokens/keys in Databricks secrets, never in presets, bundles, or notebooks (4.9).
 - [ ] **Operate** *(day 2)* — alert on feed freshness/volume and null rates on critical OCSF fields (`time`, `src_endpoint.ip`, `activity_id`) (4.5).
+- [ ] **Change safely** *(day 2)* — keep retention longer than worst-case downtime; don't rename input paths, flow names, or bundle pipeline keys; use the [checkpoint decision table](sailfish_features/checkpoint-management.md#choosing-a-checkpoint--reprocessing-approach) before any reprocess (4.7).
