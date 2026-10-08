@@ -15,7 +15,7 @@
 >
 > **🧭 Building a production cyber lakehouse? → [Best Practices guide](docs/best-practices.md)** — landing-zone layout, log-delivery-method identification, Unity Catalog naming, and the pipeline/data-management practices that keep a deployment trustworthy at scale.
 >
-> **🏗️ Designing the data flow? → [Architecture guide](docs/sailfish_features/architecture.md)** — the medallion layers, data flow by log format, OCSF metadata mapping, and performance guidelines.
+> **🌊 Designing the data flow? → [Architecture guide](docs/sailfish_features/architecture.md)** — the medallion layers, data flow by log format, OCSF metadata mapping, and performance guidelines.
 >
 > **⚙️ Customizing a deployment? → [Advanced Configuration guide](docs/sailfish_features/advanced-configuration.md)** — skipping layers, per-table catalog/database routing, fully qualified table paths, SSS job setup, and schema maintenance.
 >
