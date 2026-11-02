@@ -307,7 +307,32 @@ SDP pipelines run in triggered (batch) mode by default. To stream continuously, 
 
 ### Scheduling
 
-SDP pipelines are scheduled via the Lakeflow UI or by adding a `trigger` block to `resources/sdp.yml`.
+SDP pipelines can't carry a schedule themselves — the schedule lives on a small **job** that runs the pipeline via a `pipeline_task`. Add the job alongside the pipeline in `resources/sdp.yml` (a commented example ships in `bundles/templates/sdp.yml`):
+
+```yaml
+resources:
+  pipelines:
+    <source>_<source_type>_sdp:
+      # ... existing pipeline config (keep continuous: false) ...
+
+  jobs:
+    <source>_<source_type>_sdp_schedule:
+      name: "[${bundle.target}] Sailfish - <SOURCE> <SOURCE_TYPE> (SDP schedule)"
+      trigger:
+        periodic:
+          interval: 2
+          unit: HOURS
+      tasks:
+        - task_key: run_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.<source>_<source_type>_sdp.id}
+```
+
+- **Triggered pipelines only**: with `continuous: true` the pipeline runs nonstop and picks up files as they land, so don't add a schedule job — it's only for `continuous: false`.
+- **Fixed clock times**: replace `trigger` with `schedule: { quartz_cron_expression: "0 0 0/2 * * ?", timezone_id: "UTC" }`.
+- **Per-target behavior**: each target's `trigger_pause_status` preset applies — the schedule deploys paused in `dev`/`stg` and runs in `prd`.
+- **Overlapping runs**: jobs default to `max_concurrent_runs: 1`, so if an update outlasts the interval the next trigger is skipped rather than stacked.
+- **UI alternative**: the pipeline's **Schedule** button creates the same wrapper job, but it isn't tracked by the bundle.
 
 ### Email alerts (prd only)
 

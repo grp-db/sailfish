@@ -23,7 +23,7 @@ resources:
       schema:     ${var.gold_database}
       serverless: true
       # usage_policy: ""
-      continuous: false
+      continuous: false               # true = always-on streaming; no schedule job needed (see Schedule below)
 
       event_log:
         catalog: ${var.bronze_catalog}
@@ -39,3 +39,33 @@ resources:
       permissions:
         - level: CAN_VIEW
           group_name: users
+
+  # ── Schedule (optional) ─────────────────────────────────────────────────────
+  # SDP pipelines can't carry a schedule themselves — wrap the pipeline in a
+  # job with a pipeline_task and schedule the job. Each run is a triggered
+  # update that processes new files and stops (requires `continuous: false`).
+  # Paused in dev/stg and live in prd via each target's `trigger_pause_status`.
+  # If `continuous: true`, leave this block commented — a continuous pipeline
+  # runs nonstop and processes files as they land, so there is nothing to schedule.
+  # jobs:
+  #   <source>_<source_type>_sdp_schedule:
+  #     name: "[${bundle.target}] Sailfish - <SOURCE> <SOURCE_TYPE> (SDP schedule)"
+  #
+  #     trigger:
+  #       periodic:
+  #         interval: 2
+  #         unit: HOURS                       # HOURS | DAYS | WEEKS
+  #
+  #     # Or run at fixed clock times instead of `trigger`:
+  #     # schedule:
+  #     #   quartz_cron_expression: "0 0 0/2 * * ?"   # top of every 2nd hour
+  #     #   timezone_id: "UTC"
+  #
+  #     tasks:
+  #       - task_key: run_pipeline
+  #         pipeline_task:
+  #           pipeline_id: ${resources.pipelines.<source>_<source_type>_sdp.id}
+  #
+  #     permissions:
+  #       - level: CAN_VIEW
+  #         group_name: users
