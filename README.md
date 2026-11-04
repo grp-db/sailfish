@@ -75,7 +75,7 @@ sailfish/
 │   ├── genie/        #   Genie Agent preset mapping & authoring (no coding agent)
 │   ├── profiler/     #   schema diff, data profile, OCSF coverage
 │   ├── delta_lake/   #   Delta Lake maintenance utilities (ALTER TABLE, DDL backfill)
-│   ├── monitoring/   #   drift monitor: sdp_/sss_drift_monitor engines, drift_lib, drift_maintenance, drift_monitor_sbx
+│   ├── monitoring/   #   drift monitor: detects format/schema/parse changes across bronze/silver/gold (SDP or SSS)
 │   ├── sql_queries/  #   OCSF detection & hunting queries (auth, network, IAM, findings, threat)
 │   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes + drift monitoring
 ├── ocsf/             # OCSF field templates (25 event classes + extensions)
