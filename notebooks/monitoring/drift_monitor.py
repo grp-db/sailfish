@@ -74,7 +74,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
 from pyspark.sql import functions as F
-from pyspark.sql.types import ArrayType, MapType, StructType
 
 CATALOGS = [c.strip() for c in dbutils.widgets.get("catalogs").split(",") if c.strip()]
 OPS = dbutils.widgets.get("ops_schema").strip()
@@ -470,7 +469,9 @@ if CATALOGS:
     _cat_filter = "AND c.table_catalog IN (" + ", ".join(f"'{sql_str(x)}'" for x in CATALOGS) + ")"
 
 _rows = spark.sql(f"""
-  SELECT c.table_catalog, c.table_schema, c.table_name, collect_set(lower(c.column_name)) AS cols
+  SELECT c.table_catalog, c.table_schema, c.table_name, collect_set(lower(c.column_name)) AS cols,
+         collect_list(named_struct('pos', c.ordinal_position, 'name', c.column_name,
+                                   'type', coalesce(c.full_data_type, c.data_type))) AS typed
   FROM system.information_schema.columns c
   JOIN system.information_schema.tables t
     ON  t.table_catalog = c.table_catalog AND t.table_schema = c.table_schema AND t.table_name = c.table_name
@@ -485,7 +486,7 @@ BRONZE_SILVER_REQ = {"dsl_id", "time", "sourcetype", "processed_time"}
 GOLD_REQ = {"dsl_id", "time", "metadata", "class_uid", "activity_id", "status_id",
             "severity_id", "type_uid", "observables"}
 
-targets = []   # dicts: layer, cat, sch, tbl, fqn, name, cols
+targets = []   # dicts: layer, cat, sch, tbl, fqn, name, cols, columns
 for r in _rows:
     cols = set(r["cols"])
     name = f"{r['table_catalog']}.{r['table_schema']}.{r['table_name']}"
@@ -502,7 +503,8 @@ for r in _rows:
     if layer and layer in LAYERS:
         targets.append(dict(layer=layer, cat=r["table_catalog"], sch=r["table_schema"], tbl=r["table_name"],
                             fqn=fqn_sql(r["table_catalog"], r["table_schema"], r["table_name"]),
-                            name=name, cols=cols))
+                            name=name, cols=cols,
+                            columns=[(c["name"], c["type"]) for c in sorted(r["typed"], key=lambda c: c["pos"])]))
 
 for layer in ("bronze", "silver", "gold"):
     names = sorted(t["name"] for t in targets if t["layer"] == layer)
@@ -562,21 +564,80 @@ SILVER_CARRY = {"data", "value", "_metadata", "time", "date", "processed_time", 
 GOLD_SKIP = {"raw_data", "unmapped", "enrichments", "observables", "dsl_id", "time"}
 
 
-def _is_variant(dt) -> bool:
-    return dt.typeName() == "variant"
+# Column types come from information_schema `full_data_type` strings, NOT from
+# spark.table(...).schema: on some serverless client versions, fetching a schema that contains
+# VARIANT fails client-side with "[UNSUPPORTED_OPERATION] data type  is not supported", and every
+# Sailfish bronze/gold table has VARIANT columns.
+
+def _top_level_positions(s: str, sep: str):
+    """Indexes of `sep` outside <...>, (...), backticks and single quotes."""
+    out, depth, tick, quote = [], 0, False, False
+    for i, ch in enumerate(s):
+        if ch == "`" and not quote:
+            tick = not tick
+        elif ch == "'" and not tick:
+            quote = not quote
+        elif not tick and not quote:
+            if ch in "<(":
+                depth += 1
+            elif ch in ">)":
+                depth -= 1
+            elif ch == sep and depth == 0:
+                out.append(i)
+    return out
 
 
-def leaf_paths(schema: StructType, prefix=(), depth=1, max_depth=3):
-    """(display_name, sql_expr) for struct leaves up to max_depth; arrays/maps/variants skipped."""
-    for f in schema.fields:
-        path = prefix + (f.name,)
-        dt = f.dataType
-        if isinstance(dt, StructType):
+def _split_top(s: str, sep: str):
+    cuts = [-1] + _top_level_positions(s, sep) + [len(s)]
+    return [s[a + 1:b] for a, b in zip(cuts, cuts[1:])]
+
+
+def parse_type(s: str):
+    """Type string → ('struct', [(name, type), ...]) | ('array',) | ('map',) | ('variant',) | ('prim',)."""
+    s = (s or "").strip()
+    low = s.lower()
+    if low.startswith("struct<"):
+        depth, end = 0, len(s) - 1
+        for i, ch in enumerate(s):          # matching '>' (ignore trailing NOT NULL / COMMENT)
+            if ch == "<":
+                depth += 1
+            elif ch == ">":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        fields = []
+        for part in _split_top(s[7:end], ","):
+            if not part.strip():
+                continue
+            part = part.strip()
+            colon = _top_level_positions(part, ":")[0]     # first ':' splits name from type
+            name, typ = part[:colon], part[colon + 1:]
+            name = name.strip()
+            if name.startswith("`") and name.endswith("`"):
+                name = name[1:-1].replace("``", "`")
+            fields.append((name, parse_type(typ)))
+        return ("struct", fields)
+    if low.startswith("array<"):
+        return ("array",)
+    if low.startswith("map<"):
+        return ("map",)
+    if low.startswith("variant"):
+        return ("variant",)
+    return ("prim",)
+
+
+def leaf_paths(fields, prefix=(), depth=1, max_depth=3):
+    """(display_name, sql_expr) for struct leaves up to max_depth; arrays/maps/variants skipped.
+    `fields` = [(name, parsed_type), ...]."""
+    for fname, ft in fields:
+        path = prefix + (fname,)
+        if ft[0] == "struct":
             if depth < max_depth:
-                yield from leaf_paths(dt, path, depth + 1, max_depth)
+                yield from leaf_paths(ft[1], path, depth + 1, max_depth)
             else:
                 yield ".".join(path), ".".join(q(p) for p in path)
-        elif isinstance(dt, (ArrayType, MapType)) or _is_variant(dt):
+        elif ft[0] in ("array", "map", "variant"):
             continue
         else:
             yield ".".join(path), ".".join(q(p) for p in path)
@@ -665,13 +726,13 @@ def make_bronze_handler(t):
     return handle
 
 
-def make_silver_handler(t, schema):
+def make_silver_handler(t, columns):
     name, epoch = t["name"], t["epoch"]
     tname = sql_str(name)
-    paths = [(f.name, q(f.name)) for f in schema.fields
-             if f.name.lower() not in SILVER_CARRY and not _is_variant(f.dataType)]
-    meta = next((f.dataType for f in schema.fields if f.name == "_metadata"), None)
-    has_file_time = isinstance(meta, StructType) and "file_modification_time" in meta.fieldNames()
+    paths = [(n, q(n)) for n, ty in columns if n.lower() not in SILVER_CARRY and ty[0] != "variant"]
+    meta = next((ty for n, ty in columns if n.lower() == "_metadata"), None)
+    has_file_time = (meta is not None and meta[0] == "struct"
+                     and "file_modification_time" in {f.lower() for f, _ in meta[1]})
     count_hour = ("date_trunc('HOUR', coalesce(_metadata.file_modification_time, processed_time))"
                   if has_file_time else "date_trunc('HOUR', processed_time)")
 
@@ -689,14 +750,13 @@ def make_silver_handler(t, schema):
     return handle
 
 
-def make_gold_handler(t, schema):
+def make_gold_handler(t, columns):
     name, epoch = t["name"], t["epoch"]
     tname = sql_str(name)
-    trimmed = StructType([f for f in schema.fields if f.name.lower() not in GOLD_SKIP])
-    paths = list(leaf_paths(trimmed))
+    paths = list(leaf_paths([(n, ty) for n, ty in columns if n.lower() not in GOLD_SKIP]))
     hour = "date_trunc('HOUR', coalesce(metadata.processed_time, current_timestamp()))"
     log_name = "coalesce(metadata.log_name, '(null)')"
-    has_raw = any(f.name == "raw_data" for f in schema.fields)
+    has_raw = any(n.lower() == "raw_data" for n, _ in columns)
     count_hour = (f"date_trunc('HOUR', coalesce({GOLD_FILE_TIME}, metadata.processed_time, current_timestamp()))"
                   if has_raw else hour)
 
@@ -752,13 +812,13 @@ def checkpoint_key(t) -> str:
 def run_one(t):
     ckpt = t["ckpt"] = f"{CHECKPOINT_ROOT}/{t['layer']}/{checkpoint_key(t)}"
     t["epoch"] = checkpoint_epoch(ckpt, f"{CHECKPOINT_ROOT}/_epochs/{t['layer']}/{checkpoint_key(t)}")
-    schema = spark.table(t["fqn"]).schema
+    columns = [(n, parse_type(ty)) for n, ty in t["columns"]]
     if t["layer"] == "bronze":
         handler = make_bronze_handler(t)
     elif t["layer"] == "silver":
-        handler = make_silver_handler(t, schema)
+        handler = make_silver_handler(t, columns)
     else:
-        handler = make_gold_handler(t, schema)
+        handler = make_gold_handler(t, columns)
 
     def start(extra_opts):
         reader = spark.readStream.option("skipChangeCommits", "true")
