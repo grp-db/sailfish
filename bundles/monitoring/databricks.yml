@@ -1,0 +1,85 @@
+# Sailfish — Drift Monitoring Bundle (lakehouse-wide)
+#
+# ONE bundle for the whole cyber lakehouse — not per preset. Deploys:
+#   • an hourly job running notebooks/monitoring/drift_monitor.py, which discovers every
+#     Sailfish bronze / silver / OCSF gold table, profiles new rows, and (re)creates the
+#     <ops_schema>.alert_* views;
+#   • one SQL alert per view (resources/monitoring.yml), firing when findings > 0.
+#
+# Guide: docs/sailfish_features/drift-monitoring.md
+#
+# Quick start:
+#   cd bundles/monitoring
+#   databricks bundle validate -t dev
+#   databricks bundle deploy   -t dev
+#   databricks bundle run sailfish_drift_monitor -t dev     # first run creates tables + views
+#
+# The alerts query the views, so run the job once BEFORE the first alert evaluation
+# (otherwise the first evaluation errors with TABLE_OR_VIEW_NOT_FOUND).
+
+bundle:
+  name: sailfish_drift_monitoring
+  engine: direct
+
+include:
+  - resources/monitoring.yml
+
+# This bundle lives at bundles/monitoring/ — two `..` segments up to the repo root.
+sync:
+  paths:
+    - .
+    - ../../notebooks/monitoring
+
+variables:
+  repo_path:
+    description: "Workspace path where the bundle synced the repo files."
+    default: "${workspace.file_path}"
+
+  catalogs:
+    description: "Comma-separated catalogs holding Sailfish bronze/silver/gold tables. Blank = every catalog the run identity can see."
+    default: ""
+
+  ops_schema:
+    description: "catalog.schema for drift profile tables and alert views (created by the job if missing)."
+    default: "sailfish.ops"
+
+  checkpoint_root:
+    description: "Volume path for the per-table profile stream checkpoints."
+    default: "/Volumes/sailfish/ops/checkpoints/drift_monitor"
+
+  unloaded_files_exclude_regex:
+    description: "File paths expected to produce zero bronze rows (shared/mixed paths). Blank = none."
+    default: ""
+
+  warehouse_id:
+    description: "SQL warehouse ID the alerts run on (serverless or pro)."
+    default: ""
+
+  alert_email:
+    description: "Email address (user or group) subscribed to every drift alert."
+    default: ""
+
+  alert_cron:
+    description: "Quartz cron for alert evaluation — offset from the job so profiles are fresh."
+    default: "0 20 * * * ?"     # 20 past every hour
+
+targets:
+
+  dev:
+    default: true
+    mode: development
+    workspace:
+      host: ""
+      profile: DEFAULT
+    presets:
+      trigger_pause_status: PAUSED
+
+  prd:
+    mode: production
+    workspace:
+      host: ""
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # run_as:
+    #   service_principal_name: ""      # recommended: needs SELECT on every monitored catalog
+    presets:
+      trigger_pause_status: UNPAUSED

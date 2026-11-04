@@ -20,6 +20,8 @@
 > **⚙️ Customizing a deployment? → [Advanced Configuration guide](docs/sailfish_features/advanced-configuration.md)** — skipping layers, per-table catalog/database routing, fully qualified table paths, SSS job setup, and schema maintenance.
 >
 > **🔁 Resetting or reprocessing a pipeline? → [Checkpoint Management guide](docs/sailfish_features/checkpoint-management.md)** — resets, broken-stream recovery, pipeline moves/splits, and reprocessing history without losing data or duplicating gold rows.
+>
+> **🚨 Catching format or schema changes? → [Drift Monitoring guide](docs/sailfish_features/drift-monitoring.md)** — one lakehouse-wide job + SQL alerts that flag new file shapes, payload formats, keys, null-rate jumps, and silent feeds across every bronze, silver, and OCSF gold table.
 
 ---
 
@@ -106,6 +108,7 @@ databricks bundle run cisco_ios_sdp -t dev
 - **[Pipeline Profiler](notebooks/profiler/pipeline_profiler.py)** — schema diff, null-rate profile, E2E sample run, and OCSF coverage check. Outputs a timestamped Markdown report to a Volume path.
 - **[SQL Queries](notebooks/sql_queries/)** — ready-to-run detection and threat hunting queries across OCSF event classes: authentication, network, IAM, endpoint, findings, and correlation.
 - **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); import directly into any Databricks workspace.
+- **[Drift Monitor](notebooks/monitoring/drift_monitor.py)** — hourly, lakehouse-wide format/schema/parse drift profiling with one alert view per check; deployed with SQL alerts by [`bundles/monitoring/`](bundles/monitoring/databricks.yml).
 - **[Delta Lake Utilities](notebooks/delta_lake/)** — ALTER TABLE scripts for schema evolution and DDL backfill helpers for existing OCSF gold tables.
 
 > All notebooks require PyYAML — available in serverless environment **v2+**. If you see `ModuleNotFoundError: No module named 'yaml'`, switch to the latest environment version in the notebook's Environment panel.

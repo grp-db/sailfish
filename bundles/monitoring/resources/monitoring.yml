@@ -1,0 +1,310 @@
+# Sailfish drift monitoring — job + one SQL alert per <ops_schema>.alert_* view.
+# Every view returns one row: findings (BIGINT) and detail (STRING). Alerts fire on findings > 0,
+# notify once per incident (retrigger_seconds: 0) and again when it clears (notify_on_ok).
+# To silence one check, delete its alert here (the view stays queryable).
+
+resources:
+  jobs:
+    sailfish_drift_monitor:
+      name: "[${bundle.target}] Sailfish - Drift Monitor"
+      max_concurrent_runs: 1
+      trigger:                      # paused in dev, live in prd (target trigger_pause_status)
+        periodic:
+          interval: 1
+          unit: HOURS
+      tasks:
+        - task_key: profile
+          description: "Discover Sailfish tables, profile new rows, refresh alert views."
+          notebook_task:
+            notebook_path: "${var.repo_path}/notebooks/monitoring/drift_monitor.py"
+            base_parameters:
+              catalogs:                     "${var.catalogs}"
+              ops_schema:                   "${var.ops_schema}"
+              checkpoint_root:              "${var.checkpoint_root}"
+              unloaded_files_exclude_regex: "${var.unloaded_files_exclude_regex}"
+          # Serverless by default (no cluster spec). For classic compute, add a job_cluster
+          # (see bundles/templates/sss.yml) and reference it with job_cluster_key.
+      # A failed run means the monitor is blind — alert on it.
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+
+  alerts:
+    sailfish_drift_bronze_new_file_shape:
+      display_name: "[${bundle.target}] Sailfish drift — bronze: new file shape (dir / name / extension)"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_new_file_shape"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: bronze: new file shape (dir / name / extension)"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_bronze_new_content_kind:
+      display_name: "[${bundle.target}] Sailfish drift — bronze: new content kind (e.g. JSON inside a CSV feed)"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_new_content_kind"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: bronze: new content kind (e.g. JSON inside a CSV feed)"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_bronze_new_keys:
+      display_name: "[${bundle.target}] Sailfish drift — bronze: new top-level payload keys"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_new_keys"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: bronze: new top-level payload keys"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_bronze_missing_keys:
+      display_name: "[${bundle.target}] Sailfish drift — bronze: payload keys disappeared"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_missing_keys"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: bronze: payload keys disappeared"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_bronze_parse_quality:
+      display_name: "[${bundle.target}] Sailfish drift — bronze: null payload / time fallback rate jump"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_parse_quality"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: bronze: null payload / time fallback rate jump"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_bronze_unloaded_files:
+      display_name: "[${bundle.target}] Sailfish drift — bronze: files ingested with zero rows"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_unloaded_files"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: bronze: files ingested with zero rows"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_feed_volume:
+      display_name: "[${bundle.target}] Sailfish drift — all layers: feed silent / volume spike or drop"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_feed_volume"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: all layers: feed silent / volume spike or drop"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_layer_ratio_shift:
+      display_name: "[${bundle.target}] Sailfish drift — pipeline: silver/bronze or gold/bronze ratio shift"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_layer_ratio_shift"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: pipeline: silver/bronze or gold/bronze ratio shift"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_null_rate_jump:
+      display_name: "[${bundle.target}] Sailfish drift — silver + gold: column null-rate jump"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_null_rate_jump"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: silver + gold: column null-rate jump"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_gold_quality:
+      display_name: "[${bundle.target}] Sailfish drift — gold: OCSF semantic quality (activity/status/severity, type_uid, time)"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_gold_quality"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: gold: OCSF semantic quality (activity/status/severity, type_uid, time)"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_gold_new_class_uid:
+      display_name: "[${bundle.target}] Sailfish drift — gold: new class_uid for a log source"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_gold_new_class_uid"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: gold: new class_uid for a log source"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_gold_new_log_version:
+      display_name: "[${bundle.target}] Sailfish drift — gold: new metadata.log_version (info)"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_gold_new_log_version"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: gold: new metadata.log_version (info)"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"

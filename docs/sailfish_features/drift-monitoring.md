@@ -1,0 +1,123 @@
+# Sailfish — Drift Monitoring
+
+Lakehouse-wide alerting for **format, schema and parse drift**: a provider switching a feed from CSV to JSON, a new log type mixed into an existing path, a renamed field, a parser that quietly stops matching. Sailfish bronze stores the raw payload as VARIANT, so none of these fail a pipeline. Rows keep landing in the wrong shape, and silver/gold fill with NULLs. This monitor turns those changes into alerts.
+
+Related: [Architecture](architecture.md) · [Checkpoint Management](checkpoint-management.md) · [Best Practices — Operate](../best-practices.md)
+
+## Contents
+
+- [Why not bronze only](#why-not-bronze-only)
+- [How it works](#how-it-works)
+- [Signals](#signals)
+- [Alerts](#alerts)
+- [Deploy](#deploy)
+- [Tuning and known noise](#tuning-and-known-noise)
+- [Verify on first run](#verify-on-first-run)
+
+## Why not bronze only
+
+Bronze is the earliest and most generic place to catch drift. Every bronze table has the same columns (`data`/`value`, `_metadata`, `time`, `processed_time`, `sourcetype`), whatever the preset, so most checks live there. But bronze can only show that the payload *looks different*. It can't show that parsing or mapping *broke*. Silver and gold each add one check that stays generic across all presets:
+
+| Layer | Generic because… | Checks |
+|---|---|---|
+| **Bronze** | identical columns in every bronze table | file shape, content kind, top-level keys, null payload, time fallback, zero-row files, volume |
+| **Silver** | silver keeps `sourcetype` and bronze's `processed_time` | bronze→silver row ratio; per-column null rate, compared with each column's own baseline |
+| **Gold** | all 25 OCSF tables share the base columns (`activity_id`, `status_id`, `severity_id`, `class_uid`, `type_uid`, `observables`, `metadata`) | gold/bronze ratio; per-leaf null rate; unknown-enum rates; `type_uid` consistency; new `class_uid` / `log_version` per `log_name` |
+
+Nothing is configured per preset. New pipelines are found automatically.
+
+## How it works
+
+`notebooks/monitoring/drift_monitor.py` runs hourly (`bundles/monitoring/`):
+
+1. **Discover**: scans `system.information_schema` for tables with a Sailfish column signature. Bronze/silver need `dsl_id, time, sourcetype, processed_time` plus a name ending `_bronze` / `_silver` (widget-configurable). Gold needs the OCSF base columns.
+2. **Profile**: runs one `availableNow` Delta stream per table, each with its own checkpoint under `checkpoint_root`. Every row is read once and reduced to small hourly aggregates in `<ops_schema>.sailfish_*`. Writes are idempotent (`txnAppId`/`txnVersion`) and use `skipChangeCommits`, so cleanup `DELETE`s don't break the streams.
+3. **Alert views**: recreates the `<ops_schema>.alert_*` views. Each returns **one row**: `findings` (alert when `> 0`) and `detail` (what changed, with examples).
+
+| Profile table | Grain | Feeds |
+|---|---|---|
+| `sailfish_bronze_profile` | hour × table × sourcetype × dir/name/ext shape × content kind | file shape, content kind, parse quality |
+| `sailfish_bronze_keys` | hour × table × sourcetype × top-level key (plus a `__rows__` total) | new / missing keys |
+| `sailfish_bronze_files` | file × table | zero-row files |
+| `sailfish_bronze_unloaded_files` | current snapshot | zero-row files |
+| `sailfish_layer_counts` | hour × layer × table × log_name | volume, ratios |
+| `sailfish_null_profile` | hour × layer × table × log_name × column | null-rate jump |
+| `sailfish_gold_quality` | hour × gold table × log_name × log_version × class_uid | gold quality, new class / version |
+
+## Signals
+
+| Signal | Source | What it catches |
+|---|---|---|
+| Directory shape | `_metadata.file_path`, digits → `#` | new prefix / partition scheme; a new feed dropped under an existing root |
+| File name shape | `_metadata.file_name`, UUID → `<uuid>`, hex → `<hex>`, digits → `#` | a new producer. Firehose (`<stream>-#-#-…-<uuid>`) and native S3 delivery (`#_vpcflowlogs_<region>_…`) collapse to different stable shapes, so this works even when files have **no extension** |
+| Extension | `_metadata.file_name` | `.json.gz` / `.parquet` appearing in a `.log.gz` feed |
+| Content kind | first token / first character of the payload | JSON or XML read by a CSV reader (`json_in_csv`); syslog vs CEF vs JSON on text feeds |
+| Top-level keys | `json_object_keys(to_json(data))` | new keys = new format or log type; missing keys = renamed or dropped fields. Headerless CSV shows up as `_c14…_c112` appearing |
+| Time fallback | `time = processed_time` or `= file_modification_time` | the timestamp field stopped parsing and the preset fell back to ingest/file time |
+| Zero-row files | `cloud_files_state` vs files that produced rows | files a reader drops silently, e.g. CSV lines through a JSON pipeline. Bronze row queries can't see these |
+| Ratios / null rates / enums | silver + gold profiles | parse and mapping breakage that reaches analysts |
+| Volume | rows per window vs baseline | silent feeds, floods, something new mixed in |
+
+**Example: VPC flow logs switching from headerless CSV to CloudWatch JSON (10/10/2026).** At least six independent alerts would have fired: new file name shape, new content kind (`json_in_csv`), new keys (`_c14…`), time fallback jump, gold null-rate jump on `src_endpoint.ip`/`dst_endpoint.ip`, and a silver/bronze ratio shift once the silver filter started dropping junk rows.
+
+## Alerts
+
+| View | Fires when | Baseline |
+|---|---|---|
+| `alert_bronze_new_file_shape` | a (dir, name, ext) shape appears that the table/sourcetype hasn't seen | 30 d |
+| `alert_bronze_new_content_kind` | a new content kind appears (e.g. `json_in_csv`) | 30 d |
+| `alert_bronze_new_keys` | new top-level keys in ≥ 10 sampled rows | 30 d |
+| `alert_bronze_missing_keys` | a key in ≥ 95 % of baseline rows drops below 50 % | 7 d |
+| `alert_bronze_parse_quality` | null payload / null time / time fallback / future time rate rises ≥ 5 pts | 7 d |
+| `alert_bronze_unloaded_files` | files committed by Auto Loader produced zero rows | current |
+| `alert_feed_volume` | any layer silent ≥ 6 h, or the 6 h volume is > 3× or < 0.3× baseline | 7 d |
+| `alert_layer_ratio_shift` | silver/bronze or gold/bronze ratio moves ≥ 20 % (relative) | 7 d |
+| `alert_null_rate_jump` | a silver column or gold leaf becomes ≥ 20 pts more null | 7 d |
+| `alert_gold_quality` | unknown activity/status/severity, empty observables, or future time rate rises ≥ 5 pts; any `type_uid` mismatch, null `time` or null `dsl_id` | 7 d |
+| `alert_gold_new_class_uid` | a `log_name` writes a new `class_uid` to a gold table (wrong target class) | 30 d |
+| `alert_gold_new_log_version` | a new `metadata.log_version` appears (informational: confirms a deploy) | 30 d |
+
+"Never seen before" checks skip groups with no baseline, so a brand-new pipeline doesn't fire on its first day. All thresholds are in the notebook's **Thresholds** cell, and views are recreated each run.
+
+Query any view directly to investigate:
+
+```sql
+SELECT * FROM sailfish.ops.alert_bronze_new_keys;
+-- drill down
+SELECT * FROM sailfish.ops.sailfish_bronze_profile
+WHERE sourcetype = 'vpc_flowlogs' AND ingest_hour >= current_timestamp() - INTERVAL 2 DAYS
+ORDER BY ingest_hour DESC;
+```
+
+## Deploy
+
+```bash
+cd bundles/monitoring
+databricks bundle validate -t prd --var warehouse_id=<id> --var alert_email=secops@example.com
+databricks bundle deploy   -t prd --var warehouse_id=<id> --var alert_email=secops@example.com
+databricks bundle run sailfish_drift_monitor -t prd     # first run: creates tables + views
+```
+
+- **Run the job once before the first alert evaluation.** The alerts query views the job creates.
+- **Prerequisites:** the `checkpoint_root` Volume must exist. The run identity (a service principal is recommended) needs `SELECT` on every monitored catalog, `USE`/`CREATE` on `ops_schema`, and read on `system.information_schema`.
+- **First run cost:** each newly discovered table reads back `initial_lookback_days` (default 7) of history, then only new rows. Lower `key_sample_fraction` for very high-volume feeds.
+- **Compute:** serverless by default. For classic compute, add a job cluster as in `bundles/templates/sss.yml`.
+- **Notifications:** each alert notifies once per incident and again when it clears. Job failures email `alert_email`, because a broken monitor would otherwise look like "no drift".
+
+## Tuning and known noise
+
+- **Shared / mixed paths:** when two pipelines read the same path and each discards the other's files (e.g. VPC CSV + CloudWatch JSON), the JSON pipeline legitimately loads zero rows from CSV files. Add the path to `unloaded_files_exclude_regex`.
+- **Optional-field JSON (CloudTrail, Entra):** sparse top-level keys can trigger `alert_bronze_new_keys` the first time a rare key appears. That's correct, but noisy early on. Raise `min_new_key_rows`, or let the 30-day baseline fill.
+- **Batch-scheduled pipelines:** a pipeline that runs every few hours shows bursty hourly volume. Raise `silence_hours` / `volume_window_hours` above the schedule interval.
+- **Legitimate NULLs:** VPC `NODATA` records have NULL IPs. Null-rate and quality checks compare each column against its *own* baseline, so a steady legitimate NULL rate doesn't fire.
+- **Gold ↔ bronze join:** the ratio check joins gold `metadata.log_name` to bronze `sourcetype`. Presets whose `log_name` differs from `sourcetype` are skipped by that check, but not by the others.
+- **Deploys:** a preset change that alters silver columns or gold mappings fires the null-rate and key checks once. Expect `alert_gold_new_log_version` alongside them.
+
+## Verify on first run
+
+These parts depend on runtime features that haven't been run against a live workspace yet:
+
+- Streaming reads of SDP **streaming tables** from a job (`spark.readStream.table`). SDP-managed tables need a recent runtime or serverless.
+- `cloud_files_state(TABLE(<streaming_table>))` and its `commit_time` column. Tables where it isn't available (SSS bronze, some multi-flow tables) are skipped with a printed note; the other checks still run.
+- `cloud_files_state` paths vs `_metadata.file_path`: both are normalized by stripping `dbfs:`. If `alert_bronze_unloaded_files` flags every file, the two path forms still differ.
+- Alert `custom_description` uses `{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}`. If your workspace's alert template variables differ, the alert still fires; only the email body loses the detail.
