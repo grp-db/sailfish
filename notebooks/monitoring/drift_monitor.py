@@ -68,6 +68,7 @@ dbutils.widgets.text("retention_days", "90", "Profile retention (days)")
 
 # COMMAND ----------
 
+import os
 import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -193,6 +194,10 @@ def checkpoint_epoch(ckpt: str, epoch_file: str) -> str:
     is not deduplicated against the previous stream's txnVersions. Runs on the driver only —
     foreachBatch functions must not touch dbutils (unavailable in the serverless batch worker)."""
     def exists(path):
+        # UC Volumes are FUSE-mounted at /Volumes: a plain stat avoids the warning dbutils.fs.ls
+        # logs for every missing path (expected on a table's first run or after a reset).
+        if path.startswith("/Volumes/"):
+            return os.path.exists(path)
         try:
             dbutils.fs.ls(path)
             return True

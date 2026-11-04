@@ -1,0 +1,1845 @@
+{
+  "datasets": [
+    {
+      "name": "ds_alerts",
+      "displayName": "Alert status (one row per check)",
+      "queryLines": [
+        "SELECT check_name, layer, findings, IF(findings > 0, 1, 0) AS firing,\n",
+        "       IF(findings > 0, 'FIRING', 'OK') AS status, detail\n",
+        "FROM (\n",
+        "  SELECT 'New file shape' AS check_name, 'bronze' AS layer, findings, detail FROM alert_bronze_new_file_shape\n",
+        "  UNION ALL\n",
+        "  SELECT 'New content kind' AS check_name, 'bronze' AS layer, findings, detail FROM alert_bronze_new_content_kind\n",
+        "  UNION ALL\n",
+        "  SELECT 'New payload keys' AS check_name, 'bronze' AS layer, findings, detail FROM alert_bronze_new_keys\n",
+        "  UNION ALL\n",
+        "  SELECT 'Payload keys disappeared' AS check_name, 'bronze' AS layer, findings, detail FROM alert_bronze_missing_keys\n",
+        "  UNION ALL\n",
+        "  SELECT 'Parse quality (null / time fallback)' AS check_name, 'bronze' AS layer, findings, detail FROM alert_bronze_parse_quality\n",
+        "  UNION ALL\n",
+        "  SELECT 'Files with zero rows' AS check_name, 'bronze' AS layer, findings, detail FROM alert_bronze_unloaded_files\n",
+        "  UNION ALL\n",
+        "  SELECT 'Feed silent / volume spike or drop' AS check_name, 'all layers' AS layer, findings, detail FROM alert_feed_volume\n",
+        "  UNION ALL\n",
+        "  SELECT 'Silver/gold vs bronze ratio shift' AS check_name, 'pipeline' AS layer, findings, detail FROM alert_layer_ratio_shift\n",
+        "  UNION ALL\n",
+        "  SELECT 'Column null-rate jump' AS check_name, 'silver + gold' AS layer, findings, detail FROM alert_null_rate_jump\n",
+        "  UNION ALL\n",
+        "  SELECT 'OCSF semantic quality' AS check_name, 'gold' AS layer, findings, detail FROM alert_gold_quality\n",
+        "  UNION ALL\n",
+        "  SELECT 'New class_uid for a feed' AS check_name, 'gold' AS layer, findings, detail FROM alert_gold_new_class_uid\n",
+        "  UNION ALL\n",
+        "  SELECT 'New metadata.log_version' AS check_name, 'gold' AS layer, findings, detail FROM alert_gold_new_log_version\n",
+        ")\n",
+        "ORDER BY firing DESC, findings DESC, check_name\n"
+      ]
+    },
+    {
+      "name": "ds_counts",
+      "displayName": "Rows per hour by layer and feed",
+      "queryLines": [
+        "SELECT ingest_hour, layer, log_name AS feed, IF(layer = 'bronze', log_name, NULL) AS bronze_feed,\n",
+        "       table_name, sum(row_count) AS row_count\n",
+        "FROM sailfish_layer_counts\n",
+        "WHERE ingest_hour >= date_sub(current_date(), 14)\n",
+        "GROUP BY ALL\n",
+        "ORDER BY ingest_hour\n"
+      ],
+      "columns": [
+        {
+          "displayName": "Rows",
+          "description": "Rows profiled",
+          "expression": "SUM(`row_count`)"
+        }
+      ]
+    },
+    {
+      "name": "ds_ratio",
+      "displayName": "Layer ratios per hour and feed",
+      "queryLines": [
+        "SELECT ingest_hour, log_name AS feed,\n",
+        "       sum(IF(layer = 'bronze', row_count, 0)) AS bronze_rows,\n",
+        "       sum(IF(layer = 'silver', row_count, 0)) AS silver_rows,\n",
+        "       sum(IF(layer = 'gold',   row_count, 0)) AS gold_rows\n",
+        "FROM sailfish_layer_counts\n",
+        "WHERE ingest_hour >= date_sub(current_date(), 14)\n",
+        "GROUP BY ALL\n",
+        "ORDER BY ingest_hour\n"
+      ],
+      "columns": [
+        {
+          "displayName": "Silver rows per bronze row",
+          "description": "",
+          "expression": "try_divide(SUM(`silver_rows`), SUM(`bronze_rows`))"
+        },
+        {
+          "displayName": "Gold rows per bronze row",
+          "description": "",
+          "expression": "try_divide(SUM(`gold_rows`), SUM(`bronze_rows`))"
+        }
+      ]
+    },
+    {
+      "name": "ds_bronze",
+      "displayName": "Bronze format and parse profile",
+      "queryLines": [
+        "SELECT ingest_hour, sourcetype AS feed, table_name, content_kind, file_ext,\n",
+        "       row_count, null_raw_rows, null_time_rows, time_fallback_rows, future_time_rows\n",
+        "FROM sailfish_bronze_profile\n",
+        "WHERE ingest_hour >= date_sub(current_date(), 14)\n",
+        "ORDER BY ingest_hour\n"
+      ],
+      "columns": [
+        {
+          "displayName": "Rows",
+          "description": "Bronze rows",
+          "expression": "SUM(`row_count`)"
+        },
+        {
+          "displayName": "Null payload rate",
+          "description": "",
+          "expression": "try_divide(SUM(`null_raw_rows`), SUM(`row_count`))"
+        },
+        {
+          "displayName": "Null time rate",
+          "description": "",
+          "expression": "try_divide(SUM(`null_time_rows`), SUM(`row_count`))"
+        },
+        {
+          "displayName": "Time fallback rate",
+          "description": "",
+          "expression": "try_divide(SUM(`time_fallback_rows`), SUM(`row_count`))"
+        },
+        {
+          "displayName": "Future time rate",
+          "description": "",
+          "expression": "try_divide(SUM(`future_time_rows`), SUM(`row_count`))"
+        }
+      ]
+    },
+    {
+      "name": "ds_shapes",
+      "displayName": "File shapes and content kinds (30 days)",
+      "queryLines": [
+        "SELECT sourcetype AS feed, content_kind, dir_shape, name_shape, file_ext,\n",
+        "       min(ingest_hour) AS first_seen, max(ingest_hour) AS last_seen,\n",
+        "       sum(row_count) AS row_total, max(sample_file) AS sample_file\n",
+        "FROM sailfish_bronze_profile\n",
+        "WHERE ingest_hour >= date_sub(current_date(), 30)\n",
+        "GROUP BY ALL\n",
+        "ORDER BY first_seen DESC\n"
+      ]
+    },
+    {
+      "name": "ds_keys",
+      "displayName": "Top-level key presence: last 24h vs prior 6 days",
+      "queryLines": [
+        "WITH k AS (\n",
+        "  SELECT sourcetype, key,\n",
+        "         sum(IF(ingest_hour >= timestampadd(HOUR, -24, current_timestamp()), row_count, 0)) AS recent_rows,\n",
+        "         sum(IF(ingest_hour <  timestampadd(HOUR, -24, current_timestamp()), row_count, 0)) AS base_rows\n",
+        "  FROM sailfish_bronze_keys\n",
+        "  WHERE ingest_hour >= date_sub(current_date(), 7)\n",
+        "  GROUP BY ALL),\n",
+        "t AS (SELECT sourcetype, recent_rows AS recent_total, base_rows AS base_total FROM k WHERE key = '__rows__')\n",
+        "SELECT k.sourcetype AS feed, k.key,\n",
+        "       coalesce(try_divide(k.base_rows, t.base_total), 0) AS baseline_presence,\n",
+        "       coalesce(try_divide(k.recent_rows, t.recent_total), 0) AS recent_presence,\n",
+        "       coalesce(try_divide(k.recent_rows, t.recent_total), 0) - coalesce(try_divide(k.base_rows, t.base_total), 0) AS presence_change\n",
+        "FROM k JOIN t USING (sourcetype)\n",
+        "WHERE k.key <> '__rows__' AND t.recent_total > 0   -- silent feeds are the volume check's job\n",
+        "ORDER BY abs(presence_change) DESC, feed, key\n"
+      ]
+    },
+    {
+      "name": "ds_nulls",
+      "displayName": "Column null rate: last 24h vs prior 6 days",
+      "queryLines": [
+        "WITH a AS (\n",
+        "  SELECT layer, table_name, log_name, column_name,\n",
+        "         sum(IF(ingest_hour >= timestampadd(HOUR, -24, current_timestamp()), row_count, 0)) AS r_rows,\n",
+        "         sum(IF(ingest_hour >= timestampadd(HOUR, -24, current_timestamp()), null_rows, 0)) AS r_null,\n",
+        "         sum(IF(ingest_hour <  timestampadd(HOUR, -24, current_timestamp()), row_count, 0)) AS b_rows,\n",
+        "         sum(IF(ingest_hour <  timestampadd(HOUR, -24, current_timestamp()), null_rows, 0)) AS b_null\n",
+        "  FROM sailfish_null_profile\n",
+        "  WHERE ingest_hour >= date_sub(current_date(), 7)\n",
+        "  GROUP BY ALL)\n",
+        "SELECT layer, table_name, log_name AS feed, column_name,\n",
+        "       try_divide(b_null, b_rows) AS baseline_null_rate,\n",
+        "       try_divide(r_null, r_rows) AS recent_null_rate,\n",
+        "       try_divide(r_null, r_rows) - try_divide(b_null, b_rows) AS null_rate_change,\n",
+        "       r_rows AS recent_rows\n",
+        "FROM a\n",
+        "WHERE r_rows > 0\n",
+        "ORDER BY null_rate_change DESC NULLS LAST, recent_null_rate DESC\n"
+      ]
+    },
+    {
+      "name": "ds_gold",
+      "displayName": "Gold OCSF quality per hour",
+      "queryLines": [
+        "SELECT ingest_hour, log_name AS feed, table_name, CAST(class_uid AS STRING) AS class_uid, log_version,\n",
+        "       row_count, activity_unknown_rows, status_unknown_rows, severity_unknown_rows,\n",
+        "       type_uid_mismatch_rows, empty_observables_rows, null_time_rows, future_time_rows\n",
+        "FROM sailfish_gold_quality\n",
+        "WHERE ingest_hour >= date_sub(current_date(), 14)\n",
+        "ORDER BY ingest_hour\n"
+      ],
+      "columns": [
+        {
+          "displayName": "activity_id unknown/other rate",
+          "description": "",
+          "expression": "try_divide(SUM(`activity_unknown_rows`), SUM(`row_count`))"
+        },
+        {
+          "displayName": "status_id unknown rate",
+          "description": "",
+          "expression": "try_divide(SUM(`status_unknown_rows`), SUM(`row_count`))"
+        },
+        {
+          "displayName": "severity_id unknown rate",
+          "description": "",
+          "expression": "try_divide(SUM(`severity_unknown_rows`), SUM(`row_count`))"
+        },
+        {
+          "displayName": "type_uid mismatch rate",
+          "description": "",
+          "expression": "try_divide(SUM(`type_uid_mismatch_rows`), SUM(`row_count`))"
+        },
+        {
+          "displayName": "Empty observables rate",
+          "description": "",
+          "expression": "try_divide(SUM(`empty_observables_rows`), SUM(`row_count`))"
+        }
+      ]
+    },
+    {
+      "name": "ds_gold_versions",
+      "displayName": "Gold class_uid / log_version per feed (30 days)",
+      "queryLines": [
+        "SELECT log_name AS feed, table_name, CAST(class_uid AS STRING) AS class_uid, log_version,\n",
+        "       min(ingest_hour) AS first_seen, max(ingest_hour) AS last_seen, sum(row_count) AS row_total\n",
+        "FROM sailfish_gold_quality\n",
+        "WHERE ingest_hour >= date_sub(current_date(), 30)\n",
+        "GROUP BY ALL\n",
+        "ORDER BY last_seen DESC, feed\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "ov-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Sailfish drift monitoring\n",
+                "\n",
+                "Format, schema and parse drift across every bronze, silver and OCSF gold table. Each check compares the last 24 h with a baseline; the SQL alerts email on the same views. Use the **Filters** page to narrow by feed or time."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-firing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "sum(firing)",
+                      "expression": "SUM(`firing`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(firing)",
+                  "displayName": "Checks firing"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Checks firing",
+                "description": "of 12 drift checks",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-findings",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "sum(findings)",
+                      "expression": "SUM(`findings`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(findings)",
+                  "displayName": "Open findings"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Open findings",
+                "description": "table / feed pairs flagged across all checks",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-feeds",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_counts",
+                  "fields": [
+                    {
+                      "name": "countdistinct(bronze_feed)",
+                      "expression": "COUNT(DISTINCT `bronze_feed`)"
+                    },
+                    {
+                      "name": "daily(ingest_hour)",
+                      "expression": "DATE_TRUNC(\"DAY\", `ingest_hour`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(bronze_feed)",
+                  "displayName": "Feeds reporting"
+                },
+                "period": {
+                  "fieldName": "daily(ingest_hour)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Feeds reporting",
+                "description": "distinct bronze sourcetypes with rows in range",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl-alerts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_alerts",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "check_name",
+                      "expression": "`check_name`"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "findings",
+                      "expression": "`findings`"
+                    },
+                    {
+                      "name": "detail",
+                      "expression": "`detail`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "check_name",
+                    "displayName": "Check"
+                  },
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer"
+                  },
+                  {
+                    "fieldName": "findings",
+                    "displayName": "Findings"
+                  },
+                  {
+                    "fieldName": "detail",
+                    "displayName": "What changed"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Drift checks",
+                "description": "One row per alert view; FIRING rows first",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "ln-layer-rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_counts",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    },
+                    {
+                      "name": "measure(Rows)",
+                      "expression": "MEASURE(`Rows`)"
+                    },
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "ingest_hour",
+                  "displayName": "Hour (UTC)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Rows)",
+                  "displayName": "Rows",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "layer",
+                  "displayName": "Layer",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rows per hour by layer",
+                "description": "Bucketed by source-file time; a gap or a step change is the first sign of a broken feed",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "volume",
+      "displayName": "Volume & flow",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "vol-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Volume and flow\n",
+                "\n",
+                "Rows per feed and how many survive each layer. A silver or gold ratio that drops means rows are being filtered or failing to parse."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ln-feed-rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_counts",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    },
+                    {
+                      "name": "measure(Rows)",
+                      "expression": "MEASURE(`Rows`)"
+                    },
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "ingest_hour",
+                  "displayName": "Hour (UTC)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Rows)",
+                  "displayName": "Rows",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "feed",
+                  "displayName": "Feed",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rows per hour by feed (all layers)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ln-silver-ratio",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_ratio",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    },
+                    {
+                      "name": "measure(Silver rows per bronze row)",
+                      "expression": "MEASURE(`Silver rows per bronze row`)"
+                    },
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "ingest_hour",
+                  "displayName": "Hour (UTC)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Silver rows per bronze row)",
+                  "displayName": "Silver rows per bronze row",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "feed",
+                  "displayName": "Feed",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Silver rows per bronze row"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ln-gold-ratio",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_ratio",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    },
+                    {
+                      "name": "measure(Gold rows per bronze row)",
+                      "expression": "MEASURE(`Gold rows per bronze row`)"
+                    },
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "ingest_hour",
+                  "displayName": "Hour (UTC)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Gold rows per bronze row)",
+                  "displayName": "Gold rows per bronze row",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "feed",
+                  "displayName": "Feed",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Gold rows per bronze row"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "format",
+      "displayName": "Format drift",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "fmt-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Format drift (bronze)\n",
+                "\n",
+                "What the raw payload and files look like. A new content kind or file shape usually means the provider changed the format or a new log type joined the feed."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "bar-content-kind",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_bronze",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    },
+                    {
+                      "name": "measure(Rows)",
+                      "expression": "MEASURE(`Rows`)"
+                    },
+                    {
+                      "name": "content_kind",
+                      "expression": "`content_kind`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "ingest_hour",
+                  "displayName": "Hour (UTC)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Rows)",
+                  "displayName": "Rows",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "content_kind",
+                  "displayName": "Content Kind",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Bronze rows by content kind",
+                "description": "Share of rows per hour",
+                "showDescription": true
+              },
+              "mark": {
+                "layout": "stack-100"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ln-parse-rates",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_bronze",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    },
+                    {
+                      "name": "measure(Null payload rate)",
+                      "expression": "MEASURE(`Null payload rate`)"
+                    },
+                    {
+                      "name": "measure(Null time rate)",
+                      "expression": "MEASURE(`Null time rate`)"
+                    },
+                    {
+                      "name": "measure(Time fallback rate)",
+                      "expression": "MEASURE(`Time fallback rate`)"
+                    },
+                    {
+                      "name": "measure(Future time rate)",
+                      "expression": "MEASURE(`Future time rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "ingest_hour",
+                  "displayName": "Hour (UTC)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "measure(Null payload rate)",
+                      "displayName": "Null payload rate"
+                    },
+                    {
+                      "fieldName": "measure(Null time rate)",
+                      "displayName": "Null time rate"
+                    },
+                    {
+                      "fieldName": "measure(Time fallback rate)",
+                      "displayName": "Time fallback rate"
+                    },
+                    {
+                      "fieldName": "measure(Future time rate)",
+                      "displayName": "Future time rate"
+                    }
+                  ],
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Bronze parse quality",
+                "description": "Time fallback = event time equals ingest or file time (timestamp stopped parsing)",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl-shapes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_shapes",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    },
+                    {
+                      "name": "content_kind",
+                      "expression": "`content_kind`"
+                    },
+                    {
+                      "name": "dir_shape",
+                      "expression": "`dir_shape`"
+                    },
+                    {
+                      "name": "name_shape",
+                      "expression": "`name_shape`"
+                    },
+                    {
+                      "name": "file_ext",
+                      "expression": "`file_ext`"
+                    },
+                    {
+                      "name": "first_seen",
+                      "expression": "`first_seen`"
+                    },
+                    {
+                      "name": "last_seen",
+                      "expression": "`last_seen`"
+                    },
+                    {
+                      "name": "row_total",
+                      "expression": "`row_total`"
+                    },
+                    {
+                      "name": "sample_file",
+                      "expression": "`sample_file`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed"
+                  },
+                  {
+                    "fieldName": "content_kind",
+                    "displayName": "Content kind"
+                  },
+                  {
+                    "fieldName": "dir_shape",
+                    "displayName": "Directory shape"
+                  },
+                  {
+                    "fieldName": "name_shape",
+                    "displayName": "File name shape"
+                  },
+                  {
+                    "fieldName": "file_ext",
+                    "displayName": "Extension"
+                  },
+                  {
+                    "fieldName": "first_seen",
+                    "displayName": "First seen"
+                  },
+                  {
+                    "fieldName": "last_seen",
+                    "displayName": "Last seen"
+                  },
+                  {
+                    "fieldName": "row_total",
+                    "displayName": "Rows",
+                    "format": {
+                      "type": "number",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "sample_file",
+                    "displayName": "Example file"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "File shapes and content kinds (30 days)",
+                "description": "Newest shapes first; digits \u2192 #, UUIDs \u2192 <uuid>, hex \u2192 <hex>",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl-keys",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_keys",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    },
+                    {
+                      "name": "key",
+                      "expression": "`key`"
+                    },
+                    {
+                      "name": "baseline_presence",
+                      "expression": "`baseline_presence`"
+                    },
+                    {
+                      "name": "recent_presence",
+                      "expression": "`recent_presence`"
+                    },
+                    {
+                      "name": "presence_change",
+                      "expression": "`presence_change`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed"
+                  },
+                  {
+                    "fieldName": "key",
+                    "displayName": "Key"
+                  },
+                  {
+                    "fieldName": "baseline_presence",
+                    "displayName": "Baseline",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "recent_presence",
+                    "displayName": "Last 24 h",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "presence_change",
+                    "displayName": "Change",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top-level key presence: last 24 h vs prior 6 days",
+                "description": "Largest changes first; new keys show 0% \u2192 N%",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "quality",
+      "displayName": "Quality",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "q-title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Parse and mapping quality (silver + gold)\n",
+                "\n",
+                "Columns that went NULL and OCSF fields that fell back to unknown. These are what analysts notice first."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ln-gold-rates",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_gold",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    },
+                    {
+                      "name": "measure(activity_id unknown/other rate)",
+                      "expression": "MEASURE(`activity_id unknown/other rate`)"
+                    },
+                    {
+                      "name": "measure(status_id unknown rate)",
+                      "expression": "MEASURE(`status_id unknown rate`)"
+                    },
+                    {
+                      "name": "measure(severity_id unknown rate)",
+                      "expression": "MEASURE(`severity_id unknown rate`)"
+                    },
+                    {
+                      "name": "measure(type_uid mismatch rate)",
+                      "expression": "MEASURE(`type_uid mismatch rate`)"
+                    },
+                    {
+                      "name": "measure(Empty observables rate)",
+                      "expression": "MEASURE(`Empty observables rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "ingest_hour",
+                  "displayName": "Hour (UTC)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "measure(activity_id unknown/other rate)",
+                      "displayName": "activity_id unknown/other rate"
+                    },
+                    {
+                      "fieldName": "measure(status_id unknown rate)",
+                      "displayName": "status_id unknown rate"
+                    },
+                    {
+                      "fieldName": "measure(severity_id unknown rate)",
+                      "displayName": "severity_id unknown rate"
+                    },
+                    {
+                      "fieldName": "measure(type_uid mismatch rate)",
+                      "displayName": "type_uid mismatch rate"
+                    },
+                    {
+                      "fieldName": "measure(Empty observables rate)",
+                      "displayName": "Empty observables rate"
+                    }
+                  ],
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Gold OCSF quality"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl-nulls",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_nulls",
+                  "fields": [
+                    {
+                      "name": "layer",
+                      "expression": "`layer`"
+                    },
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    },
+                    {
+                      "name": "column_name",
+                      "expression": "`column_name`"
+                    },
+                    {
+                      "name": "baseline_null_rate",
+                      "expression": "`baseline_null_rate`"
+                    },
+                    {
+                      "name": "recent_null_rate",
+                      "expression": "`recent_null_rate`"
+                    },
+                    {
+                      "name": "null_rate_change",
+                      "expression": "`null_rate_change`"
+                    },
+                    {
+                      "name": "recent_rows",
+                      "expression": "`recent_rows`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "layer",
+                    "displayName": "Layer"
+                  },
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed"
+                  },
+                  {
+                    "fieldName": "column_name",
+                    "displayName": "Column"
+                  },
+                  {
+                    "fieldName": "baseline_null_rate",
+                    "displayName": "Baseline",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "recent_null_rate",
+                    "displayName": "Last 24 h",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "null_rate_change",
+                    "displayName": "Change",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "recent_rows",
+                    "displayName": "Rows (24 h)",
+                    "format": {
+                      "type": "number",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "table_name",
+                    "displayName": "Table"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Column null rate: last 24 h vs prior 6 days",
+                "description": "Biggest increases first",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl-versions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_gold_versions",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "class_uid",
+                      "expression": "`class_uid`"
+                    },
+                    {
+                      "name": "log_version",
+                      "expression": "`log_version`"
+                    },
+                    {
+                      "name": "first_seen",
+                      "expression": "`first_seen`"
+                    },
+                    {
+                      "name": "last_seen",
+                      "expression": "`last_seen`"
+                    },
+                    {
+                      "name": "row_total",
+                      "expression": "`row_total`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed"
+                  },
+                  {
+                    "fieldName": "table_name",
+                    "displayName": "Gold table"
+                  },
+                  {
+                    "fieldName": "class_uid",
+                    "displayName": "class_uid"
+                  },
+                  {
+                    "fieldName": "log_version",
+                    "displayName": "log_version"
+                  },
+                  {
+                    "fieldName": "first_seen",
+                    "displayName": "First seen"
+                  },
+                  {
+                    "fieldName": "last_seen",
+                    "displayName": "Last seen"
+                  },
+                  {
+                    "fieldName": "row_total",
+                    "displayName": "Rows",
+                    "format": {
+                      "type": "number",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "class_uid and log_version per feed (30 days)",
+                "description": "A feed writing a second class_uid usually means a wrong gold target",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter-feed",
+            "queries": [
+              {
+                "name": "ds_counts_feed",
+                "query": {
+                  "datasetName": "ds_counts",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_ratio_feed",
+                "query": {
+                  "datasetName": "ds_ratio",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_bronze_feed",
+                "query": {
+                  "datasetName": "ds_bronze",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_shapes_feed",
+                "query": {
+                  "datasetName": "ds_shapes",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_keys_feed",
+                "query": {
+                  "datasetName": "ds_keys",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_nulls_feed",
+                "query": {
+                  "datasetName": "ds_nulls",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_gold_feed",
+                "query": {
+                  "datasetName": "ds_gold",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_gold_versions_feed",
+                "query": {
+                  "datasetName": "ds_gold_versions",
+                  "fields": [
+                    {
+                      "name": "feed",
+                      "expression": "`feed`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed",
+                    "queryName": "ds_counts_feed"
+                  },
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed",
+                    "queryName": "ds_ratio_feed"
+                  },
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed",
+                    "queryName": "ds_bronze_feed"
+                  },
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed",
+                    "queryName": "ds_shapes_feed"
+                  },
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed",
+                    "queryName": "ds_keys_feed"
+                  },
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed",
+                    "queryName": "ds_nulls_feed"
+                  },
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed",
+                    "queryName": "ds_gold_feed"
+                  },
+                  {
+                    "fieldName": "feed",
+                    "displayName": "Feed",
+                    "queryName": "ds_gold_versions_feed"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Feed"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter-time",
+            "queries": [
+              {
+                "name": "ds_counts_ingest_hour",
+                "query": {
+                  "datasetName": "ds_counts",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_ratio_ingest_hour",
+                "query": {
+                  "datasetName": "ds_ratio",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_bronze_ingest_hour",
+                "query": {
+                  "datasetName": "ds_bronze",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "ds_gold_ingest_hour",
+                "query": {
+                  "datasetName": "ds_gold",
+                  "fields": [
+                    {
+                      "name": "ingest_hour",
+                      "expression": "`ingest_hour`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "ingest_hour",
+                    "displayName": "Time range",
+                    "queryName": "ds_counts_ingest_hour"
+                  },
+                  {
+                    "fieldName": "ingest_hour",
+                    "displayName": "Time range",
+                    "queryName": "ds_ratio_ingest_hour"
+                  },
+                  {
+                    "fieldName": "ingest_hour",
+                    "displayName": "Time range",
+                    "queryName": "ds_bronze_ingest_hour"
+                  },
+                  {
+                    "fieldName": "ingest_hour",
+                    "displayName": "Time range",
+                    "queryName": "ds_gold_ingest_hour"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Time range"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FCFCFC",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#0072B2",
+        "#E69F00",
+        "#009E73",
+        "#CC79A7",
+        "#D55E00",
+        "#56B4E9",
+        "#F0E442",
+        "#999999"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}

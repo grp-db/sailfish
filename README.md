@@ -107,7 +107,7 @@ databricks bundle run cisco_ios_sdp -t dev
 - **[Preset Mapping Genie](notebooks/genie/preset_genie_builder.py)** — stands up a **Genie Agent** scoped to a bronze table and its OCSF gold target(s) to explore the live payload, measure field coverage, and suggest variant→OCSF mappings.
 - **[Pipeline Profiler](notebooks/profiler/pipeline_profiler.py)** — schema diff, null-rate profile, E2E sample run, and OCSF coverage check. Outputs a timestamped Markdown report to a Volume path.
 - **[SQL Queries](notebooks/sql_queries/)** — ready-to-run detection and threat hunting queries across OCSF event classes: authentication, network, IAM, endpoint, findings, and correlation.
-- **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); import directly into any Databricks workspace.
+- **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); import directly into any Databricks workspace, or deploy all six with [`bundles/dashboards/`](bundles/dashboards/databricks.yml). The drift monitoring dashboard ships with `bundles/monitoring/`.
 - **[Drift Monitor](notebooks/monitoring/drift_monitor.py)** — hourly, lakehouse-wide format/schema/parse drift profiling with one alert view per check; deployed with SQL alerts by [`bundles/monitoring/`](bundles/monitoring/databricks.yml).
 - **[Delta Lake Utilities](notebooks/delta_lake/)** — ALTER TABLE scripts for schema evolution and DDL backfill helpers for existing OCSF gold tables.
 

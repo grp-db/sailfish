@@ -4,7 +4,9 @@
 #   • an hourly job running notebooks/monitoring/drift_monitor.py, which discovers every
 #     Sailfish bronze / silver / OCSF gold table, profiles new rows, and (re)creates the
 #     <ops_schema>.alert_* views;
-#   • one SQL alert per view (resources/monitoring.yml), firing when findings > 0.
+#   • one SQL alert per view (resources/monitoring.yml), firing when findings > 0;
+#   • the "Sailfish - Drift Monitoring" AI/BI dashboard over the same tables
+#     (notebooks/sql_dashboards/drift_monitoring.lvdash.json).
 #
 # Guide: docs/sailfish_features/drift-monitoring.md
 #
@@ -32,6 +34,7 @@ sync:
   paths:
     - .
     - ../../notebooks/monitoring
+    - ../../notebooks/sql_dashboards
 
 variables:
   repo_path:
@@ -42,12 +45,18 @@ variables:
     description: "Comma-separated catalogs holding Sailfish bronze/silver/gold tables. Blank = every catalog the run identity can see."
     default: ""
 
-  ops_schema:
-    description: "catalog.schema for drift profile tables and alert views (created by the job if missing)."
-    default: "sailfish.ops"
+  # The ops location is two variables (not "catalog.schema") because the dashboard needs the
+  # catalog and schema separately (dataset_catalog / dataset_schema).
+  ops_catalog:
+    description: "Catalog for drift profile tables, alert views and the dashboard's datasets."
+    default: "sailfish"
+
+  ops_schema_name:
+    description: "Schema (in ops_catalog) for drift profile tables and alert views (created by the job if missing)."
+    default: "ops"
 
   checkpoint_root:
-    description: "Volume path for the per-table profile stream checkpoints."
+    description: "Volume path for the per-table profile stream checkpoints. The Volume must exist; update this when you change ops_catalog / ops_schema_name."
     default: "/Volumes/sailfish/ops/checkpoints/drift_monitor"
 
   unloaded_files_exclude_regex:
@@ -55,7 +64,7 @@ variables:
     default: ""
 
   warehouse_id:
-    description: "SQL warehouse ID the alerts run on (serverless or pro)."
+    description: "SQL warehouse ID the alerts and the dashboard run on (serverless or pro)."
     # no default: required — pass --var or set per target
 
   alert_email:

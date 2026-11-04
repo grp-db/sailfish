@@ -146,6 +146,13 @@ All paths below are under `bundles/examples/`.
 | `zeek/conn` | `zeek_conn_sdp` | `zeek_conn_sss` | network_activity |
 | `aws/vpc_flowlogs` | `aws_vpc_flowlogs_sdp` | `aws_vpc_flowlogs_sss` | network_activity |
 
+Two lakehouse-wide bundles sit outside `examples/`, one per workspace rather than one per pipeline:
+
+| Path | Deploys |
+|---|---|
+| `monitoring/` | drift monitor job, 12 SQL alerts, and the drift monitoring dashboard ([guide](../docs/sailfish_features/drift-monitoring.md)) |
+| `dashboards/` | the six OCSF security dashboards from `notebooks/sql_dashboards/` (they query `sailfish`.`ocsf`.*) |
+
 ---
 
 ## Variables

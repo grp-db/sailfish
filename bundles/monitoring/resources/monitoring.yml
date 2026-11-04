@@ -1,4 +1,5 @@
-# Sailfish drift monitoring — job + one SQL alert per <ops_schema>.alert_* view.
+# Sailfish drift monitoring — job, one SQL alert per <ops_catalog>.<ops_schema_name>.alert_* view,
+# and the drift dashboard.
 # Every view returns one row: findings (BIGINT) and detail (STRING). Alerts fire on findings > 0,
 # notify once per incident (retrigger_seconds: 0) and again when it clears (notify_on_ok).
 # To silence one check, delete its alert here (the view stays queryable).
@@ -21,7 +22,7 @@ resources:
             notebook_path: "${var.repo_path}/notebooks/monitoring/drift_monitor.py"
             base_parameters:
               catalogs:                     "${var.catalogs}"
-              ops_schema:                   "${var.ops_schema}"
+              ops_schema:                   "${var.ops_catalog}.${var.ops_schema_name}"
               checkpoint_root:              "${var.checkpoint_root}"
               unloaded_files_exclude_regex: "${var.unloaded_files_exclude_regex}"
           # Serverless by default (no cluster spec). For classic compute, add a job_cluster
@@ -38,7 +39,7 @@ resources:
     sailfish_drift_bronze_new_file_shape:
       display_name: "[${bundle.target}] Sailfish drift — bronze: new file shape (dir / name / extension)"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_new_file_shape"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_bronze_new_file_shape"
       schedule: &drift_schedule
         quartz_cron_schedule: "${var.alert_cron}"
         timezone_id: "UTC"
@@ -62,7 +63,7 @@ resources:
     sailfish_drift_bronze_new_content_kind:
       display_name: "[${bundle.target}] Sailfish drift — bronze: new content kind (e.g. JSON inside a CSV feed)"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_new_content_kind"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_bronze_new_content_kind"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: bronze: new content kind (e.g. JSON inside a CSV feed)"
@@ -71,7 +72,7 @@ resources:
     sailfish_drift_bronze_new_keys:
       display_name: "[${bundle.target}] Sailfish drift — bronze: new top-level payload keys"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_new_keys"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_bronze_new_keys"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: bronze: new top-level payload keys"
@@ -80,7 +81,7 @@ resources:
     sailfish_drift_bronze_missing_keys:
       display_name: "[${bundle.target}] Sailfish drift — bronze: payload keys disappeared"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_missing_keys"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_bronze_missing_keys"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: bronze: payload keys disappeared"
@@ -89,7 +90,7 @@ resources:
     sailfish_drift_bronze_parse_quality:
       display_name: "[${bundle.target}] Sailfish drift — bronze: null payload / time fallback rate jump"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_parse_quality"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_bronze_parse_quality"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: bronze: null payload / time fallback rate jump"
@@ -98,7 +99,7 @@ resources:
     sailfish_drift_bronze_unloaded_files:
       display_name: "[${bundle.target}] Sailfish drift — bronze: files ingested with zero rows"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_bronze_unloaded_files"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_bronze_unloaded_files"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: bronze: files ingested with zero rows"
@@ -107,7 +108,7 @@ resources:
     sailfish_drift_feed_volume:
       display_name: "[${bundle.target}] Sailfish drift — all layers: feed silent / volume spike or drop"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_feed_volume"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_feed_volume"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: all layers: feed silent / volume spike or drop"
@@ -116,7 +117,7 @@ resources:
     sailfish_drift_layer_ratio_shift:
       display_name: "[${bundle.target}] Sailfish drift — pipeline: silver/bronze or gold/bronze ratio shift"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_layer_ratio_shift"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_layer_ratio_shift"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: pipeline: silver/bronze or gold/bronze ratio shift"
@@ -125,7 +126,7 @@ resources:
     sailfish_drift_null_rate_jump:
       display_name: "[${bundle.target}] Sailfish drift — silver + gold: column null-rate jump"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_null_rate_jump"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_null_rate_jump"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: silver + gold: column null-rate jump"
@@ -134,7 +135,7 @@ resources:
     sailfish_drift_gold_quality:
       display_name: "[${bundle.target}] Sailfish drift — gold: OCSF semantic quality (activity/status/severity, type_uid, time)"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_gold_quality"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_gold_quality"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: gold: OCSF semantic quality (activity/status/severity, type_uid, time)"
@@ -143,7 +144,7 @@ resources:
     sailfish_drift_gold_new_class_uid:
       display_name: "[${bundle.target}] Sailfish drift — gold: new class_uid for a log source"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_gold_new_class_uid"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_gold_new_class_uid"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: gold: new class_uid for a log source"
@@ -152,8 +153,21 @@ resources:
     sailfish_drift_gold_new_log_version:
       display_name: "[${bundle.target}] Sailfish drift — gold: new metadata.log_version (info)"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_schema}.alert_gold_new_log_version"
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_gold_new_log_version"
       schedule: *drift_schedule
       evaluation: *drift_evaluation
       custom_summary: "Sailfish drift: gold: new metadata.log_version (info)"
       custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+  dashboards:
+    sailfish_drift_dashboard:
+      display_name: "[${bundle.target}] Sailfish - Drift Monitoring"
+      file_path: ../../../notebooks/sql_dashboards/drift_monitoring.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      embed_credentials: false     # viewers query with their own identity
+      # Dashboard queries use bare table names; these supply the ops catalog/schema.
+      dataset_catalog: ${var.ops_catalog}
+      dataset_schema: ${var.ops_schema_name}
+      permissions:
+        - level: CAN_READ
+          group_name: users

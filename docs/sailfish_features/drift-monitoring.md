@@ -99,7 +99,9 @@ databricks bundle run sailfish_drift_monitor -t prd     # first run: creates tab
 ```
 
 - **Run the job once before the first alert evaluation.** The alerts query views the job creates.
-- **Prerequisites:** the `checkpoint_root` Volume must exist. The run identity (a service principal is recommended) needs `SELECT` on every monitored catalog, `USE`/`CREATE` on `ops_schema`, and read on `system.information_schema`.
+- **Ops location:** set `ops_catalog` and `ops_schema_name` (defaults `sailfish` / `ops`). They are separate variables because the dashboard needs them separately. The job, alerts and dashboard all use them.
+- **Dashboard:** the bundle also deploys **Sailfish - Drift Monitoring** (`notebooks/sql_dashboards/drift_monitoring.lvdash.json`) on `warehouse_id`. It has an alert-status overview, per-feed volume and silver/gold-per-bronze ratios, content kind / file shapes / key presence, parse rates, null-rate changes and gold OCSF quality, with global feed and time filters. To demo it without production drift, run `notebooks/monitoring/drift_monitor_selftest.py` and deploy with `--var ops_catalog=<sandbox catalog> --var ops_schema_name=sailfish_drift_selftest_ops`.
+- **Prerequisites:** the `checkpoint_root` Volume must exist. The run identity (a service principal is recommended) needs `SELECT` on every monitored catalog, `USE`/`CREATE` on the ops schema, and read on `system.information_schema`.
 - **First run cost:** each newly discovered table reads back `initial_lookback_days` (default 3, kept below Delta's 7-day default file retention) of history, then only new rows. Lower `key_sample_fraction` for very high-volume feeds.
 - **Compute:** serverless by default. For classic compute, add a job cluster as in `bundles/templates/sss.yml`.
 - **Paused targets:** `dev` and `stg` pause both the job trigger and every alert schedule (`alert_pause_status`). If you unpause one, unpause the other too, or alerts on stale profiles will report every feed as silent.
