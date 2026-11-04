@@ -40,7 +40,7 @@ Nothing is configured per preset. New pipelines are found automatically.
 | `sailfish_bronze_keys` | hour × table × sourcetype × top-level key (plus a `__rows__` total) | new / missing keys |
 | `sailfish_bronze_files` | file × table | zero-row files |
 | `sailfish_bronze_unloaded_files` | current snapshot | zero-row files |
-| `sailfish_layer_counts` | hour × layer × table × log_name | volume, ratios |
+| `sailfish_layer_counts` | **source-file** hour × layer × table × log_name | volume, ratios |
 | `sailfish_null_profile` | hour × layer × table × log_name × column | null-rate jump |
 | `sailfish_gold_quality` | hour × gold table × log_name × log_version × class_uid | gold quality, new class / version |
 
@@ -100,8 +100,9 @@ databricks bundle run sailfish_drift_monitor -t prd     # first run: creates tab
 
 - **Run the job once before the first alert evaluation.** The alerts query views the job creates.
 - **Prerequisites:** the `checkpoint_root` Volume must exist. The run identity (a service principal is recommended) needs `SELECT` on every monitored catalog, `USE`/`CREATE` on `ops_schema`, and read on `system.information_schema`.
-- **First run cost:** each newly discovered table reads back `initial_lookback_days` (default 7) of history, then only new rows. Lower `key_sample_fraction` for very high-volume feeds.
+- **First run cost:** each newly discovered table reads back `initial_lookback_days` (default 3, kept below Delta's 7-day default file retention) of history, then only new rows. Lower `key_sample_fraction` for very high-volume feeds.
 - **Compute:** serverless by default. For classic compute, add a job cluster as in `bundles/templates/sss.yml`.
+- **Paused targets:** `dev` and `stg` pause both the job trigger and every alert schedule (`alert_pause_status`). If you unpause one, unpause the other too, or alerts on stale profiles will report every feed as silent.
 - **Notifications:** each alert notifies once per incident and again when it clears. Job failures email `alert_email`, because a broken monitor would otherwise look like "no drift".
 
 ## Tuning and known noise
@@ -110,6 +111,8 @@ databricks bundle run sailfish_drift_monitor -t prd     # first run: creates tab
 - **Optional-field JSON (CloudTrail, Entra):** sparse top-level keys can trigger `alert_bronze_new_keys` the first time a rare key appears. That's correct, but noisy early on. Raise `min_new_key_rows`, or let the 30-day baseline fill.
 - **Batch-scheduled pipelines:** a pipeline that runs every few hours shows bursty hourly volume. Raise `silence_hours` / `volume_window_hours` above the schedule interval.
 - **Legitimate NULLs:** VPC `NODATA` records have NULL IPs. Null-rate and quality checks compare each column against its *own* baseline, so a steady legitimate NULL rate doesn't fire.
+- **Gold uses its own clock:** gold rows are bucketed by gold's `metadata.processed_time` (set when gold writes), bronze/silver by bronze `processed_time`. In normal runs they differ by minutes; a gold reprocess or checkpoint reset shows up as a gold volume spike and gold/bronze ratio shift (worth knowing anyway: replays risk duplicates — see [Checkpoint Management](checkpoint-management.md)).
+- **Row-count hour = source file time:** `sailfish_layer_counts` buckets every layer by `_metadata.file_modification_time` (gold reads it from the `raw_data` JSON string), with a fallback to processing time when there is no file. A late or reprocessed gold run lands in the same hours as its bronze rows, so it doesn't trip the ratio or volume checks. The flip side: a backfill of old files lands in old hours and doesn't show up as a volume spike. The other profiles still use bronze `processed_time`, so backfilled data is still checked for parse and null drift.
 - **Gold ↔ bronze join:** the ratio check joins gold `metadata.log_name` to bronze `sourcetype`. Presets whose `log_name` differs from `sourcetype` are skipped by that check, but not by the others.
 - **Deploys:** a preset change that alters silver columns or gold mappings fires the null-rate and key checks once. Expect `alert_gold_new_log_version` alongside them.
 

@@ -10,12 +10,15 @@
 #
 # Quick start:
 #   cd bundles/monitoring
-#   databricks bundle validate -t dev
-#   databricks bundle deploy   -t dev
+#   databricks bundle validate -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+#   databricks bundle deploy   -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
 #   databricks bundle run sailfish_drift_monitor -t dev     # first run creates tables + views
 #
 # The alerts query the views, so run the job once BEFORE the first alert evaluation
 # (otherwise the first evaluation errors with TABLE_OR_VIEW_NOT_FOUND).
+# warehouse_id and alert_email are required (no default): validate/deploy fail until they are set.
+# In dev/stg the job trigger AND the alert schedules are paused. Alerts evaluating against a paused
+# job's stale profiles would report every feed as "silent".
 
 bundle:
   name: sailfish_drift_monitoring
@@ -53,15 +56,19 @@ variables:
 
   warehouse_id:
     description: "SQL warehouse ID the alerts run on (serverless or pro)."
-    default: ""
+    # no default: required — pass --var or set per target
 
   alert_email:
     description: "Email address (user or group) subscribed to every drift alert."
-    default: ""
+    # no default: required — pass --var or set per target
 
   alert_cron:
     description: "Quartz cron for alert evaluation — offset from the job so profiles are fresh."
     default: "0 20 * * * ?"     # 20 past every hour
+
+  alert_pause_status:
+    description: "PAUSED / UNPAUSED for every alert schedule. Keep it in step with the job trigger."
+    default: "UNPAUSED"
 
 targets:
 
@@ -73,6 +80,20 @@ targets:
       profile: DEFAULT
     presets:
       trigger_pause_status: PAUSED
+    variables:
+      alert_pause_status: PAUSED
+
+  stg:
+    mode: production
+    workspace:
+      host: ""
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # run_as:
+    #   service_principal_name: ""
+    presets:
+      trigger_pause_status: PAUSED      # run on demand; set UNPAUSED to monitor stg continuously
+    variables:
+      alert_pause_status: PAUSED        # unpause together with the trigger
 
   prd:
     mode: production

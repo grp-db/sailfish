@@ -43,7 +43,7 @@
 # MAGIC | `bronze_table_regex` | `_bronze$` | Name pattern that marks a bronze table (all starter/example presets follow it). |
 # MAGIC | `silver_table_regex` | `_silver$` | Name pattern that marks a silver table. |
 # MAGIC | `exclude_table_regex` | _(empty)_ | Skip matching `catalog.schema.table` names (e.g. sandboxes). |
-# MAGIC | `initial_lookback_days` | `7` | How far back a **new** table's first profile run reads. Ignored once a checkpoint exists. |
+# MAGIC | `initial_lookback_days` | `3` | How far back a **new** table's first profile run reads. Ignored once a checkpoint exists. Keep it below the tables' Delta file retention (`delta.deletedFileRetentionDuration`, default 7 days) or the first read can hit vacuumed files. |
 # MAGIC | `key_sample_fraction` | `1.0` | Fraction of bronze rows used for the key profile (lower it for very high-volume feeds). |
 # MAGIC | `max_parallel` | `8` | Profile streams run concurrently. |
 # MAGIC | `unloaded_files_exclude_regex` | _(empty)_ | File paths expected to produce zero rows (e.g. a shared path where another pipeline owns half the files). |
@@ -60,7 +60,7 @@ dbutils.widgets.text("layers", "bronze,silver,gold", "Layers to profile")
 dbutils.widgets.text("bronze_table_regex", "_bronze$", "Bronze table name regex")
 dbutils.widgets.text("silver_table_regex", "_silver$", "Silver table name regex")
 dbutils.widgets.text("exclude_table_regex", "", "Exclude table regex")
-dbutils.widgets.text("initial_lookback_days", "7", "Initial lookback (days)")
+dbutils.widgets.text("initial_lookback_days", "3", "Initial lookback (days)")
 dbutils.widgets.text("key_sample_fraction", "1.0", "Key profile sample fraction")
 dbutils.widgets.text("max_parallel", "8", "Max parallel streams")
 dbutils.widgets.text("unloaded_files_exclude_regex", "", "Unloaded-files exclude regex")
@@ -69,6 +69,7 @@ dbutils.widgets.text("retention_days", "90", "Profile retention (days)")
 # COMMAND ----------
 
 import re
+import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
@@ -83,7 +84,7 @@ BRONZE_RE = re.compile(dbutils.widgets.get("bronze_table_regex").strip() or r"_b
 SILVER_RE = re.compile(dbutils.widgets.get("silver_table_regex").strip() or r"_silver$", re.I)
 _excl = dbutils.widgets.get("exclude_table_regex").strip()
 EXCLUDE_RE = re.compile(_excl, re.I) if _excl else None
-INITIAL_LOOKBACK_DAYS = int(dbutils.widgets.get("initial_lookback_days") or 7)
+INITIAL_LOOKBACK_DAYS = int(dbutils.widgets.get("initial_lookback_days") or 3)
 KEY_SAMPLE_FRACTION = float(dbutils.widgets.get("key_sample_fraction") or 1.0)
 MAX_PARALLEL = int(dbutils.widgets.get("max_parallel") or 8)
 UNLOADED_EXCLUDE_RE = dbutils.widgets.get("unloaded_files_exclude_regex").strip()
@@ -185,6 +186,24 @@ TABLE_COLS = {}
 for tbl, cols in PROFILE_DDL.items():
     spark.sql(f"CREATE TABLE IF NOT EXISTS {OPS}.{tbl} ({cols}) CLUSTER BY (ingest_hour)")
     TABLE_COLS[tbl] = [c.strip().split()[0] for c in cols.split(",") if c.strip()]
+
+
+def checkpoint_epoch(ckpt: str, epoch_file: str) -> str:
+    """Driver-side id for one checkpoint generation, used in txnAppId. A new id is minted whenever
+    the checkpoint directory does not exist yet (first run or reset), so a reset stream's batch_id 0
+    is not deduplicated against the previous stream's txnVersions. Runs on the driver only —
+    foreachBatch functions must not touch dbutils (unavailable in the serverless batch worker)."""
+    def exists(path):
+        try:
+            dbutils.fs.ls(path)
+            return True
+        except Exception:
+            return False
+    if exists(ckpt) and exists(epoch_file):
+        return dbutils.fs.head(epoch_file, 256).strip()
+    epoch = uuid.uuid4().hex
+    dbutils.fs.put(epoch_file, epoch, overwrite=True)
+    return epoch
 
 
 def append(df, tbl: str, app_id: str, batch_id: int):
@@ -333,16 +352,23 @@ _n_windows = (T["rate_baseline_days"] * 24 - _W) / _W
 VIEWS["alert_feed_volume"] = f"""
 CREATE OR REPLACE VIEW {OPS}.alert_feed_volume AS
 WITH h AS (
+  -- Baseline = average per window over the windows ACTUALLY observed (capped at the full rate
+  -- window), so a feed younger than rate_baseline_days is not compared with a diluted baseline.
   SELECT layer, table_name, log_name, max(ingest_hour) AS last_hour,
          sum(IF(ingest_hour >= current_timestamp() - INTERVAL {_W} HOURS, row_count, 0)) AS recent,
-         sum(IF(ingest_hour <  current_timestamp() - INTERVAL {_W} HOURS, row_count, 0)) / {_n_windows} AS base_window
+         sum(IF(ingest_hour <  current_timestamp() - INTERVAL {_W} HOURS, row_count, 0)) AS base_rows,
+         least({_n_windows},
+               (unix_timestamp(current_timestamp() - INTERVAL {_W} HOURS) - unix_timestamp(min(ingest_hour)))
+               / {_W * 3600}) AS base_windows
   FROM {OPS}.sailfish_layer_counts WHERE {RATE_WINDOW} GROUP BY ALL),
+b AS (SELECT *, try_divide(base_rows, base_windows) AS base_window FROM h
+      WHERE base_windows >= 1),   -- need at least one full baseline window of history
 hits AS (
   SELECT *, CASE
       WHEN last_hour < current_timestamp() - INTERVAL {T['silence_hours']} HOURS THEN 'silent'
       WHEN recent > {T['spike_factor']} * base_window THEN 'spike'
       WHEN recent < {T['drop_factor']} * base_window THEN 'drop' END AS issue
-  FROM h WHERE base_window >= {T['min_window_rows']})
+  FROM b WHERE base_window >= {T['min_window_rows']})
 {one_row(f'%s %s [%s]: %s (last row hour %s, last {_W}h=%d, baseline≈%.0f)',
          'layer, table_name, log_name, issue, CAST(last_hour AS STRING), recent, base_window',
          where="issue IS NOT NULL")}"""
@@ -501,15 +527,18 @@ NAME_SHAPE = _NORM.format(x="coalesce(file_name, '')")
 FILE_EXT = r"""coalesce(nullif(regexp_extract(coalesce(file_name, ''), '((\\.[A-Za-z][A-Za-z0-9]{0,7}){1,2})$', 1), ''), '(none)')"""
 
 # Content kind: what the raw payload looks like, independent of the preset.
+# Expects `__c0` = ltrim(try_variant_get(data, '$._c0', 'STRING')), projected once beforehand; the
+# simple CASE evaluates to_json(data) once and only for non-positional rows.
 KIND_VARIANT = r"""CASE
   WHEN data IS NULL THEN 'null'
-  WHEN try_variant_get(data, '$._c0', 'STRING') IS NOT NULL THEN CASE
-    WHEN ltrim(try_variant_get(data, '$._c0', 'STRING')) RLIKE '^[\\[{]' THEN 'json_in_csv'
-    WHEN ltrim(try_variant_get(data, '$._c0', 'STRING')) RLIKE '^<' THEN 'markup_in_csv'
+  WHEN __c0 IS NOT NULL THEN CASE
+    WHEN __c0 RLIKE '^[\\[{]' THEN 'json_in_csv'
+    WHEN __c0 RLIKE '^<' THEN 'markup_in_csv'
     ELSE 'csv_positional' END
-  WHEN substr(to_json(data), 1, 1) = '{' THEN 'variant_object'
-  WHEN substr(to_json(data), 1, 1) = '[' THEN 'variant_array'
-  ELSE 'variant_scalar' END"""
+  ELSE CASE substr(to_json(data), 1, 1)
+    WHEN '{' THEN 'variant_object'
+    WHEN '[' THEN 'variant_array'
+    ELSE 'variant_scalar' END END"""
 KIND_TEXT = r"""CASE
   WHEN value IS NULL THEN 'null'
   WHEN ltrim(value) RLIKE '^[\\[{]' THEN 'text_json'
@@ -517,6 +546,16 @@ KIND_TEXT = r"""CASE
   WHEN ltrim(value) RLIKE '^<[0-9]{1,3}>' THEN 'text_syslog'
   WHEN ltrim(value) RLIKE '^<' THEN 'text_markup'
   ELSE 'text' END"""
+
+# Row counts (sailfish_layer_counts → volume + layer-ratio checks) are bucketed by the source FILE's
+# modification time in every layer, so a gold row lands in the same hour as the bronze row it came
+# from, even when gold runs late or is reprocessed. Falls back to processing time for rows with no
+# file (Kafka / Event Hub, presets whose raw_data omits _metadata).
+# Gold raw_data is CAST(to_json(named_struct(..., '_metadata', _metadata)) AS VARIANT): a VARIANT
+# holding a JSON *string*, so a variant path lookup returns NULL. Read the JSON text instead
+# (CAST(... AS STRING) also yields JSON text if a preset stores a real VARIANT object).
+GOLD_FILE_TIME = ("try_cast(get_json_object(CAST(raw_data AS STRING), "
+                  "'$._metadata.file_modification_time') AS TIMESTAMP)")
 
 SILVER_CARRY = {"data", "value", "_metadata", "time", "date", "processed_time", "dsl_id",
                 "source", "sourcetype", "_rescued_data"}
@@ -563,7 +602,7 @@ def stamp(df, batch_id):
 
 
 def make_bronze_handler(t):
-    cols, name, app = t["cols"], t["name"], f"bronze:{t['name']}"
+    cols, name, epoch = t["cols"], t["name"], t["epoch"]
     has_meta = "_metadata" in cols
     if "data" in cols:
         kind, raw_null = KIND_VARIANT, "data IS NULL"
@@ -576,7 +615,10 @@ def make_bronze_handler(t):
     frac = KEY_SAMPLE_FRACTION
 
     def handle(batch, batch_id):
-        base = batch.selectExpr(
+        app = f"bronze:{name}:{epoch}"
+        src_df = (batch.selectExpr("*", "ltrim(try_variant_get(data, '$._c0', 'STRING')) AS __c0")
+                  if "data" in cols else batch)
+        base = src_df.selectExpr(
             "date_trunc('HOUR', processed_time) AS ingest_hour",
             f"{src_col} AS source",
             "CAST(sourcetype AS STRING) AS sourcetype",
@@ -585,7 +627,9 @@ def make_bronze_handler(t):
             ("_metadata.file_modification_time AS file_mod_time" if has_meta else "CAST(NULL AS TIMESTAMP) AS file_mod_time"),
             f"({raw_null}) AS raw_is_null",
             f"({kind}) AS content_kind",
-            "time", "processed_time")
+            "time", "processed_time",
+            ("date_trunc('HOUR', coalesce(_metadata.file_modification_time, processed_time)) AS count_hour"
+             if has_meta else "date_trunc('HOUR', processed_time) AS count_hour"))
         prof = (base.selectExpr("*", f"{DIR_SHAPE} AS dir_shape", f"{NAME_SHAPE} AS name_shape", f"{FILE_EXT} AS file_ext")
                 .groupBy("ingest_hour", "source", "sourcetype", "dir_shape", "name_shape", "file_ext", "content_kind")
                 .agg(F.count(F.lit(1)).alias("row_count"),
@@ -603,7 +647,7 @@ def make_bronze_handler(t):
                  .selectExpr("*", f"'{tname}' AS table_name"))
         append(stamp(files, batch_id), "sailfish_bronze_files", app, batch_id)
 
-        counts = (base.groupBy("ingest_hour", F.col("sourcetype").alias("log_name"))
+        counts = (base.groupBy(F.col("count_hour").alias("ingest_hour"), F.col("sourcetype").alias("log_name"))
                   .agg(F.count(F.lit(1)).alias("row_count"))
                   .selectExpr("*", "'bronze' AS layer", f"'{tname}' AS table_name"))
         append(stamp(counts, batch_id), "sailfish_layer_counts", app, batch_id)
@@ -622,14 +666,19 @@ def make_bronze_handler(t):
 
 
 def make_silver_handler(t, schema):
-    name, app = t["name"], f"silver:{t['name']}"
+    name, epoch = t["name"], t["epoch"]
     tname = sql_str(name)
     paths = [(f.name, q(f.name)) for f in schema.fields
              if f.name.lower() not in SILVER_CARRY and not _is_variant(f.dataType)]
+    meta = next((f.dataType for f in schema.fields if f.name == "_metadata"), None)
+    has_file_time = isinstance(meta, StructType) and "file_modification_time" in meta.fieldNames()
+    count_hour = ("date_trunc('HOUR', coalesce(_metadata.file_modification_time, processed_time))"
+                  if has_file_time else "date_trunc('HOUR', processed_time)")
 
     def handle(batch, batch_id):
+        app = f"silver:{name}:{epoch}"
         hour = "date_trunc('HOUR', processed_time)"
-        counts = (batch.selectExpr(f"{hour} AS ingest_hour", "CAST(sourcetype AS STRING) AS log_name")
+        counts = (batch.selectExpr(f"{count_hour} AS ingest_hour", "CAST(sourcetype AS STRING) AS log_name")
                   .groupBy("ingest_hour", "log_name").agg(F.count(F.lit(1)).alias("row_count"))
                   .selectExpr("*", "'silver' AS layer", f"'{tname}' AS table_name"))
         append(stamp(counts, batch_id), "sailfish_layer_counts", app, batch_id)
@@ -641,14 +690,18 @@ def make_silver_handler(t, schema):
 
 
 def make_gold_handler(t, schema):
-    name, app = t["name"], f"gold:{t['name']}"
+    name, epoch = t["name"], t["epoch"]
     tname = sql_str(name)
     trimmed = StructType([f for f in schema.fields if f.name.lower() not in GOLD_SKIP])
     paths = list(leaf_paths(trimmed))
     hour = "date_trunc('HOUR', coalesce(metadata.processed_time, current_timestamp()))"
     log_name = "coalesce(metadata.log_name, '(null)')"
+    has_raw = any(f.name == "raw_data" for f in schema.fields)
+    count_hour = (f"date_trunc('HOUR', coalesce({GOLD_FILE_TIME}, metadata.processed_time, current_timestamp()))"
+                  if has_raw else hour)
 
     def handle(batch, batch_id):
+        app = f"gold:{name}:{epoch}"
         qual = (batch.selectExpr(
                     f"{hour} AS ingest_hour", f"{log_name} AS log_name",
                     "coalesce(metadata.log_version, '(null)') AS log_version",
@@ -674,7 +727,8 @@ def make_gold_handler(t, schema):
                 .selectExpr("*", f"'{tname}' AS table_name"))
         append(stamp(qual, batch_id), "sailfish_gold_quality", app, batch_id)
 
-        counts = (qual.groupBy("ingest_hour", "log_name").agg(F.sum("row_count").alias("row_count"))
+        counts = (batch.selectExpr(f"{count_hour} AS ingest_hour", f"{log_name} AS log_name")
+                  .groupBy("ingest_hour", "log_name").agg(F.count(F.lit(1)).alias("row_count"))
                   .selectExpr("*", "'gold' AS layer", f"'{tname}' AS table_name"))
         append(stamp(counts, batch_id), "sailfish_layer_counts", app, batch_id)
 
@@ -696,7 +750,8 @@ def checkpoint_key(t) -> str:
 
 
 def run_one(t):
-    ckpt = f"{CHECKPOINT_ROOT}/{t['layer']}/{checkpoint_key(t)}"
+    ckpt = t["ckpt"] = f"{CHECKPOINT_ROOT}/{t['layer']}/{checkpoint_key(t)}"
+    t["epoch"] = checkpoint_epoch(ckpt, f"{CHECKPOINT_ROOT}/_epochs/{t['layer']}/{checkpoint_key(t)}")
     schema = spark.table(t["fqn"]).schema
     if t["layer"] == "bronze":
         handler = make_bronze_handler(t)
@@ -762,6 +817,10 @@ _cutoff = (RUN_STARTED_AT - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
 unloaded_skipped = {}
 for t in [t for t in targets if t["layer"] == "bronze"]:
     tname = sql_str(t["name"])
+    if f"bronze:{t['name']}" in failures:
+        # Profile stream failed, so sailfish_bronze_files is stale for this table: comparing now would
+        # flag every recently loaded file. Keep the previous snapshot; the job fails below anyway.
+        continue
     try:
         df = spark.sql(f"""
           WITH discovered AS (
@@ -782,6 +841,14 @@ for t in [t for t in targets if t["layer"] == "bronze"]:
            .saveAsTable(f"{OPS}.sailfish_bronze_unloaded_files"))
     except Exception as e:
         unloaded_skipped[t["name"]] = (str(e).splitlines() or [repr(e)])[0][:200]
+
+# Drop snapshot rows for bronze tables no longer discovered (dropped / excluded) or whose
+# cloud_files_state is now unavailable, so alert_bronze_unloaded_files can clear.
+if "bronze" in LAYERS:
+    _keep = {t["name"] for t in targets if t["layer"] == "bronze"} - set(unloaded_skipped)
+    _stale = ("TRUE" if not _keep else
+              "table_name IS NULL OR table_name NOT IN (" + ", ".join(f"'{sql_str(n)}'" for n in sorted(_keep)) + ")")
+    spark.sql(f"DELETE FROM {OPS}.sailfish_bronze_unloaded_files WHERE {_stale}")
 
 if unloaded_skipped:
     print("ℹ️  cloud_files_state unavailable (SSS bronze, multi-flow table, or older runtime) — skipped:")
