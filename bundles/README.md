@@ -151,7 +151,7 @@ Two lakehouse-wide bundles sit outside `examples/`, one per workspace rather tha
 | Path | Deploys |
 |---|---|
 | `monitoring/` | drift monitor job, 12 SQL alerts, and the drift monitoring dashboard ([guide](../docs/sailfish_features/drift-monitoring.md)) |
-| `dashboards/` | the six OCSF security dashboards from `notebooks/sql_dashboards/` (they query `sailfish`.`ocsf`.*) |
+| `dashboards/` | the six OCSF security dashboards from `notebooks/sql_dashboards/`, pointed at your gold tables by `gold_catalog` / `gold_database` (default `sailfish` / `ocsf`) |
 
 ---
 

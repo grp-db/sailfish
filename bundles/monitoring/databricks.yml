@@ -1,9 +1,13 @@
 # Sailfish — Drift Monitoring Bundle (lakehouse-wide)
 #
 # ONE bundle for the whole cyber lakehouse — not per preset. Deploys:
-#   • an hourly job running notebooks/monitoring/drift_monitor.py, which discovers every
-#     Sailfish bronze / silver / OCSF gold table, profiles new rows, and (re)creates the
-#     <ops_schema>.alert_* views;
+#   • the profiling engine — pick one in `include:` below:
+#       - SDP (resources/sdp.yml, recommended): a serverless pipeline (notebooks/monitoring/sdp_drift_monitor.py)
+#         that discovers every Sailfish bronze / silver / OCSF gold table and profiles new rows through a
+#         foreach_batch_sink (managed checkpoints); an hourly schedule job sets up, runs it, then
+#         refreshes the alert_* views (notebooks/monitoring/drift_maintenance.py);
+#       - SSS (resources/sss.yml): an hourly serverless job (notebooks/monitoring/sss_drift_monitor.py)
+#         that does the same with Structured Streaming and a checkpoint Volume;
 #   • one SQL alert per view (resources/monitoring.yml), firing when findings > 0;
 #   • the "Sailfish - Drift Monitoring" AI/BI dashboard over the same tables
 #     (notebooks/sql_dashboards/drift_monitoring.lvdash.json).
@@ -14,11 +18,13 @@
 #   cd bundles/monitoring
 #   databricks bundle validate -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
 #   databricks bundle deploy   -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
-#   databricks bundle run sailfish_drift_monitor -t dev     # first run creates tables + views
+#   databricks bundle run sailfish_drift_monitor_sdp_schedule -t dev   # SDP: first run creates tables + views
+#   databricks bundle run sailfish_drift_monitor_sss -t dev            # SSS: same
 #
 # The alerts query the views, so run the job once BEFORE the first alert evaluation
 # (otherwise the first evaluation errors with TABLE_OR_VIEW_NOT_FOUND).
-# warehouse_id and alert_email are required (no default): validate/deploy fail until they are set.
+# warehouse_id and alert_email are required (no default): set them in the target's `variables:`
+# block below (needed for the workspace Deploy button, which can't pass --var) or pass --var.
 # In dev/stg the job trigger AND the alert schedules are paused. Alerts evaluating against a paused
 # job's stale profiles would report every feed as "silent".
 
@@ -26,8 +32,17 @@ bundle:
   name: sailfish_drift_monitoring
   engine: direct
 
+# ── Execution mode ─────────────────────────────────────────────────────────────
+# monitoring.yml (SQL alerts + dashboard) is shared and always included. Pick ONE profiling engine:
+# Option 1: SDP — Lakeflow Spark Declarative Pipeline (recommended, serverless)
+# Option 2: SSS — Spark Structured Streaming job (serverless; swap the lines below)
+# Both run the same handlers (drift_lib.py) and write the same profile tables. Switching engines
+# re-reads initial_lookback_days once (see the guide).
 include:
   - resources/monitoring.yml
+  - resources/sdp.yml
+  # - resources/sss.yml
+# ─────────────────────────────────────────────────────────────────────────────
 
 # This bundle lives at bundles/monitoring/ — two `..` segments up to the repo root.
 sync:
@@ -56,7 +71,7 @@ variables:
     default: "ops"
 
   checkpoint_root:
-    description: "Volume path for the per-table profile stream checkpoints. The Volume must exist; update this when you change ops_catalog / ops_schema_name."
+    description: "Volume path for the per-table profile stream checkpoints (created if missing). Update it when you change ops_catalog / ops_schema_name."
     default: "/Volumes/sailfish/ops/checkpoints/drift_monitor"
 
   unloaded_files_exclude_regex:
@@ -90,6 +105,14 @@ targets:
     presets:
       trigger_pause_status: PAUSED
     variables:
+      # Uncomment and fill in (or pass --var). warehouse_id / alert_email are required.
+      # warehouse_id: ""                # required
+      # alert_email: ""                 # required
+      # catalogs: ""                    # catalogs to scan; blank = all visible
+      # ops_catalog: ""                 # optional (default sailfish); if changed, change checkpoint_root too
+      # Per-user ops schema and checkpoints in dev, like the pipeline bundles:
+      ops_schema_name: "${workspace.current_user.short_name}"
+      checkpoint_root: "/Volumes/sailfish/${workspace.current_user.short_name}/checkpoints/drift_monitor"
       alert_pause_status: PAUSED
 
   stg:
@@ -102,6 +125,13 @@ targets:
     presets:
       trigger_pause_status: PAUSED      # run on demand; set UNPAUSED to monitor stg continuously
     variables:
+      # Uncomment and fill in per environment (or pass --var). warehouse_id / alert_email are required.
+      # warehouse_id: ""                # required
+      # alert_email: ""                 # required
+      # catalogs: ""                    # catalogs to scan; blank = all visible
+      # ops_catalog: ""                 # optional (default sailfish): ops location, change all three together
+      # ops_schema_name: ""             # optional (default ops)
+      # checkpoint_root: ""             # optional (default /Volumes/sailfish/ops/checkpoints/drift_monitor)
       alert_pause_status: PAUSED        # unpause together with the trigger
 
   prd:
@@ -113,3 +143,11 @@ targets:
     #   service_principal_name: ""      # recommended: needs SELECT on every monitored catalog
     presets:
       trigger_pause_status: UNPAUSED
+    # Uncomment and fill in per environment (or pass --var). warehouse_id / alert_email are required.
+    # variables:
+    #   warehouse_id: ""                # required
+    #   alert_email: ""                 # required
+    #   catalogs: ""                    # catalogs to scan; blank = all visible
+    #   ops_catalog: ""                 # optional (default sailfish): ops location, change all three together
+    #   ops_schema_name: ""             # optional (default ops)
+    #   checkpoint_root: ""             # optional (default /Volumes/sailfish/ops/checkpoints/drift_monitor)

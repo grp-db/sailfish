@@ -1,0 +1,45 @@
+# Drift monitor — SSS (alternative to resources/sdp.yml): one hourly serverless job.
+#   profile     sss_drift_monitor.py — setup, discover, one availableNow Structured Streaming query per
+#               table (checkpoints under checkpoint_root) running the shared drift_lib handlers
+#   alert_views drift_maintenance.py — alert views, zero-row-files check, retention
+# Use this OR resources/sdp.yml (databricks.yml include list).
+
+resources:
+  jobs:
+    sailfish_drift_monitor_sss:
+      name: "[${bundle.target}] Sailfish - Drift Monitor (SSS)"
+      max_concurrent_runs: 1
+      trigger:                      # paused in dev, live in prd (target trigger_pause_status)
+        periodic:
+          interval: 1
+          unit: HOURS
+      tasks:
+        - task_key: profile
+          description: "Set up the ops schema, discover Sailfish tables and profile new rows (SSS)."
+          notebook_task:
+            notebook_path: "${var.repo_path}/notebooks/monitoring/sss_drift_monitor.py"
+            base_parameters:
+              catalogs:        "${var.catalogs}"
+              ops_schema:      "${var.ops_catalog}.${var.ops_schema_name}"
+              checkpoint_root: "${var.checkpoint_root}"
+          # Serverless by default (no cluster spec). For classic compute, add a job_cluster
+          # (see bundles/templates/sss.yml) and reference it with job_cluster_key.
+
+        - task_key: alert_views
+          description: "Refresh alert views, zero-row-files check and retention."
+          depends_on:
+            - task_key: profile
+          notebook_task:
+            notebook_path: "${var.repo_path}/notebooks/monitoring/drift_maintenance.py"
+            base_parameters:
+              step:                         "refresh"
+              ops_schema:                   "${var.ops_catalog}.${var.ops_schema_name}"
+              unloaded_files_exclude_regex: "${var.unloaded_files_exclude_regex}"
+
+      # A failed run means the monitor is blind — alert on it.
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+      permissions:
+        - level: CAN_VIEW
+          group_name: users

@@ -8,6 +8,7 @@ Related: [Architecture](architecture.md) · [Checkpoint Management](checkpoint-m
 
 - [Why not bronze only](#why-not-bronze-only)
 - [How it works](#how-it-works)
+- [Profiling engine: SSS or SDP](#profiling-engine-sss-or-sdp)
 - [Signals](#signals)
 - [Alerts](#alerts)
 - [Deploy](#deploy)
@@ -28,11 +29,32 @@ Nothing is configured per preset. New pipelines are found automatically.
 
 ## How it works
 
-`notebooks/monitoring/drift_monitor.py` runs hourly (`bundles/monitoring/`):
+The monitor runs hourly (`bundles/monitoring/`) with either profiling engine: the SDP pipeline `notebooks/monitoring/sdp_drift_monitor.py` (default) or the SSS job `notebooks/monitoring/sss_drift_monitor.py`. Both run the same code from `notebooks/monitoring/drift_lib.py`:
 
-1. **Discover**: scans `system.information_schema` for tables with a Sailfish column signature. Bronze/silver need `dsl_id, time, sourcetype, processed_time` plus a name ending `_bronze` / `_silver` (widget-configurable). Gold needs the OCSF base columns.
-2. **Profile**: runs one `availableNow` Delta stream per table, each with its own checkpoint under `checkpoint_root`. Every row is read once and reduced to small hourly aggregates in `<ops_schema>.sailfish_*`. Writes are idempotent (`txnAppId`/`txnVersion`) and use `skipChangeCommits`, so cleanup `DELETE`s don't break the streams.
-3. **Alert views**: recreates the `<ops_schema>.alert_*` views. Each returns **one row**: `findings` (alert when `> 0`) and `detail` (what changed, with examples).
+1. **Setup**: creates the ops schema and the `sailfish_*` profile tables (plain Delta) if missing.
+2. **Discover**: scans `system.information_schema` for tables with a Sailfish column signature. Bronze/silver need `dsl_id, time, sourcetype, processed_time` plus a name ending `_bronze` / `_silver` (configurable). Gold needs the OCSF base columns.
+3. **Profile**: one incremental stream per table runs a per-batch handler that reduces new rows to small hourly aggregates. Every row is read once. Writes are idempotent (`txnAppId`/`txnVersion`) and use `skipChangeCommits`, so cleanup `DELETE`s don't break the streams.
+4. **Alert views** (`notebooks/monitoring/drift_maintenance.py`, the job's last task): recreates the `<ops_schema>.alert_*` views, snapshots files that produced zero bronze rows, and applies retention. Each view returns **one row**: `findings` (alert when `> 0`) and `detail` (what changed, with examples).
+
+## Profiling engine: SSS or SDP
+
+Both engines run the same per-batch handlers and write the same profile tables, so the alert views, SQL alerts and dashboard don't depend on the engine. Choose one in the `include:` list of `bundles/monitoring/databricks.yml`.
+
+| | SDP (`resources/sdp.yml`, default, recommended) | SSS (`resources/sss.yml`) |
+|---|---|---|
+| Runs as | serverless triggered pipeline (`sdp_drift_monitor.py`), one flow per table into a `foreach_batch_sink`; hourly job: `setup` → `run_pipeline` → `alert_views` | hourly serverless job: `profile` (`sss_drift_monitor.py`, one `availableNow` `foreachBatch` query per table) → `alert_views` |
+| Checkpoints | managed by SDP (no Volume) | per table, under `checkpoint_root` (Volume, created if missing) |
+| Freshness | profiles are current after each run (no watermark, no streaming state) | same |
+| Ops | pipeline graph, event log (`sailfish_drift_monitor_event_log`), managed retries | job run output |
+| Reset | full refresh of the pipeline; batch 0 mints a new epoch in `sailfish_drift_epochs` (a retried batch 0 reuses it), so the re-read is written, not deduplicated | delete a table's checkpoint folder (a new epoch is minted) |
+| First read of a new table | commits within `initial_lookback_days` (`startingTimestamp`; `startingVersion latest` for a dormant table) | same |
+
+Notes:
+- **Switching engines** reuses the same tables, but the new engine starts with fresh checkpoints and re-reads `initial_lookback_days`, so those hours would be counted twice. The ops schema records its engine (`sailfish_drift_engine`) and the other engine refuses to start there. Clear the `sailfish_*` profile tables (or use a new ops schema), then run once with `allow_engine_switch=true`.
+- **`foreach_batch_sink`** is a Lakeflow pipelines feature. Confirm it's available on your workspace's serverless pipelines; if not, use the SSS engine.
+- **Flow count:** one flow per monitored table (same as SSS's one stream per table). Each SDP update runs one `DESCRIBE HISTORY` per table to pick a new flow's starting point.
+- **Dependencies:** standard library plus what ships with Databricks (`pyspark`, `databricks-sdk` for the sandbox test). `pyspark.cloudpickle` ships `drift_lib` along with the per-batch functions, so serverless workers don't have to import it.
+- **Sandbox test:** `drift_monitor_sbx.py` covers both engines (`engine` widget). The SDP mode creates and deletes a temporary pipeline.
 
 | Profile table | Grain | Feeds |
 |---|---|---|
@@ -95,13 +117,14 @@ ORDER BY ingest_hour DESC;
 cd bundles/monitoring
 databricks bundle validate -t prd --var warehouse_id=<id> --var alert_email=secops@example.com
 databricks bundle deploy   -t prd --var warehouse_id=<id> --var alert_email=secops@example.com
-databricks bundle run sailfish_drift_monitor -t prd     # first run: creates tables + views
+databricks bundle run sailfish_drift_monitor_sdp_schedule -t prd   # first run: creates tables + views
+# SSS engine instead (resources/sss.yml in include): databricks bundle run sailfish_drift_monitor_sss -t prd
 ```
 
 - **Run the job once before the first alert evaluation.** The alerts query views the job creates.
-- **Ops location:** set `ops_catalog` and `ops_schema_name` (defaults `sailfish` / `ops`). They are separate variables because the dashboard needs them separately. The job, alerts and dashboard all use them.
-- **Dashboard:** the bundle also deploys **Sailfish - Drift Monitoring** (`notebooks/sql_dashboards/drift_monitoring.lvdash.json`) on `warehouse_id`. It has an alert-status overview, per-feed volume and silver/gold-per-bronze ratios, content kind / file shapes / key presence, parse rates, null-rate changes and gold OCSF quality, with global feed and time filters. To demo it without production drift, run `notebooks/monitoring/drift_monitor_selftest.py` and deploy with `--var ops_catalog=<sandbox catalog> --var ops_schema_name=sailfish_drift_selftest_ops`.
-- **Prerequisites:** the `checkpoint_root` Volume must exist. The run identity (a service principal is recommended) needs `SELECT` on every monitored catalog, `USE`/`CREATE` on the ops schema, and read on `system.information_schema`.
+- **Ops location:** set `ops_catalog` and `ops_schema_name` (defaults `sailfish` / `ops`). In `dev`, like the pipeline bundles, the schema is your user short name (`sailfish.<you>`), with checkpoints under `/Volumes/sailfish/<you>/checkpoints/`. They are separate variables because the dashboard needs them separately. The job, alerts and dashboard all use them.
+- **Dashboard:** the bundle also deploys **Sailfish - Drift Monitoring** (`notebooks/sql_dashboards/drift_monitoring.lvdash.json`) on `warehouse_id`. It has an alert-status overview, per-feed volume and silver/gold-per-bronze ratios, content kind / file shapes / key presence, parse rates, null-rate changes and gold OCSF quality, with global feed and time filters. To demo it without production drift, run `notebooks/monitoring/drift_monitor_sbx.py` and deploy with `--var ops_catalog=<sandbox catalog> --var ops_schema_name=sailfish_drift_sbx_ops`.
+- **Prerequisites:** the `checkpoint_root` Volume is created if missing (this needs `CREATE VOLUME`; otherwise create it yourself). The run identity (a service principal is recommended) needs `SELECT` on every monitored catalog, `USE`/`CREATE` on the ops schema, and read on `system.information_schema`.
 - **First run cost:** each newly discovered table reads back `initial_lookback_days` (default 3, kept below Delta's 7-day default file retention) of history, then only new rows. Lower `key_sample_fraction` for very high-volume feeds.
 - **Compute:** serverless by default. For classic compute, add a job cluster as in `bundles/templates/sss.yml`.
 - **Paused targets:** `dev` and `stg` pause both the job trigger and every alert schedule (`alert_pause_status`). If you unpause one, unpause the other too, or alerts on stale profiles will report every feed as silent.
@@ -122,7 +145,8 @@ databricks bundle run sailfish_drift_monitor -t prd     # first run: creates tab
 
 These parts depend on runtime features that haven't been run against a live workspace yet:
 
-- Streaming reads of SDP **streaming tables** from a job (`spark.readStream.table`). SDP-managed tables need a recent runtime or serverless.
+- Streaming reads of SDP **streaming tables** from a job or pipeline (`spark.readStream.table`). SDP-managed tables need a recent runtime or serverless.
+- SDP engine: `@dp.foreach_batch_sink` on serverless pipelines, and `import drift_lib` from the pipeline's source folder.
 - `cloud_files_state(TABLE(<streaming_table>))` and its `commit_time` column. Tables where it isn't available (SSS bronze, some multi-flow tables) are skipped with a printed note; the other checks still run.
 - `cloud_files_state` paths vs `_metadata.file_path`: both are normalized by stripping `dbfs:`. If `alert_bronze_unloaded_files` flags every file, the two path forms still differ.
 - Alert `custom_description` uses `{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}`. If your workspace's alert template variables differ, the alert still fires; only the email body loses the detail.

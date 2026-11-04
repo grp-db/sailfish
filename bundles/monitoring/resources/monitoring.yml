@@ -1,40 +1,12 @@
-# Sailfish drift monitoring — job, one SQL alert per <ops_catalog>.<ops_schema_name>.alert_* view,
-# and the drift dashboard.
+# Sailfish drift monitoring — one SQL alert per <ops_catalog>.<ops_schema_name>.alert_* view, and the
+# drift dashboard. Shared by both profiling engines (resources/sss.yml or resources/sdp.yml).
 # Every view returns one row: findings (BIGINT) and detail (STRING). Alerts fire on findings > 0,
 # notify once per incident (retrigger_seconds: 0) and again when it clears (notify_on_ok).
 # To silence one check, delete its alert here (the view stays queryable).
 # Every alert shares the schedule / evaluation defined (as YAML anchors) on the first one;
-# keep this list in sync with VIEWS in notebooks/monitoring/drift_monitor.py.
+# keep this list in sync with VIEW_NAMES in notebooks/monitoring/drift_lib.py.
 
 resources:
-  jobs:
-    sailfish_drift_monitor:
-      name: "[${bundle.target}] Sailfish - Drift Monitor"
-      max_concurrent_runs: 1
-      trigger:                      # paused in dev, live in prd (target trigger_pause_status)
-        periodic:
-          interval: 1
-          unit: HOURS
-      tasks:
-        - task_key: profile
-          description: "Discover Sailfish tables, profile new rows, refresh alert views."
-          notebook_task:
-            notebook_path: "${var.repo_path}/notebooks/monitoring/drift_monitor.py"
-            base_parameters:
-              catalogs:                     "${var.catalogs}"
-              ops_schema:                   "${var.ops_catalog}.${var.ops_schema_name}"
-              checkpoint_root:              "${var.checkpoint_root}"
-              unloaded_files_exclude_regex: "${var.unloaded_files_exclude_regex}"
-          # Serverless by default (no cluster spec). For classic compute, add a job_cluster
-          # (see bundles/templates/sss.yml) and reference it with job_cluster_key.
-      # A failed run means the monitor is blind — alert on it.
-      email_notifications:
-        on_failure:
-          - ${var.alert_email}
-      permissions:
-        - level: CAN_VIEW
-          group_name: users
-
   alerts:
     sailfish_drift_bronze_new_file_shape:
       display_name: "[${bundle.target}] Sailfish drift — bronze: new file shape (dir / name / extension)"

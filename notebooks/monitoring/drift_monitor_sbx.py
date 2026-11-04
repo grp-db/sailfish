@@ -3,11 +3,14 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # Sailfish — Drift Monitor self-test
+# MAGIC # Sailfish — Drift Monitor sandbox test (sbx)
 # MAGIC
-# MAGIC Proves `drift_monitor.py` end to end **without production data**. It builds a throwaway schema with
-# MAGIC synthetic Sailfish-shaped bronze / silver / gold tables (8 days of backdated history), injects
-# MAGIC drift into one feed, runs the monitor against that schema only, and asserts every alert view.
+# MAGIC Proves the drift monitor end to end **without production data**, for either profiling engine
+# MAGIC (`engine` widget): `sss` runs `sss_drift_monitor.py`; `sdp` creates a temporary serverless
+# MAGIC pipeline from `sdp_drift_monitor.py` (Databricks SDK) and runs updates. Both then run
+# MAGIC `drift_maintenance.py`. It builds a throwaway schema with synthetic Sailfish-shaped bronze /
+# MAGIC silver / gold tables (8 days of backdated history), injects drift into one feed, runs the
+# MAGIC monitor against that schema only, and asserts every alert view.
 # MAGIC
 # MAGIC | Feed | Story | Expected |
 # MAGIC |---|---|---|
@@ -18,7 +21,8 @@
 # MAGIC | `demo_reprocessed` | steady, but gold was rewritten just now (`metadata.processed_time` = now) | **nothing**; gold counts still spread over 8 days of file hours (read from the `raw_data` JSON string) |
 # MAGIC
 # MAGIC It also checks the profiling mechanics: a second run with no new data adds no profile rows, and
-# MAGIC resetting one checkpoint re-profiles the table instead of silently dropping its writes.
+# MAGIC a reset (SSS: delete one table's checkpoint; SDP: full refresh) re-profiles instead of silently
+# MAGIC dropping the writes.
 # MAGIC
 # MAGIC `alert_bronze_unloaded_files` needs `cloud_files_state` on an SDP streaming table, so it is skipped
 # MAGIC here (plain Delta tables). Everything is created under `<catalog>.<schema>` / `<catalog>.<schema>_ops`
@@ -27,21 +31,22 @@
 # COMMAND ----------
 
 dbutils.widgets.text("catalog", "sandbox", "Sandbox catalog (you need CREATE SCHEMA)")
-dbutils.widgets.text("schema", "sailfish_drift_selftest", "Throwaway schema")
+dbutils.widgets.text("schema", "sailfish_drift_sbx", "Throwaway schema")
+dbutils.widgets.dropdown("engine", "sss", ["sss", "sdp"], "Profiling engine")
 dbutils.widgets.dropdown("cleanup", "no", ["no", "yes"], "Drop everything after the test")
 
 CAT = dbutils.widgets.get("catalog").strip()
 SCH = dbutils.widgets.get("schema").strip()
 # Safety guard: this notebook DROPs <schema> and <schema>_ops with CASCADE before building.
-# Refuse anything that doesn't look like a throwaway self-test schema.
-if not CAT or "selftest" not in SCH.lower():
-    raise ValueError(f"Refusing to run: schema {SCH!r} must contain 'selftest' "
+# Refuse anything that doesn't look like a throwaway drift sandbox schema.
+if not CAT or "drift_sbx" not in SCH.lower():
+    raise ValueError(f"Refusing to run: schema {SCH!r} must contain 'drift_sbx' "
                      f"(it is dropped with CASCADE), and catalog must be set.")
 OPS_SCH = f"{SCH}_ops"
 DEMO = f"`{CAT}`.`{SCH}`"
 OPS = f"{CAT}.{OPS_SCH}"
 CKPT_ROOT = f"/Volumes/{CAT}/{OPS_SCH}/checkpoints/drift_monitor"
-MONITOR = "./drift_monitor"
+ENGINE = dbutils.widgets.get("engine").strip().lower()
 
 # COMMAND ----------
 
@@ -51,7 +56,26 @@ MONITOR = "./drift_monitor"
 # COMMAND ----------
 
 import re
+import time
 
+from databricks.sdk import WorkspaceClient
+from databricks.sdk.service import pipelines as P
+
+w = WorkspaceClient()
+ME = w.current_user.me().user_name
+# SDP engine only. Unique per user + catalog + schema, so concurrent sandbox runs never collide.
+PIPELINE_NAME = "sailfish_drift_sbx__" + re.sub(r"[^A-Za-z0-9_]", "_", f"{ME}__{CAT}__{SCH}")
+
+
+def delete_sbx_pipelines():
+    """Delete only this user's sandbox pipeline with exactly this name (LIKE is only a prefilter)."""
+    for p in w.pipelines.list_pipelines(filter=f"name LIKE '{PIPELINE_NAME}'"):
+        if p.name == PIPELINE_NAME and p.creator_user_name == ME:
+            w.pipelines.delete(p.pipeline_id)
+
+
+# A previous SDP sandbox pipeline holds checkpoints for tables this run recreates: delete it.
+delete_sbx_pipelines()
 try:
     dbutils.fs.rm(CKPT_ROOT, True)
 except Exception:
@@ -157,17 +181,56 @@ for f in FEEDS:
 
 # COMMAND ----------
 
-PARAMS = dict(
-    catalogs=CAT,
-    ops_schema=OPS,
-    checkpoint_root=CKPT_ROOT,
-    exclude_table_regex=rf"^(?!{re.escape(CAT.lower())}\.{re.escape(SCH.lower())}\.)",
-    layers="bronze,silver,gold",
-)
+EXCLUDE = rf"^(?!{re.escape(CAT.lower())}\.{re.escape(SCH.lower())}\.)"
+SCOPE = dict(catalogs=CAT, ops_schema=OPS, exclude_table_regex=EXCLUDE, layers="bronze,silver,gold")
+_pipeline_id = None
+# The synthetic history is 8 days deep. SSS applies the initial lookback by commit time (all
+# fresh here), SDP by each row's processed time, so profile 10 days for both to see it all.
+LOOKBACK_DAYS = "10"
 
 
-def run_monitor():
-    dbutils.notebook.run(MONITOR, 3600, PARAMS)
+def _sdp_pipeline_id():
+    """Create (once) a temporary serverless pipeline from sdp_drift_monitor.py next to this notebook."""
+    global _pipeline_id
+    if _pipeline_id is None:
+        nb = dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
+        lib = nb.rsplit("/", 1)[0] + "/sdp_drift_monitor.py"
+        lib = lib if lib.startswith("/Workspace") else "/Workspace" + lib
+        conf = {f"dsl_lite.drift.{k}": v for k, v in SCOPE.items()}
+        conf["dsl_lite.drift.initial_lookback_days"] = LOOKBACK_DAYS
+        _pipeline_id = w.pipelines.create(
+            name=PIPELINE_NAME, catalog=CAT, schema=OPS_SCH, serverless=True, continuous=False,
+            development=True, configuration=conf,
+            libraries=[P.PipelineLibrary(file=P.FileLibrary(path=lib))]).pipeline_id
+        print(f"created SDP sandbox pipeline {PIPELINE_NAME} ({_pipeline_id}) from {lib}")
+    return _pipeline_id
+
+
+def _run_pipeline(full_refresh=False, timeout_min=45):
+    pid = _sdp_pipeline_id()
+    upd = w.pipelines.start_update(pid, full_refresh=full_refresh).update_id
+    deadline = time.time() + timeout_min * 60
+    while True:
+        state = w.pipelines.get_update(pid, upd).update.state.value
+        if state == "COMPLETED":
+            return
+        if state in ("FAILED", "CANCELED"):
+            raise RuntimeError(f"SDP sandbox pipeline update {upd} ended {state}; see the pipeline event log")
+        if time.time() > deadline:
+            w.pipelines.stop(pid)
+            raise TimeoutError(f"SDP sandbox pipeline update {upd} still {state} after {timeout_min} min; stopped it")
+        time.sleep(15)
+
+
+def run_monitor(full_refresh=False):
+    """One monitor run, as the bundle's job would do it for the selected engine."""
+    if ENGINE == "sss":
+        dbutils.notebook.run("./sss_drift_monitor", 3600,
+                             dict(SCOPE, checkpoint_root=CKPT_ROOT, initial_lookback_days=LOOKBACK_DAYS))
+    else:
+        dbutils.notebook.run("./drift_maintenance", 600, dict(step="setup", ops_schema=OPS, engine="sdp"))
+        _run_pipeline(full_refresh)
+    dbutils.notebook.run("./drift_maintenance", 1800, dict(step="refresh", ops_schema=OPS))
 
 
 def layer_rows(layer, table_suffix):
@@ -244,11 +307,15 @@ before = layer_rows("bronze", "demo_okta_bronze")
 run_monitor()
 after_rerun = layer_rows("bronze", "demo_okta_bronze")
 
-# b) Reset one table's checkpoint: the fresh stream re-profiles the table. With a fixed txnAppId its
-#    writes would be silently deduplicated against the old stream's batch ids and the count would not move.
-okta_key = re.sub(r"[^A-Za-z0-9_.-]", "_", f"{CAT}.{SCH}.demo_okta_bronze".lower())
-dbutils.fs.rm(f"{CKPT_ROOT}/bronze/{okta_key}", True)
-run_monitor()
+# b) Reset: the fresh stream re-profiles the table. With a fixed txnAppId its writes would be silently
+#    deduplicated against the old stream's batch ids and the count would not move.
+#    SSS: delete one table's checkpoint. SDP: full refresh (every flow restarts at batch 0).
+if ENGINE == "sss":
+    okta_key = re.sub(r"[^A-Za-z0-9_.-]", "_", f"{CAT}.{SCH}.demo_okta_bronze".lower())
+    dbutils.fs.rm(f"{CKPT_ROOT}/bronze/{okta_key}", True)
+    run_monitor()
+else:
+    run_monitor(full_refresh=True)
 after_reset = layer_rows("bronze", "demo_okta_bronze")
 
 mech = [
@@ -263,10 +330,11 @@ for name, ok, info in mech:
 # COMMAND ----------
 
 if dbutils.widgets.get("cleanup") == "yes":
+    delete_sbx_pipelines()
     dbutils.fs.rm(CKPT_ROOT, True)
     spark.sql(f"DROP SCHEMA IF EXISTS `{CAT}`.`{OPS_SCH}` CASCADE")
     spark.sql(f"DROP SCHEMA IF EXISTS {DEMO} CASCADE")
 
 if failed:
     raise AssertionError(f"{len(failed)} check(s) failed: {', '.join(failed)}")
-print("✅ all drift-monitor self-test checks passed")
+print("✅ all drift-monitor sandbox checks passed")

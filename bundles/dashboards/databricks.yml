@@ -4,12 +4,12 @@
 # OCSF overview, identity & access, network, endpoint & execution, findings & risk, and
 # application / data / email. (The drift monitoring dashboard ships with bundles/monitoring/.)
 #
-# The dashboards query the OCSF gold tables at the fully qualified `sailfish`.`ocsf`.<class>
-# path (the same JSON is also imported by hand), so dataset_catalog / dataset_schema cannot
-# redirect them. If your gold tables live elsewhere, deploy from a copy whose queries use your
-# catalog.schema.
+# The dashboard queries use bare OCSF class table names (FROM authentication, ...). The bundle
+# points them at your gold tables with dataset_catalog / dataset_schema = gold_catalog /
+# gold_database (defaults sailfish / ocsf), the same variable names the pipeline bundles use.
 #
-# Quick start:
+# Quick start: set warehouse_id in the target's `variables:` block below (needed for the workspace
+# Deploy button, which can't pass --var), or pass it on the CLI:
 #   cd bundles/dashboards
 #   databricks bundle validate -t dev --var warehouse_id=<id>
 #   databricks bundle deploy   -t dev --var warehouse_id=<id>
@@ -35,6 +35,14 @@ variables:
     description: "SQL warehouse ID the dashboards run on (serverless or pro)."
     # no default: required — pass --var or set per target
 
+  gold_catalog:
+    description: "Catalog holding the OCSF gold tables the dashboards query."
+    default: "sailfish"
+
+  gold_database:
+    description: "Schema (in gold_catalog) holding the OCSF gold tables."
+    default: "ocsf"
+
 targets:
 
   dev:
@@ -43,15 +51,30 @@ targets:
     workspace:
       host: ""
       profile: DEFAULT
+    # Uncomment and fill in per environment (or pass --var).
+    # variables:
+    #   warehouse_id: ""                # required
+    #   gold_catalog: ""                # optional (default sailfish)
+    #   gold_database: ""               # optional (default ocsf)
 
   stg:
     mode: production
     workspace:
       host: ""
       root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # Uncomment and fill in per environment (or pass --var).
+    # variables:
+    #   warehouse_id: ""                # required
+    #   gold_catalog: ""                # optional (default sailfish)
+    #   gold_database: ""               # optional (default ocsf)
 
   prd:
     mode: production
     workspace:
       host: ""
       root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # Uncomment and fill in per environment (or pass --var).
+    # variables:
+    #   warehouse_id: ""                # required
+    #   gold_catalog: ""                # optional (default sailfish)
+    #   gold_database: ""               # optional (default ocsf)

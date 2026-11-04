@@ -1,0 +1,91 @@
+# Drift monitor — SDP (recommended, serverless). A triggered pipeline (sdp_drift_monitor.py) adds one
+# flow per discovered table into a foreach_batch_sink that runs the shared drift_lib handlers, so it
+# writes exactly what the SSS engine writes (no watermark, no lag), with SDP-managed checkpoints.
+# The schedule job: drift_maintenance.py step=setup (ops schema + profile tables) -> run_pipeline ->
+# drift_maintenance.py step=refresh (alert views, zero-row files, retention).
+# Use this OR resources/sss.yml (databricks.yml include list).
+
+resources:
+  pipelines:
+    sailfish_drift_monitor_sdp:
+      name: "[${bundle.target}] Sailfish - Drift Monitor (SDP)"
+
+      libraries:
+        - file:
+            path: ${var.repo_path}/notebooks/monitoring/sdp_drift_monitor.py
+
+      configuration:
+        dsl_lite.drift.catalogs:              "${var.catalogs}"
+        dsl_lite.drift.ops_schema:            "${var.ops_catalog}.${var.ops_schema_name}"
+        dsl_lite.drift.initial_lookback_days: "3"
+        dsl_lite.drift.key_sample_fraction:   "1.0"
+
+      catalog:    ${var.ops_catalog}
+      schema:     ${var.ops_schema_name}
+      serverless: true
+      # usage_policy: ""
+      continuous: false               # triggered by the schedule job below
+
+      event_log:
+        catalog: ${var.ops_catalog}
+        schema:  ${var.ops_schema_name}
+        name:    sailfish_drift_monitor_event_log
+
+      # ── Custom tags (optional) ────────────────────────────────────────────
+      # tags:
+      #   environment: ${bundle.target}
+      #   project:     ""
+      #   team:        ""
+
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+
+  # ── Schedule ────────────────────────────────────────────────────────────────
+  # SDP pipelines can't carry a schedule themselves — the job sets up the ops schema, runs a triggered
+  # update, then refreshes the alert views. Paused in dev/stg and live in prd via `trigger_pause_status`.
+  jobs:
+    sailfish_drift_monitor_sdp_schedule:
+      name: "[${bundle.target}] Sailfish - Drift Monitor (SDP schedule)"
+      max_concurrent_runs: 1
+
+      trigger:
+        periodic:
+          interval: 1
+          unit: HOURS                       # HOURS | DAYS | WEEKS
+
+      tasks:
+        - task_key: setup
+          description: "Create the ops schema and profile tables before the pipeline writes to them."
+          notebook_task:
+            notebook_path: "${var.repo_path}/notebooks/monitoring/drift_maintenance.py"
+            base_parameters:
+              step:       "setup"
+              ops_schema: "${var.ops_catalog}.${var.ops_schema_name}"
+              engine:     "sdp"             # refuses a silent switch from SSS (see the guide)
+
+        - task_key: run_pipeline
+          depends_on:
+            - task_key: setup
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.sailfish_drift_monitor_sdp.id}
+
+        - task_key: alert_views
+          description: "Refresh alert views, zero-row-files check and retention."
+          depends_on:
+            - task_key: run_pipeline
+          notebook_task:
+            notebook_path: "${var.repo_path}/notebooks/monitoring/drift_maintenance.py"
+            base_parameters:
+              step:                         "refresh"
+              ops_schema:                   "${var.ops_catalog}.${var.ops_schema_name}"
+              unloaded_files_exclude_regex: "${var.unloaded_files_exclude_regex}"
+
+      # A failed run means the monitor is blind — alert on it.
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+
+      permissions:
+        - level: CAN_VIEW
+          group_name: users

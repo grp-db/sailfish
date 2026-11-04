@@ -21,7 +21,7 @@
 >
 > **🔁 Resetting or reprocessing a pipeline? → [Checkpoint Management guide](docs/sailfish_features/checkpoint-management.md)** — resets, broken-stream recovery, pipeline moves/splits, and reprocessing history without losing data or duplicating gold rows.
 >
-> **🚨 Catching format or schema changes? → [Drift Monitoring guide](docs/sailfish_features/drift-monitoring.md)** — one lakehouse-wide job + SQL alerts that flag new file shapes, payload formats, keys, null-rate jumps, and silent feeds across every bronze, silver, and OCSF gold table.
+> **🚨 Catching format or schema changes? → [Drift Monitoring guide](docs/sailfish_features/drift-monitoring.md)** — one lakehouse-wide monitor (SDP pipeline or SSS job) + SQL alerts and a dashboard that flag new file shapes, payload formats, keys, null-rate jumps, and silent feeds across every bronze, silver, and OCSF gold table.
 
 ---
 
@@ -65,6 +65,8 @@ sailfish/
 ├── bundles/          # Declarative Automation Bundles (see bundles/README.md)
 │   ├── examples/     #   reference bundles
 │   ├── customers/    #   customer-private bundles
+│   ├── monitoring/   #   lakehouse-wide drift monitor (pipeline or job, SQL alerts, dashboard)
+│   ├── dashboards/   #   the six OCSF dashboards
 │   └── templates/    #   scaffold for new bundles
 ├── notebooks/        # Databricks notebooks
 │   ├── ddl/          #   OCSF gold table creation + customer DDL extensions
@@ -73,8 +75,9 @@ sailfish/
 │   ├── genie/        #   Genie Agent preset mapping & authoring (no coding agent)
 │   ├── profiler/     #   schema diff, data profile, OCSF coverage
 │   ├── delta_lake/   #   Delta Lake maintenance utilities (ALTER TABLE, DDL backfill)
+│   ├── monitoring/   #   drift monitor: sdp_/sss_drift_monitor engines, drift_lib, drift_maintenance, drift_monitor_sbx
 │   ├── sql_queries/  #   OCSF detection & hunting queries (auth, network, IAM, findings, threat)
-│   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes
+│   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes + drift monitoring
 ├── ocsf/             # OCSF field templates (25 event classes + extensions)
 ├── docs/             # Guides: getting started, best practices, architecture, advanced config, checkpoints
 │   └── schemas/      #   OCSF gold table schemas — single source of truth for the DDL
@@ -107,8 +110,8 @@ databricks bundle run cisco_ios_sdp -t dev
 - **[Preset Mapping Genie](notebooks/genie/preset_genie_builder.py)** — stands up a **Genie Agent** scoped to a bronze table and its OCSF gold target(s) to explore the live payload, measure field coverage, and suggest variant→OCSF mappings.
 - **[Pipeline Profiler](notebooks/profiler/pipeline_profiler.py)** — schema diff, null-rate profile, E2E sample run, and OCSF coverage check. Outputs a timestamped Markdown report to a Volume path.
 - **[SQL Queries](notebooks/sql_queries/)** — ready-to-run detection and threat hunting queries across OCSF event classes: authentication, network, IAM, endpoint, findings, and correlation.
-- **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); import directly into any Databricks workspace, or deploy all six with [`bundles/dashboards/`](bundles/dashboards/databricks.yml). The drift monitoring dashboard ships with `bundles/monitoring/`.
-- **[Drift Monitor](notebooks/monitoring/drift_monitor.py)** — hourly, lakehouse-wide format/schema/parse drift profiling with one alert view per check; deployed with SQL alerts by [`bundles/monitoring/`](bundles/monitoring/databricks.yml).
+- **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); deploy all six with [`bundles/dashboards/`](bundles/dashboards/databricks.yml), which points their queries (bare OCSF table names) at your gold tables via `gold_catalog` / `gold_database` (default `sailfish.ocsf`). To import one by hand, set each dataset's catalog and schema to your gold location in the dashboard editor. The drift monitoring dashboard ships with `bundles/monitoring/`.
+- **[Drift Monitor](notebooks/monitoring/)** — hourly, lakehouse-wide format/schema/parse drift profiling with one alert view per check, as an SDP pipeline (`sdp_drift_monitor.py`, default) or an SSS job (`sss_drift_monitor.py`), sharing `drift_lib.py`; `drift_monitor_sbx.py` proves it on synthetic data in a sandbox. Deployed with SQL alerts and the drift dashboard by [`bundles/monitoring/`](bundles/monitoring/databricks.yml).
 - **[Delta Lake Utilities](notebooks/delta_lake/)** — ALTER TABLE scripts for schema evolution and DDL backfill helpers for existing OCSF gold tables.
 
 > All notebooks require PyYAML — available in serverless environment **v2+**. If you see `ModuleNotFoundError: No module named 'yaml'`, switch to the latest environment version in the notebook's Environment panel.
