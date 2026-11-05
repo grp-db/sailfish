@@ -43,7 +43,7 @@ The sections below cover several checkpoint and reprocessing procedures. Use thi
 | **Gold mapping change — fix history** | `reset_checkpoint_selection` on the Gold flow; SSS: delete the checkpoint dir ([details](#checkpoint-resets-in-sdp-spark-declarative-pipeline)) | **Yes** | **Yes — before** the reset, scoped to the old version | Yes (Silver → Gold) |
 | **Silver change (new columns, parsing fix) — new data only** | Deploy the updated preset ([details](#do-you-even-need-to-reprocess-history)) | Optional | No | No |
 | **Silver change — fix history** | **Full refresh Silver only**; cascades to Gold ([details](#reprocessing-after-silver-schema-changes-full-refresh)) | **Yes** | **Yes — after** the refresh is validated | Yes (Bronze → Silver → Gold) |
-| **Gold flow broken** (`FAILED_READ_FILE.DBR_FILE_NOT_EXIST` — vacuumed / refreshed Silver), mapping unchanged | **New `flow_name` + `startingVersion`** = Silver's latest version ([details](#recovering-a-broken-gold-flow-without-replay-failed_read_filedbr_file_not_exist)) | No | No | No (possible gap) |
+| **Gold flow broken** (`FAILED_READ_FILE.DBR_FILE_NOT_EXIST` — vacuumed / refreshed Silver), mapping unchanged | **New `flow_name` + `startingVersion`** = Silver's latest version, then **batch-backfill the gap** ([details](#recovering-a-broken-gold-flow-without-replay-failed_read_filedbr_file_not_exist)) | No | No | No — the skipped window is backfilled, anti-joined on `dsl_id` |
 | **Splitting a pipeline** — new pipeline's Gold flow reads existing Silver | **`startingVersion`** on the new Gold flow before its first run ([details](#prevention-startingversion-on-the-gold-read)) | No | No if set in time; otherwise [cleanup](#cleanup-if-duplicates-already-landed) | No |
 | **Moving a table** to another pipeline (`DIFFERENT_DELTA_TABLE_READ_BY_STREAMING_SOURCE`) | `reset_checkpoint_selection` on that flow — **never** full refresh (wipes migrated rows) ([details](#after-moving-checkpoint-mismatch)) | Usually no | Depends — a replay can duplicate | Yes |
 | **Silver stream broken** (`FAILED_READ_FILE.DBR_FILE_NOT_EXIST` reading Bronze) | **Full refresh Silver** — Silver has no `startingVersion` option ([details](#broken-bronze--silver-stream)) | **Yes** | **Yes — after** the refresh is validated | Yes (Bronze → Silver → Gold) |
@@ -59,7 +59,7 @@ The sections below cover several checkpoint and reprocessing procedures. Use thi
 - **Fixing history ⇒ bump version + delete.** Any replay into Gold appends duplicates, because the Gold sink is append-only. The version bump is what makes the old copy safely deletable.
 - **Gold-only reset deletes first; Silver full refresh deletes after.** With a Silver refresh, the new rows are produced by the refresh itself — deleting first risks a coverage gap if the refresh fails.
 - **Never reset a Silver checkpoint to reprocess.** A reset keeps existing Silver rows and replays Bronze, duplicating Silver itself — use full refresh instead.
-- **New `flow_name` + `startingVersion` = "fresh start from here, skip history."** Use it whenever the mapping is unchanged and you only need the stream running again without a replay (broken checkpoints, pipeline splits).
+- **New `flow_name` + `startingVersion` = "fresh start from here, skip history."** Use it whenever the mapping is unchanged and you only need the stream running again without a replay (broken checkpoints, pipeline splits). It skips every Silver commit before `startingVersion` — if the old flow was behind, [backfill the gap](#backfilling-the-skipped-window) afterwards.
 - **Gold vs. Silver change decides reset vs. refresh.** If Gold only needs columns Silver already has, a Gold checkpoint reset suffices; if Silver never extracted them, Silver must be full-refreshed.
 - **Retention must outlast downtime.** A stream that falls behind a `VACUUM` (Delta) or a landing-zone lifecycle rule (raw files) can't catch up from what was deleted. Keep `delta.deletedFileRetentionDuration` on Bronze/Silver, and raw-file retention, longer than the longest a downstream flow could be stopped.
 
@@ -354,7 +354,7 @@ FAILED_READ_FILE.DBR_FILE_NOT_EXIST
 
 the flow's checkpoint points at Silver data files that no longer exist. Common causes: `VACUUM` (including predictive-optimization auto-vacuum) removed them after the Gold flow fell behind longer than Silver's `delta.deletedFileRetentionDuration` (default 7 days), or Silver was full-refreshed / recreated without its Gold flows. `skipChangeCommits` does not help — it skips data-changing commits, not missing files. Confirm with `DESCRIBE HISTORY` on the Silver table (look for `VACUUM`, `CREATE OR REPLACE`, or full-refresh writes around the time Gold started failing).
 
-The mapping has not changed, so a full replay (checkpoint reset + delete + `log_version` bump) is unnecessary. Instead, give the Gold flow a **fresh checkpoint that starts at Silver's current version**:
+The mapping has not changed, so a full replay (checkpoint reset + delete + `log_version` bump) is unnecessary. Instead, give the Gold flow a **fresh checkpoint that starts at Silver's current version** (steps 1–4), then **batch-backfill the Silver rows the broken flow never delivered** ([Backfilling the skipped window](#backfilling-the-skipped-window)):
 
 1. **Find Silver's latest version** right before restarting:
 
@@ -391,13 +391,82 @@ The mapping has not changed, so a full replay (checkpoint reset + delete + `log_
    -- zero rows = no duplicates
    ```
 
-> ⚠️ ***Gap, not duplicates.*** Silver rows written after the old flow's last successful batch but before `startingVersion` are skipped. If those must reach Gold, pick an earlier `startingVersion` — the version right after the old flow's last good batch — provided its files still exist. `startingVersion` is inclusive.
+> ⚠️ ***Gap, not duplicates.*** Every Silver row committed after the old flow's last successful batch but before `startingVersion` is skipped — for a flow that was broken for days or weeks, that is everything Silver wrote during the outage. Silver still holds those rows (Bronze and Silver counts will match); only Gold is short.
+>
+> **Why — `startingVersion` is not time travel.** A *batch* read `VERSION AS OF 1234` returns the full table snapshot at that version, history included. A *streaming* read with `startingVersion: 1234` returns only the rows **added by commit 1234 and later** — the change feed from that point, not a snapshot. That is deliberate (it is what prevents the replay duplicates), but it means nothing committed before 1234 ever reaches the new flow.
+>
+> **Why an earlier `startingVersion` usually can't close it.** It only works if the data files of the skipped commits still exist. After a `VACUUM` they usually don't: `OPTIMIZE` rewrote those rows into compacted files (an `OPTIMIZE` commit is `dataChange = false`, so streams never read it), then `VACUUM` deleted the originals — the same deletion that broke the old flow. The rows now live only in the current snapshot, which only a **batch** read can reach.
+
+#### Backfilling the skipped window
+
+5. **Confirm and locate the gap.** Compare Silver and Gold by day; the missing rows should cluster in the outage window, ending at the restart:
+
+   ```sql
+   WITH s AS (
+     SELECT date(time) AS d, COUNT(*) AS silver_rows
+     FROM <catalog>.<silver_schema>.<silver_table>
+     GROUP BY 1
+   ),
+   g AS (
+     SELECT date(time) AS d, COUNT(*) AS gold_rows
+     FROM <catalog>.<gold_schema>.<gold_table>
+     WHERE metadata.log_provider = '<source>'
+       AND metadata.log_name = '<sourcetype>'
+     GROUP BY 1
+   )
+   SELECT s.d, silver_rows, coalesce(gold_rows, 0) AS gold_rows,
+          silver_rows - coalesce(gold_rows, 0) AS missing
+   FROM s LEFT JOIN g USING (d)
+   WHERE silver_rows <> coalesce(gold_rows, 0)
+   ORDER BY s.d;
+   ```
+
+   Counts are only directly comparable for a 1:1 Gold entry. A Gold `filter:` / `postFilter:` legitimately drops rows, `explode:` multiplies them, and a Silver table feeding several Gold entries splits them across tables — account for those before reading a difference as a gap. A shortfall spread evenly across *all* days points to one of these, not to the restart.
+
+6. **Backfill with a batch read + `dsl_id` anti-join.** In a notebook, batch-read the current Silver snapshot over the gap window, apply the **same** Gold mapping the stream uses, drop every `dsl_id` already in Gold, and append the rest. The Gold table is a plain Delta table (the pipeline writes it through a sink), so a batch append is safe alongside the running flow:
+
+   ```python
+   import sys, yaml
+   sys.path.append("<path to sailfish>/src")
+   from dsl import generate_field_exprs
+
+   preset  = yaml.safe_load(open("<path to preset.yaml>"))
+   tr_conf = next(g for g in preset["gold"] if g.get("flow_name", g["name"]) == "<new flow_name>")
+   silver  = "<catalog>.<silver_schema>.<silver_table>"
+   gold    = "<catalog>.<gold_schema>.<gold_table>"
+
+   # Batch read of the current snapshot — includes the OPTIMIZE-compacted files.
+   # Keep the window generous on both sides; the anti-join below removes any overlap.
+   src = (spark.read.table(silver)
+          .filter("time >= '<gap_start minus a margin>' AND time < '<restart plus a margin>'"))
+   if "filter" in tr_conf:
+       src = src.filter(tr_conf["filter"])
+   # If the Gold entry uses `explode:`, apply the same explode step as make_gold_table (src/dsl.py) here.
+
+   out = src.selectExpr("dsl_id", *generate_field_exprs(tr_conf["fields"]))
+   if "postFilter" in tr_conf:
+       out = out.filter(tr_conf["postFilter"])
+
+   existing = (spark.read.table(gold)
+               .filter("metadata.log_provider = '<source>' AND metadata.log_name = '<sourcetype>'")
+               .select("dsl_id"))
+   missing = out.join(existing, "dsl_id", "left_anti")
+
+   print(missing.count())   # should match the shortfall from step 5 — check before writing
+   missing.write.mode("append").saveAsTable(gold)
+   ```
+
+   - `dsl_id` is stable per event, so the anti-join makes the window boundaries forgiving and the backfill **safe to re-run** — a second run finds nothing missing.
+   - Use the **new** Gold entry's `fields` — the mapping is unchanged, so the backfilled rows match what the stream produces (same `metadata.log_version`, no bump needed).
+   - Repeat per Gold entry that reads the affected Silver table, then re-run the step 4 duplicate check and the step 5 comparison across the full window — both should come back empty.
+
+> **Alternative — full replay.** Instead of steps 5–6, give the Gold entry a new `flow_name` **without** `startingVersion` (it then streams Silver's full snapshot first), after bumping `metadata.log_version` and deleting this source's old-version Gold rows — the [Workflow Summary](#workflow-summary) pattern. No notebook code, but it rewrites the source's entire Gold history instead of just the gap, and Gold is incomplete for that source until the replay catches up. Prefer the backfill for large tables.
 
 > **Notes**:
 > - In SDP the pipeline graph shows the new flow name (e.g. `http_activity_cp_v2`) — expected. The old flow disappears from the graph and its orphaned checkpoint is harmless.
 > - Repeat for **every** Gold entry reading the affected Silver table — each has its own checkpoint.
 > - `startingVersion` is ignored once the checkpoint exists, so leaving it in the YAML is harmless during normal runs — but a later checkpoint reset would restart from this version, not from Silver version 0. Remove it once the flow is healthy if that matters.
-> - To prevent recurrence, keep Gold running well within Silver's file-retention window, never full-refresh Silver without its Gold flows, and/or raise `delta.deletedFileRetentionDuration` / `delta.logRetentionDuration` on Silver.
+> - To prevent recurrence, keep Gold running well within Silver's file-retention window, never full-refresh Silver without its Gold flows, and/or raise `delta.deletedFileRetentionDuration` / `delta.logRetentionDuration` on Silver. The cheapest safeguard is a **failure notification** on the pipeline/job: a Gold flow fixed while its files are still retained restarts from its existing checkpoint with no gap and none of the steps above.
 
 ---
 
