@@ -91,7 +91,8 @@ for r in spark.sql(f"""SELECT DISTINCT table_name FROM {OPS}.sailfish_bronze_pro
         bronze.append(dict(name=r["table_name"], fqn=dc.fqn_sql(*parts)))
 
 _cutoff = (RUN_STARTED_AT - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
-unloaded_skipped = {}
+unloaded_skipped = {}   # table -> reason, for unexpected cloud_files_state failures
+not_streaming = []      # plain Delta bronze (SSS-written or the sandbox's synthetic tables): expected
 for t in bronze:
     tname = dc.sql_str(t["name"])
     try:
@@ -113,17 +114,24 @@ for t in bronze:
            .option("replaceWhere", f"table_name = '{tname}'")
            .saveAsTable(f"{OPS}.sailfish_bronze_unloaded_files"))
     except Exception as e:
-        unloaded_skipped[t["name"]] = (str(e).splitlines() or [repr(e)])[0][:200]
+        msg = (str(e).splitlines() or [repr(e)])[0][:200]
+        if "NON_STREAMING_TABLE" in msg:
+            not_streaming.append(t["name"])
+        else:
+            unloaded_skipped[t["name"]] = msg
 
 # Drop snapshot rows for bronze tables no longer profiled (dropped / excluded) or whose
 # cloud_files_state is now unavailable, so alert_bronze_unloaded_files can clear.
-_keep = {t["name"] for t in bronze} - set(unloaded_skipped)
+_keep = {t["name"] for t in bronze} - set(unloaded_skipped) - set(not_streaming)
 _stale = ("TRUE" if not _keep else
           "table_name IS NULL OR table_name NOT IN (" + ", ".join(f"'{dc.sql_str(n)}'" for n in sorted(_keep)) + ")")
 spark.sql(f"DELETE FROM {OPS}.sailfish_bronze_unloaded_files WHERE {_stale}")
 
+if not_streaming:
+    print(f"ℹ️  zero-row-files check skipped for {len(not_streaming)} bronze table(s) that are not SDP "
+          f"streaming tables (cloud_files_state needs one), e.g. {not_streaming[0]}")
 if unloaded_skipped:
-    print("ℹ️  cloud_files_state unavailable (SSS bronze, multi-flow table, or older runtime) — skipped:")
+    print("⚠️  cloud_files_state failed (multi-flow table, permissions, or older runtime) — skipped:")
     for k, v in unloaded_skipped.items():
         print(f"   {k}: {v}")
 
@@ -136,8 +144,15 @@ if unloaded_skipped:
 
 for tbl in dc.PROFILE_TABLES:
     spark.sql(f"DELETE FROM {OPS}.{tbl} WHERE ingest_hour < current_timestamp() - INTERVAL {RETENTION_DAYS} DAYS")
-spark.sql(f"DELETE FROM {OPS}.{dc.EPOCH_TABLE} WHERE created_at < current_timestamp() - INTERVAL {RETENTION_DAYS} DAYS "
-          f"AND (flow, created_at) NOT IN (SELECT flow, max(created_at) FROM {OPS}.{dc.EPOCH_TABLE} GROUP BY flow)")
+# Old epochs past retention, but always keep each flow's latest one. MERGE, not DELETE: Delta's
+# DELETE rejects a multi-column `(flow, created_at) NOT IN (...)` predicate.
+spark.sql(f"""
+  MERGE INTO {OPS}.{dc.EPOCH_TABLE} AS t
+  USING (SELECT flow, max(created_at) AS latest FROM {OPS}.{dc.EPOCH_TABLE} GROUP BY flow) AS s
+  ON  t.flow = s.flow
+  AND t.created_at < s.latest
+  AND t.created_at < current_timestamp() - INTERVAL {RETENTION_DAYS} DAYS
+  WHEN MATCHED THEN DELETE""")
 
 summary = spark.sql(" UNION ALL ".join(
     f"SELECT '{v}' AS alert_view, findings, detail FROM {OPS}.{v}" for v in VIEWS))
