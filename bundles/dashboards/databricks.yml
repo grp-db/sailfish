@@ -3,6 +3,7 @@
 # Deploys the six OCSF security dashboards in notebooks/sql_dashboards/ as AI/BI dashboards:
 # OCSF overview, identity & access, network, endpoint & execution, findings & risk, and
 # application / data / email. (The drift monitoring dashboard ships with bundles/monitoring/.)
+# Guide for both: bundles/README.md#dashboards
 #
 # The dashboard queries use bare OCSF class table names (FROM authentication, ...). The bundle
 # points them at your gold tables with dataset_catalog / dataset_schema = gold_catalog /

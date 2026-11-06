@@ -155,6 +155,66 @@ Two lakehouse-wide bundles sit outside `examples/`, one per workspace rather tha
 
 ---
 
+## Dashboards
+
+Sailfish ships seven AI/BI dashboards, deployed by **two separate bundles**. Deploy one or both; neither creates or changes the other's dashboards.
+
+| Bundle | Dashboards | Reads | Source files |
+|---|---|---|---|
+| `bundles/dashboards/` | the six OCSF dashboards: Overview, Identity & Access, Network, Endpoint & Execution, Findings & Risk, Application / Data / Email | your OCSF gold tables | `notebooks/sql_dashboards/*.lvdash.json` |
+| `bundles/monitoring/` | **Sailfish - Drift Monitoring** (with the drift monitor's pipeline/job and SQL alerts) | the drift monitor's profile tables and `alert_*` views | `notebooks/monitoring/drift_monitoring.lvdash.json` |
+
+Both need a SQL warehouse (serverless or pro). Dashboards are created with `embed_credentials: false`, so every viewer queries with their own identity and needs `SELECT` on the tables behind it. `users` gets `CAN_READ`.
+
+### OCSF dashboards (`bundles/dashboards/`)
+
+| Variable | Required | Default | Set it to |
+|---|---|---|---|
+| `warehouse_id` | yes | none | the warehouse the dashboards run on |
+| `gold_catalog` | no | `sailfish` | the catalog of your OCSF gold tables |
+| `gold_database` | no | `ocsf` | the schema of your OCSF gold tables |
+
+```bash
+cd bundles/dashboards
+databricks bundle validate -t dev --var warehouse_id=<id> --var gold_catalog=<catalog> --var gold_database=<schema>
+databricks bundle deploy   -t dev --var warehouse_id=<id> --var gold_catalog=<catalog> --var gold_database=<schema>
+databricks bundle summary  -t dev        # prints each dashboard's URL
+```
+
+- **Workspace Deploy button:** it can't pass `--var`. Uncomment and fill in `warehouse_id` (and `gold_catalog` / `gold_database` if your gold tables aren't in `sailfish.ocsf`) under the target's `variables:` block in `bundles/dashboards/databricks.yml`.
+- **Data:** the dashboards show data as soon as your Sailfish pipelines have written gold rows. Widgets for OCSF classes you don't ingest stay empty.
+- **Importing one by hand** (no bundle): the queries use bare table names (`FROM authentication`), so after importing a `.lvdash.json`, set each dataset's catalog and schema to your gold location in the dashboard editor.
+
+### Drift monitoring dashboard (`bundles/monitoring/`)
+
+The dashboard comes with the drift monitor, so deploying it also creates the profiling pipeline (or job) and the 12 SQL alerts. Full setup is in the [Drift Monitoring guide](../docs/sailfish_features/drift-monitoring.md#deploy).
+
+| Variable | Required | Default | Set it to |
+|---|---|---|---|
+| `warehouse_id` | yes | none | the warehouse the alerts and dashboard run on |
+| `alert_email` | yes | none | who receives drift alerts and job-failure emails |
+| `ops_catalog` | no | `sailfish` | where the monitor writes its profile tables and views |
+| `ops_schema_name` | no | `ops` (per user in `dev`) | the schema for those tables |
+
+```bash
+cd bundles/monitoring
+databricks bundle validate -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+databricks bundle deploy   -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+databricks bundle run sailfish_drift_monitor_sdp_schedule -t dev   # first run fills the dashboard
+databricks bundle summary  -t dev                                   # prints the dashboard URL
+```
+
+- **Workspace Deploy button:** uncomment and fill in `warehouse_id` and `alert_email` (and the ops variables if needed) under the target's `variables:` block in `bundles/monitoring/databricks.yml`.
+- **Data:** the dashboard stays empty until the monitor has run at least once against its ops schema. In `dev` the job and alerts deploy **paused**, so run the job by hand (above).
+- **Demo without production drift:** run `notebooks/monitoring/drift_monitor_sbx.py` in a sandbox catalog, then deploy with `--var ops_catalog=<sandbox catalog> --var ops_schema_name=sailfish_drift_sbx_ops` to see every chart light up on synthetic data.
+
+### Finding and removing the dashboards
+
+- **Find:** `databricks bundle summary -t <target>` lists each dashboard with its URL. In the UI they're under **Dashboards**, named `Sailfish - …`; `dev` deployments carry a `[dev …]` prefix.
+- **Remove:** `databricks bundle destroy -t <target>` in that bundle's folder removes only that bundle's dashboards (and, for `bundles/monitoring`, its pipeline/job and alerts). Tables are never dropped.
+
+---
+
 ## Variables
 
 Each bundle's `databricks.yml` defines the same set of variables. All root-level defaults are **placeholders** — set real values in the `targets` section.

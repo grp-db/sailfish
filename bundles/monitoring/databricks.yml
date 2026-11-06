@@ -12,7 +12,7 @@
 #   • the "Sailfish - Drift Monitoring" AI/BI dashboard over the same tables
 #     (notebooks/monitoring/drift_monitoring.lvdash.json).
 #
-# Guide: docs/sailfish_features/drift-monitoring.md
+# Guide: docs/sailfish_features/drift-monitoring.md  (dashboard deploy: bundles/README.md#dashboards)
 #
 # Quick start:
 #   cd bundles/monitoring
