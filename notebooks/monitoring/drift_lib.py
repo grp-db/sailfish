@@ -55,6 +55,7 @@ THRESHOLDS = dict(
     ratio_shift=0.2,          # silver/bronze or gold/bronze ratio moved by >= 20% relative
     unloaded_lookback_hours=48,
     min_unloaded_files=1,
+    min_quarantine_rows=1,    # any quarantined row is pollution worth a look
 )
 
 
@@ -75,6 +76,9 @@ PROFILE_DDL = {
     "sailfish_bronze_unloaded_files": """
         ingest_hour TIMESTAMP, table_name STRING, file_path STRING, commit_time TIMESTAMP,
         checked_at TIMESTAMP""",
+    "sailfish_quarantine_profile": """
+        ingest_hour TIMESTAMP, table_name STRING, sourcetype STRING, content_kind STRING,
+        row_count BIGINT, sample_file STRING, batch_id BIGINT, profiled_at TIMESTAMP""",
     "sailfish_layer_counts": """
         ingest_hour TIMESTAMP, layer STRING, table_name STRING, log_name STRING,
         row_count BIGINT, batch_id BIGINT, profiled_at TIMESTAMP""",
@@ -195,13 +199,23 @@ VIEW_NAMES = [
     "alert_bronze_new_file_shape", "alert_bronze_new_content_kind", "alert_bronze_new_keys",
     "alert_bronze_missing_keys", "alert_bronze_parse_quality", "alert_bronze_unloaded_files",
     "alert_feed_volume", "alert_layer_ratio_shift", "alert_null_rate_jump", "alert_gold_quality",
-    "alert_gold_new_class_uid", "alert_gold_new_log_version",
+    "alert_gold_new_class_uid", "alert_gold_new_log_version", "alert_quarantine_rows",
 ]
+# The 4 SQL alerts read these group views (each sums its checks' findings and joins their detail).
+VIEW_GROUPS = {
+    "alert_group_pollution": ["alert_quarantine_rows", "alert_bronze_new_content_kind",
+                              "alert_bronze_new_file_shape", "alert_bronze_new_keys",
+                              "alert_bronze_unloaded_files"],
+    "alert_group_parse_quality": ["alert_bronze_missing_keys", "alert_bronze_parse_quality",
+                                  "alert_null_rate_jump", "alert_gold_quality"],
+    "alert_group_flow": ["alert_feed_volume", "alert_layer_ratio_shift"],
+    "alert_group_info": ["alert_gold_new_class_uid", "alert_gold_new_log_version"],
+}
 
 
 def build_views(ops: str, unloaded_exclude_re: str = "", T: dict = None) -> dict:
-    """CREATE OR REPLACE VIEW statements for the 12 alert views (name -> SQL). Every view returns one
-    row: findings (alert when > 0) and detail (what changed)."""
+    """CREATE OR REPLACE VIEW statements (name -> SQL) for the 13 check views, then the 4 group views
+    built on them (VIEW_GROUPS). Every view returns one row: findings (alert when > 0) and detail."""
     T = dict(THRESHOLDS, **(T or {}))
     NOW = "current_timestamp()"
     R = f"ingest_hour >= {NOW} - INTERVAL {T['recent_hours']} HOURS"
@@ -343,7 +357,9 @@ def build_views(ops: str, unloaded_exclude_re: str = "", T: dict = None) -> dict
              least({_n_windows},
                    (unix_timestamp({NOW} - INTERVAL {_W} HOURS) - unix_timestamp(min(ingest_hour)))
                    / {_W * 3600}) AS base_windows
-      FROM {ops}.sailfish_layer_counts WHERE {RATE_WINDOW} GROUP BY ALL),
+      FROM {ops}.sailfish_layer_counts
+      WHERE {RATE_WINDOW} AND layer <> 'quarantine'   -- quarantine is alerted on by alert_quarantine_rows
+      GROUP BY ALL),
     b AS (SELECT *, try_divide(base_rows, base_windows) AS base_window FROM h
           WHERE base_windows >= 1),   -- need at least one full baseline window of history
     hits AS (
@@ -437,18 +453,54 @@ def build_views(ops: str, unloaded_exclude_re: str = "", T: dict = None) -> dict
         "%s [%s]: new metadata.log_version %s rows=%d (expected after a preset deploy)",
         "table_name, log_name, log_version, rows_")
 
+    # ── Quarantine: rows that failed a preset's record contract (*_quarantine silver tables) ──────
+    VIEWS["alert_quarantine_rows"] = f"""
+    CREATE OR REPLACE VIEW {ops}.alert_quarantine_rows AS
+    WITH q AS (
+      SELECT table_name, sourcetype, content_kind, sum(row_count) AS rows_, max(sample_file) AS sample
+      FROM {ops}.sailfish_quarantine_profile WHERE {R} GROUP BY ALL),
+    b AS (
+      SELECT log_name AS sourcetype, sum(row_count) AS bronze_rows
+      FROM {ops}.sailfish_layer_counts WHERE layer = 'bronze' AND {R} GROUP BY 1),
+    hits AS (
+      SELECT q.table_name, q.sourcetype, sum(q.rows_) AS rows_,
+             coalesce(100 * try_divide(sum(q.rows_), max(b.bronze_rows)), 0.0) AS pct,
+             array_join(collect_list(concat(q.content_kind, '=', CAST(q.rows_ AS STRING))), ', ') AS kinds,
+             max(q.sample) AS sample
+      FROM q LEFT JOIN b USING (sourcetype)
+      GROUP BY q.table_name, q.sourcetype
+      HAVING sum(q.rows_) >= {T['min_quarantine_rows']})
+    {one_row(f"%s [%s]: %d rows quarantined in {T['recent_hours']}h (~%.1f%% of bronze; content %s) e.g. %s",
+             'table_name, sourcetype, rows_, pct, kinds, sample')}"""
+
+    # ── Group views (what the 4 SQL alerts read) ─────────────────────────────────────────────────
+    for group, members in VIEW_GROUPS.items():
+        union = "\n      UNION ALL ".join(
+            f"SELECT '{m.replace('alert_', '', 1)}' AS chk, findings, detail FROM {ops}.{m}" for m in members)
+        VIEWS[group] = f"""
+    CREATE OR REPLACE VIEW {ops}.{group} AS
+    SELECT CAST(coalesce(sum(findings), 0) AS BIGINT) AS findings,
+           coalesce(concat_ws('\n', collect_list(IF(findings > 0, concat('[', chk, '] ', detail), NULL))), '') AS detail
+    FROM (
+      {union})"""
+
     return VIEWS
 
 
 # ── Discovery ──────────────────────────────────────────────────────────────────
 def discover(spark, ops: str, catalogs=(), layers=("bronze", "silver", "gold"),
-             bronze_re=r"_bronze$", silver_re=r"_silver$", exclude_re=None) -> list:
+             bronze_re=r"_bronze$", silver_re=r"_silver$", exclude_re=None,
+             quarantine_re=r"_quarantine$") -> list:
     """Sailfish tables by column signature (no hand-maintained list). Returns dicts with layer,
     cat, sch, tbl, fqn, name, cols (lower-case names) and columns [(name, full_data_type)]."""
     OPS_CATALOG, OPS_SCHEMA = split_ops(ops)
     CATALOGS, LAYERS = list(catalogs), set(layers)
     BRONZE_RE = re.compile(bronze_re or r"_bronze$", re.I)
     SILVER_RE = re.compile(silver_re or r"_silver$", re.I)
+    QUARANTINE_RE = re.compile(quarantine_re or r"_quarantine$", re.I)
+    # Quarantine tables are silver-layer tables: monitored whenever silver is (or "quarantine" is listed).
+    if "silver" in LAYERS:
+        LAYERS.add("quarantine")
     EXCLUDE_RE = re.compile(exclude_re, re.I) if exclude_re else None
     _cat_filter = ""
     if CATALOGS:
@@ -485,6 +537,8 @@ def discover(spark, ops: str, catalogs=(), layers=("bronze", "silver", "gold"),
                 layer = "bronze"
             elif SILVER_RE.search(r["table_name"]):
                 layer = "silver"
+            elif QUARANTINE_RE.search(r["table_name"]):
+                layer = "quarantine"
         if layer and layer in LAYERS:
             targets.append(dict(layer=layer, cat=r["table_catalog"], sch=r["table_schema"], tbl=r["table_name"],
                                 fqn=fqn_sql(r["table_catalog"], r["table_schema"], r["table_name"]),
@@ -779,6 +833,41 @@ def make_gold_handler(t, columns, ops: str, app_fn):
 
 
 
+def make_quarantine_handler(t, ops: str, app_fn):
+    """Rows a preset's record contract rejected: count them, and record what they look like
+    (content kind) and where they came from (a sample file), for triage."""
+    cols, name = t["cols"], t["name"]
+    tname = sql_str(name)
+    has_meta = "_metadata" in cols
+    if "data" in cols:
+        kind = KIND_VARIANT
+    elif "value" in cols:
+        kind = KIND_TEXT
+    else:
+        kind = "'unknown'"
+
+    def handle(batch, batch_id):
+        app = app_fn(batch, batch_id)
+        src_df = (batch.selectExpr("*", "ltrim(try_variant_get(data, '$._c0', 'STRING')) AS __c0")
+                  if "data" in cols else batch)
+        base = src_df.selectExpr(
+            "date_trunc('HOUR', processed_time) AS ingest_hour",
+            "CAST(sourcetype AS STRING) AS sourcetype",
+            f"({kind}) AS content_kind",
+            ("regexp_replace(_metadata.file_path, '^dbfs:', '') AS file_path" if has_meta
+             else "CAST(NULL AS STRING) AS file_path"))
+        prof = (base.groupBy("ingest_hour", "sourcetype", "content_kind")
+                .agg(F.count(F.lit(1)).alias("row_count"), F.max("file_path").alias("sample_file"))
+                .selectExpr("*", f"'{tname}' AS table_name"))
+        append(stamp(prof, batch_id), ops, "sailfish_quarantine_profile", app, batch_id)
+        counts = (base.groupBy("ingest_hour", F.col("sourcetype").alias("log_name"))
+                  .agg(F.count(F.lit(1)).alias("row_count"))
+                  .selectExpr("*", "'quarantine' AS layer", f"'{tname}' AS table_name"))
+        append(stamp(counts, batch_id), ops, "sailfish_layer_counts", app, batch_id)
+
+    return handle
+
+
 def make_handler(t, ops: str, app_fn, key_sample_fraction: float = 1.0):
     """Per-batch handler for one discovered table. app_fn(batch_df, batch_id) -> txnAppId base."""
     columns = [(n, parse_type(ty)) for n, ty in t["columns"]]
@@ -786,4 +875,6 @@ def make_handler(t, ops: str, app_fn, key_sample_fraction: float = 1.0):
         return make_bronze_handler(t, ops, app_fn, key_sample_fraction)
     if t["layer"] == "silver":
         return make_silver_handler(t, columns, ops, app_fn)
+    if t["layer"] == "quarantine":
+        return make_quarantine_handler(t, ops, app_fn)
     return make_gold_handler(t, columns, ops, app_fn)

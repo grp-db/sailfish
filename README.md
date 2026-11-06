@@ -21,7 +21,7 @@
 >
 > **🔁 Resetting or reprocessing a pipeline? → [Checkpoint Management guide](docs/sailfish_features/checkpoint-management.md)** — resets, broken-stream recovery, pipeline moves/splits, and reprocessing history without losing data or duplicating gold rows.
 >
-> **🚨 Catching format or schema changes? → [Drift Monitoring guide](docs/sailfish_features/drift-monitoring.md)** — one lakehouse-wide monitor (SDP pipeline or SSS job) + SQL alerts and a dashboard that flag new file shapes, payload formats, keys, null-rate jumps, and silent feeds across every bronze, silver, and OCSF gold table.
+> **🚨 Catching format or schema changes? → [Drift Monitoring guide](docs/sailfish_features/drift-monitoring.md)** — one lakehouse-wide monitor (SDP pipeline or SSS job) + SQL alerts and a dashboard that flag quarantined (contract-failing) rows, new file shapes, payload formats, keys, null-rate jumps, and silent feeds across every bronze, silver, and OCSF gold table.
 
 ---
 

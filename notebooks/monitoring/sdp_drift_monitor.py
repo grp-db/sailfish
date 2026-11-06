@@ -89,4 +89,4 @@ for _t in targets:
     register(_t)
 print(f"drift monitor (SDP): {len(targets)} tables -> {len(targets)} flows "
       f"(bronze {sum(t['layer'] == 'bronze' for t in targets)}, silver {sum(t['layer'] == 'silver' for t in targets)}, "
-      f"gold {sum(t['layer'] == 'gold' for t in targets)})")
+      f"quarantine {sum(t['layer'] == 'quarantine' for t in targets)}, gold {sum(t['layer'] == 'gold' for t in targets)})")

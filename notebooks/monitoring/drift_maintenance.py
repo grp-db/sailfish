@@ -10,7 +10,7 @@
 # MAGIC
 # MAGIC - `step = setup`: creates the ops schema and every profile table. The SDP schedule job runs this
 # MAGIC   **before** the pipeline, so the pipeline's sinks always have tables to write to.
-# MAGIC - `step = refresh` (default): setup, then (re)creates the 12 `alert_*` views, snapshots files that
+# MAGIC - `step = refresh` (default): setup, then (re)creates the 13 `alert_*` check views and the 4 `alert_group_*` views the SQL alerts read, snapshots files that
 # MAGIC   produced zero bronze rows, and applies retention.
 # MAGIC
 # MAGIC Every view returns **one row**: `findings` (alert when `> 0`) and `detail` (what changed).

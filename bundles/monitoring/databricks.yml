@@ -8,7 +8,8 @@
 #         refreshes the alert_* views (notebooks/monitoring/drift_maintenance.py);
 #       - SSS (resources/sss.yml): an hourly serverless job (notebooks/monitoring/sss_drift_monitor.py)
 #         that does the same with Structured Streaming and a checkpoint Volume;
-#   • one SQL alert per view (resources/monitoring.yml), firing when findings > 0;
+#   • 4 SQL alerts, one per check group: pollution, parse quality, flow, info (resources/monitoring.yml),
+#     firing when findings > 0;
 #   • the "Sailfish - Drift Monitoring" AI/BI dashboard over the same tables
 #     (notebooks/monitoring/drift_monitoring.lvdash.json).
 #

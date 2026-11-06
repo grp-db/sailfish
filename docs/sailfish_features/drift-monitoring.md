@@ -84,8 +84,18 @@ Notes:
 
 ## Alerts
 
+There are **13 checks**, each a view returning one row (`findings`, `detail`). They're grouped into **4 SQL alerts**, so you get one email stream per kind of problem, with each detail line tagged `[check]`:
+
+| SQL alert | Group view | Checks |
+|---|---|---|
+| **Pollution**: bad data arriving | `alert_group_pollution` | quarantine rows, new content kind, new file shape, new keys, zero-row files |
+| **Parse quality**: parsers or mappings going blind | `alert_group_parse_quality` | missing keys, bronze parse quality, null-rate jump, gold quality |
+| **Flow**: feeds stopping, flooding, or losing rows | `alert_group_flow` | feed volume, layer ratio shift |
+| **Info**: expected after a deploy | `alert_group_info` | new class_uid, new log_version |
+
 | View | Fires when | Baseline |
 |---|---|---|
+| `alert_quarantine_rows` | any rows landed in a `*_quarantine` table (failed the preset's [record contract](../../.agents/skills/sailfish/references/3-silver-patterns.md#record-contracts-and-quarantine-mixed-deliveries)); detail shows rows, share of bronze, content kind and a sample file | current (24 h) |
 | `alert_bronze_new_file_shape` | a (dir, name, ext) shape appears that the table/sourcetype hasn't seen | 30 d |
 | `alert_bronze_new_content_kind` | a new content kind appears (e.g. `json_in_csv`) | 30 d |
 | `alert_bronze_new_keys` | new top-level keys in ≥ 10 sampled rows | 30 d |
@@ -98,6 +108,8 @@ Notes:
 | `alert_gold_quality` | unknown activity/status/severity, empty observables, or future time rate rises ≥ 5 pts; any `type_uid` mismatch, null `time` or null `dsl_id` | 7 d |
 | `alert_gold_new_class_uid` | a `log_name` writes a new `class_uid` to a gold table (wrong target class) | 30 d |
 | `alert_gold_new_log_version` | a new `metadata.log_version` appears (informational: confirms a deploy) | 30 d |
+
+Quarantine tables (`*_quarantine`, a silver-layer table with `preserve: true`) are discovered automatically whenever silver is monitored. They're profiled for row count, content kind and sample file only, and left out of the volume check (a quarantine emptying out is good news, not a silent feed).
 
 "Never seen before" checks skip groups with no baseline, so a brand-new pipeline doesn't fire on its first day. All thresholds are in the notebook's **Thresholds** cell, and views are recreated each run.
 

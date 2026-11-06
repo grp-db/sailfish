@@ -83,9 +83,9 @@ targets = dc.discover(spark, OPS, CATALOGS, LAYERS,
                       dbutils.widgets.get("silver_table_regex").strip(),
                       dbutils.widgets.get("exclude_table_regex").strip() or None)
 print(f"ops_schema={OPS}  checkpoint_root={CHECKPOINT_ROOT}  layers={sorted(LAYERS)}  catalogs={CATALOGS or 'ALL'}")
-for layer in ("bronze", "silver", "gold"):
+for layer in ("bronze", "silver", "quarantine", "gold"):
     names = sorted(t["name"] for t in targets if t["layer"] == layer)
-    print(f"{layer:6s} {len(names):3d}  " + ", ".join(names))
+    print(f"{layer:10s} {len(names):3d}  " + ", ".join(names))
 
 # COMMAND ----------
 

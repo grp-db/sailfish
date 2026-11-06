@@ -7,6 +7,8 @@
         "SELECT check_name, layer, findings, IF(findings > 0, 1, 0) AS firing,\n",
         "       IF(findings > 0, 'FIRING', 'OK') AS status, detail\n",
         "FROM (\n",
+        "  SELECT 'Quarantined rows (contract failed)' AS check_name, 'silver' AS layer, findings, detail FROM alert_quarantine_rows\n",
+        "  UNION ALL\n",
         "  SELECT 'New file shape' AS check_name, 'bronze' AS layer, findings, detail FROM alert_bronze_new_file_shape\n",
         "  UNION ALL\n",
         "  SELECT 'New content kind' AS check_name, 'bronze' AS layer, findings, detail FROM alert_bronze_new_content_kind\n",

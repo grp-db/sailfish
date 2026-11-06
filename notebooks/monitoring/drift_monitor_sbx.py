@@ -14,7 +14,7 @@
 # MAGIC
 # MAGIC | Feed | Story | Expected |
 # MAGIC |---|---|---|
-# MAGIC | `demo_vpc` | headerless CSV for 8 days; 12 h ago the provider switches to Firehose JSON-in-CSV (new file shape, new/missing keys, time fallback, 5× volume); silver starts dropping half the rows and loses IPs; gold maps to a new class / version with unknown activity and some bad `type_uid` | fires every check |
+# MAGIC | `demo_vpc` | headerless CSV for 8 days; 12 h ago the provider switches to Firehose JSON-in-CSV (new file shape, new/missing keys, time fallback, 5× volume); silver starts dropping half the rows and loses IPs, and the other half of the JSON rows fail the record contract into `demo_vpc_quarantine`; gold maps to a new class / version with unknown activity and some bad `type_uid` | fires every check, including `alert_quarantine_rows` (`json_in_csv`), and all 4 group alerts |
 # MAGIC | `demo_silent` | steady, stops 10 h ago | `alert_feed_volume` = silent (bronze, silver, gold) |
 # MAGIC | `demo_okta` | steady JSON for 8 days | **nothing** |
 # MAGIC | `demo_young` | steady, only 30 h old, high volume | **nothing** (no false "spike" on a young feed) |
@@ -151,6 +151,14 @@ for f in FEEDS:
              'ACCEPT' AS action, CAST(i * 10 AS STRING) AS bytes, drifted, i
       FROM {DEMO}.`{feed}_bronze` WHERE NOT drifted OR i % 2 = 0""")
 
+    # Quarantine (the record-contract pattern, see 3-silver-patterns.md): the drifted rows that silver
+    # rejected, kept whole. Only feeds that drift have one; an empty quarantine must stay silent.
+    if f["drift"] is not None:
+        spark.sql(f"""
+          CREATE TABLE {DEMO}.`{feed}_quarantine` AS
+          SELECT dsl_id, time, date, source, sourcetype, data, _metadata, processed_time
+          FROM {DEMO}.`{feed}_bronze` WHERE drifted AND i % 2 = 1""")
+
     # Gold: OCSF base columns, raw_data exactly as the presets build it (VARIANT holding a JSON string).
     gold_pt = "current_timestamp()" if f.get("regold") else "processed_time + INTERVAL 2 MINUTES"
     spark.sql(f"""
@@ -259,6 +267,12 @@ EXPECT = {
     "alert_gold_quality":            ["demo_vpc", "activity_id unknown", "type_uid"],
     "alert_gold_new_class_uid":      ["demo_vpc", "4002"],
     "alert_gold_new_log_version":    ["demo_vpc", "1.4"],
+    "alert_quarantine_rows":         ["demo_vpc_quarantine", "json_in_csv"],
+    # The 4 group views the SQL alerts read: each must carry its member checks' tagged detail.
+    "alert_group_pollution":         ["[quarantine_rows]", "[bronze_new_content_kind]", "[bronze_new_keys]"],
+    "alert_group_parse_quality":     ["[null_rate_jump]", "[gold_quality]", "[bronze_parse_quality]"],
+    "alert_group_flow":              ["[feed_volume]", "[layer_ratio_shift]"],
+    "alert_group_info":              ["[gold_new_class_uid]", "[gold_new_log_version]"],
 }
 CONTROLS = ["demo_okta", "demo_young", "demo_reprocessed"]   # must never appear in any detail
 
@@ -273,7 +287,7 @@ for view, needles in EXPECT.items():
     if not needles and findings:
         problems.append(f"fired unexpectedly ({findings})")
     problems += [f"control '{c}' fired" for c in CONTROLS if c in detail]
-    if view != "alert_feed_volume" and "demo_silent" in detail:
+    if view not in ("alert_feed_volume", "alert_group_flow") and "demo_silent" in detail:
         problems.append("control 'demo_silent' fired")
     status = "PASS" if not problems else "FAIL"
     results.append((view, status, findings, "; ".join(problems), detail[:400]))

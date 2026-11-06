@@ -150,7 +150,7 @@ Two lakehouse-wide bundles sit outside `examples/`, one per workspace rather tha
 
 | Path | Deploys |
 |---|---|
-| `monitoring/` | drift monitor job, 12 SQL alerts, and the drift monitoring dashboard ([guide](../docs/sailfish_features/drift-monitoring.md)) |
+| `monitoring/` | drift monitor (SDP pipeline or SSS job), 4 grouped SQL alerts (pollution / parse quality / flow / info), and the drift monitoring dashboard ([guide](../docs/sailfish_features/drift-monitoring.md)) |
 | `dashboards/` | the six OCSF security dashboards from `notebooks/sql_dashboards/`, pointed at your gold tables by `gold_catalog` / `gold_database` (default `sailfish` / `ocsf`) |
 
 ---
@@ -187,7 +187,7 @@ databricks bundle summary  -t dev        # prints each dashboard's URL
 
 ### Drift monitoring dashboard (`bundles/monitoring/`)
 
-The dashboard comes with the drift monitor, so deploying it also creates the profiling pipeline (or job) and the 12 SQL alerts. Full setup is in the [Drift Monitoring guide](../docs/sailfish_features/drift-monitoring.md#deploy).
+The dashboard comes with the drift monitor, so deploying it also creates the profiling pipeline (or job) and the 4 grouped SQL alerts. Full setup is in the [Drift Monitoring guide](../docs/sailfish_features/drift-monitoring.md#deploy).
 
 | Variable | Required | Default | Set it to |
 |---|---|---|---|
