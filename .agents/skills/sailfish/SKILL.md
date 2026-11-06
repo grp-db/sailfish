@@ -194,7 +194,9 @@ Always use `utils.unreferencedColumns.preserve: true` to pass unmapped columns t
 
 **Do NOT re-declare bronze columns in silver `fields:`** — `preserve: true` carries all bronze columns forward automatically. Listing `time`, `date`, `source`, `sourcetype`, `processed_time`, `_metadata`, `dsl_id`, `data`, or `value` in silver produces duplicate columns. Silver `fields:` should contain only columns that are *extracted or derived* from the bronze payload (e.g. parsed fields from `data`/`value`).
 
-See [references/3-silver-patterns.md](references/3-silver-patterns.md) for extraction patterns, type casting rules, REGEXP_EXTRACT gotchas, and multiple-transform routing.
+**Record contract + quarantine** — landing zones without a data contract deliver other formats and log types into the same path (often with no file extension), and VARIANT bronze absorbs them silently. Give the main silver transform a contract `filter` that positively identifies valid records of this log type by **content** (`coalesce(<contract>, false)`), and add a `<name>_quarantine` transform with `NOT coalesce(<contract>, false)` + `preserve: true` so rejected rows are kept whole, never reach gold, and can be alerted on. Reference: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
+
+See [references/3-silver-patterns.md](references/3-silver-patterns.md) for extraction patterns, type casting rules, REGEXP_EXTRACT gotchas, multiple-transform routing, and record contracts / quarantine (including sorting a mixed feed).
 
 ---
 
@@ -252,7 +254,7 @@ See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full co
 |------|----------|
 | [references/1-preset-structure.md](references/1-preset-structure.md) | Complete annotated YAML structure with all options |
 | [references/2-bronze-patterns.md](references/2-bronze-patterns.md) | Timestamp patterns, multi-pass preTransform, lookup order of ops |
-| [references/3-silver-patterns.md](references/3-silver-patterns.md) | try_variant_get, REGEXP_EXTRACT, TRY_CAST rules, multiple transforms |
+| [references/3-silver-patterns.md](references/3-silver-patterns.md) | try_variant_get, REGEXP_EXTRACT, TRY_CAST rules, multiple transforms, record contracts + quarantine |
 | [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) | OCSF table catalog, required fields, enum values, endpoint patterns |
 | [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 25 OCSF tables |
 | [references/6-gold-expressions.md](references/6-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
@@ -337,6 +339,7 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-n
 
 - **Identity block is required on every preset** — `name`, `title`, `description`, and `author` must all appear at the top of `preset.yaml`. Attribution (`author`) is not optional.
 - **`loadAsSingleVariant: true`** — JSON or CSV sources. Stores the entire record as VARIANT in `data`; silver uses `try_variant_get`. For CSV **with a header**, keys are the header column names — useful when the column set is user-configurable (e.g. AWS VPC Flow Logs v2–v10). For CSV **without a header** (`header: "false"`), keys are positional `_c0, _c1, …` — use this for fixed-order delimited *text* logs (e.g. AWS ALB access logs; silver reads `try_variant_get(data, "$['_c0']", ...)`); see ref 2. Never use for text/syslog you intend to regex from `value` — the `value` column won't exist.
+- **Contract + quarantine on feeds you don't control** — a silver contract `filter` alone silently drops rejects; pair it with a `<name>_quarantine` transform, and wrap the contract in `coalesce(…, false)` in both or NULL rows vanish from both tables
 - **`"on"` must be quoted** in YAML — unquoted `on` is parsed as boolean `True`
 - **Double backslashes in regex** — YAML unquoted strings and `|` block scalars: `\\d`, `\\S`, `\\w`. Avoid double-quoted YAML strings for regex (requires `\\\\d`)
 - **`TRY_CAST` for string→type conversions** — returns NULL on failure; use plain `CAST` only for safe conversions (literals, int→string)
