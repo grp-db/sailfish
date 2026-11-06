@@ -126,17 +126,17 @@ for f in FEEDS:
                  "concat('s3://demo-bucket/AWSLogs/123456789012/vpcflowlogs/us-east-1/', date_format(processed_time, 'yyyy/MM/dd'), "
                  "  '/123456789012_vpcflowlogs_us-east-1_fl-0abc1234_', date_format(processed_time, 'yyyyMMdd'), 'T', "
                  "  date_format(processed_time, 'HH'), '00Z_', md5(concat('" + feed + "', h)), '.log.gz'))")
-        time = "IF(drifted, processed_time, processed_time - INTERVAL 3 MINUTES)"
+        time_expr = "IF(drifted, processed_time, processed_time - INTERVAL 3 MINUTES)"
     else:
         data = f"parse_json(to_json({JSON_EVT}))"
         fpath = (f"concat('s3://demo-bucket/{feed}/', date_format(processed_time, 'yyyy/MM/dd/HH'), "
                  f"'/events_', md5(concat('{feed}', h)), '.json')")
-        time = "processed_time - INTERVAL 3 MINUTES"
+        time_expr = "processed_time - INTERVAL 3 MINUTES"
 
     # Bronze: same columns the engine produces.
     spark.sql(f"""
       CREATE TABLE {DEMO}.`{feed}_bronze` AS
-      SELECT uuid() AS dsl_id, {time} AS time, to_date({time}) AS date, 's3' AS source, '{feed}' AS sourcetype,
+      SELECT uuid() AS dsl_id, {time_expr} AS time, to_date({time_expr}) AS date, 's3' AS source, '{feed}' AS sourcetype,
              {data} AS data,
              named_struct('file_path', {fpath}, 'file_name', regexp_extract({fpath}, '[^/]+$', 0),
                           'file_size', CAST(1024 AS BIGINT),
