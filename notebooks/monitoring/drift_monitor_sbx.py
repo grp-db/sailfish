@@ -76,10 +76,8 @@ def delete_sbx_pipelines():
 
 # A previous SDP sandbox pipeline holds checkpoints for tables this run recreates: delete it.
 delete_sbx_pipelines()
-try:
-    dbutils.fs.rm(CKPT_ROOT, True)
-except Exception:
-    pass
+# No separate checkpoint delete: dropping the ops schema CASCADE removes its checkpoint Volume,
+# and a fresh Volume is created below (an rm on a missing schema only printed SCHEMA_NOT_FOUND).
 spark.sql(f"DROP SCHEMA IF EXISTS `{CAT}`.`{OPS_SCH}` CASCADE")
 spark.sql(f"DROP SCHEMA IF EXISTS {DEMO} CASCADE")
 spark.sql(f"CREATE SCHEMA {DEMO}")
