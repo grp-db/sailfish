@@ -134,7 +134,7 @@ resources:
   dashboards:
     sailfish_drift_dashboard:
       display_name: "[${bundle.target}] Sailfish - Drift Monitoring"
-      file_path: ../../../notebooks/sql_dashboards/drift_monitoring.lvdash.json
+      file_path: ../../../notebooks/monitoring/drift_monitoring.lvdash.json
       warehouse_id: ${var.warehouse_id}
       embed_credentials: false     # viewers query with their own identity
       # Dashboard queries use bare table names; these supply the ops catalog/schema.

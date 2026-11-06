@@ -10,7 +10,7 @@
 #         that does the same with Structured Streaming and a checkpoint Volume;
 #   • one SQL alert per view (resources/monitoring.yml), firing when findings > 0;
 #   • the "Sailfish - Drift Monitoring" AI/BI dashboard over the same tables
-#     (notebooks/sql_dashboards/drift_monitoring.lvdash.json).
+#     (notebooks/monitoring/drift_monitoring.lvdash.json).
 #
 # Guide: docs/sailfish_features/drift-monitoring.md
 #
@@ -48,8 +48,7 @@ include:
 sync:
   paths:
     - .
-    - ../../notebooks/monitoring
-    - ../../notebooks/sql_dashboards
+    - ../../notebooks/monitoring          # engines, shared lib, maintenance, drift dashboard
 
 variables:
   repo_path:
@@ -71,7 +70,7 @@ variables:
     default: "ops"
 
   checkpoint_root:
-    description: "Volume path for the per-table profile stream checkpoints (created if missing). Update it when you change ops_catalog / ops_schema_name."
+    description: "SSS engine only (ignored by SDP, which manages its own checkpoints): Volume path for the per-table profile stream checkpoints (created if missing). Update it when you change ops_catalog / ops_schema_name."
     default: "/Volumes/sailfish/ops/checkpoints/drift_monitor"
 
   unloaded_files_exclude_regex:
@@ -109,10 +108,10 @@ targets:
       # warehouse_id: ""                # required
       # alert_email: ""                 # required
       # catalogs: ""                    # catalogs to scan; blank = all visible
-      # ops_catalog: ""                 # optional (default sailfish); if changed, change checkpoint_root too
+      # ops_catalog: ""                 # optional (default sailfish); if changed, change checkpoint_root too (SSS)
       # Per-user ops schema and checkpoints in dev, like the pipeline bundles:
       ops_schema_name: "${workspace.current_user.short_name}"
-      checkpoint_root: "/Volumes/sailfish/${workspace.current_user.short_name}/checkpoints/drift_monitor"
+      checkpoint_root: "/Volumes/sailfish/${workspace.current_user.short_name}/checkpoints/drift_monitor"   # SSS only
       alert_pause_status: PAUSED
 
   stg:
@@ -131,7 +130,7 @@ targets:
       # catalogs: ""                    # catalogs to scan; blank = all visible
       # ops_catalog: ""                 # optional (default sailfish): ops location, change all three together
       # ops_schema_name: ""             # optional (default ops)
-      # checkpoint_root: ""             # optional (default /Volumes/sailfish/ops/checkpoints/drift_monitor)
+      # checkpoint_root: ""             # SSS only (default /Volumes/sailfish/ops/checkpoints/drift_monitor)
       alert_pause_status: PAUSED        # unpause together with the trigger
 
   prd:
@@ -150,4 +149,4 @@ targets:
     #   catalogs: ""                    # catalogs to scan; blank = all visible
     #   ops_catalog: ""                 # optional (default sailfish): ops location, change all three together
     #   ops_schema_name: ""             # optional (default ops)
-    #   checkpoint_root: ""             # optional (default /Volumes/sailfish/ops/checkpoints/drift_monitor)
+    #   checkpoint_root: ""             # SSS only (default /Volumes/sailfish/ops/checkpoints/drift_monitor)
