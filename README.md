@@ -21,6 +21,8 @@
 >
 > **🔁 Resetting or reprocessing a pipeline? → [Checkpoint Management guide](docs/sailfish_features/checkpoint-management.md)** — resets, broken-stream recovery, pipeline moves/splits, and reprocessing history without losing data or duplicating gold rows.
 >
+> **🛂 Keeping data pollution out of silver and gold? → [Schema Guardrails guide](docs/sailfish_features/schema-guardrails.md)** — per-preset record contracts and quarantine tables that stop other formats, other log types, and mis-parsed rows (from feeds with no data contract) at the bronze → silver hop, with ready-made contracts for JSON, CSV, Avro, and syslog.
+>
 > **🚨 Catching format or schema changes? → [Drift Monitoring guide](docs/sailfish_features/drift-monitoring.md)** — one lakehouse-wide monitor (SDP pipeline or SSS job) + SQL alerts and a dashboard that flag quarantined (contract-failing) rows, new file shapes, payload formats, keys, null-rate jumps, and silent feeds across every bronze, silver, and OCSF gold table.
 
 ---
@@ -77,7 +79,7 @@ sailfish/
 │   ├── delta_lake/   #   Delta Lake maintenance utilities (ALTER TABLE, DDL backfill)
 │   ├── monitoring/   #   drift monitor: detects format/schema/parse changes across bronze/silver/gold (SDP or SSS)
 │   ├── sql_queries/  #   OCSF detection & hunting queries (auth, network, IAM, findings, threat)
-│   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes + drift monitoring
+│   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes
 ├── ocsf/             # OCSF field templates (25 event classes + extensions)
 ├── docs/             # Guides: getting started, best practices, architecture, advanced config, checkpoints
 │   └── schemas/      #   OCSF gold table schemas — single source of truth for the DDL

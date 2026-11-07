@@ -79,7 +79,7 @@ Every file must match exactly one glob (else files are dropped or double-ingeste
 
 ### 1.4 When the landing zone can't be trusted (undeclared deliveries)
 
-Collectors and providers change things without notice: a VPC flow feed built for headerless CSV starts receiving CloudWatch Logs JSON envelopes; a second log type is dropped into a path meant for one; files arrive with **no extension**. Bronze stores the payload as VARIANT, so **nothing fails**. The wrong rows flow through silver and pollute the OCSF gold tables. Defend on three levels:
+Collectors and providers change things without notice (and reader options won't catch it: parser modes and file extensions make no difference, see [Schema Guardrails](sailfish_features/schema-guardrails.md#the-problem)): a VPC flow feed built for headerless CSV starts receiving CloudWatch Logs JSON envelopes; a second log type is dropped into a path meant for one; files arrive with **no extension**. Bronze stores the payload as VARIANT, so **nothing fails**. The wrong rows flow through silver and pollute the OCSF gold tables. Defend on three levels:
 
 1. **Ask for a delivery contract** (minimum: one per feed, in writing). It should cover:
    - the file format and compression;
@@ -90,7 +90,7 @@ Collectors and providers change things without notice: a VPC flow feed built for
 
    It turns "the data looks weird" into "the provider broke the contract", which gets fixed.
 2. **One prefix per source × format × delivery method.** E.g. `.../raw/aws/vpc_flowlogs/s3_text/` vs `.../raw/aws/vpc_flowlogs/cloudwatch_firehose/`, each mapped to one preset (1.1). A mixed prefix is then a provider bug, not a parsing problem.
-3. **Enforce a record contract in every preset, and quarantine what fails** (4.4). Each preset positively identifies valid records of its log type by **content** (not filename), routes failures whole to `<name>_quarantine`, and alerts on any quarantined rows. This keeps silver and gold clean whatever arrives, and keeps the bad rows for triage or replay into the right pipeline. Pattern: [Record Contracts and Quarantine](../.agents/skills/sailfish/references/3-silver-patterns.md#record-contracts-and-quarantine-mixed-deliveries); reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
+3. **Enforce a record contract in every preset, and quarantine what fails** (4.4). Each preset positively identifies valid records of its log type by **content** (not filename), routes failures whole to `<name>_quarantine`, and alerts on any quarantined rows. This keeps silver and gold clean whatever arrives, and keeps the bad rows for triage or replay into the right pipeline. For JSON feeds the contract must require the log type's keys: a CSV line read by the JSON reader silently becomes `data = 2` (in every parser mode, verified), so `data IS NOT NULL` is not a contract. Guide: [Schema Guardrails](sailfish_features/schema-guardrails.md); reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
 
 Detect changes at arrival with the [drift monitor](sailfish_features/drift-monitoring.md). It flags a new payload format (e.g. `json_in_csv`), a new file-name shape (works without extensions), new or missing keys, and quarantine growth, typically within the hour.
 
@@ -206,7 +206,7 @@ The above gets logs in and organized; these keep the lakehouse trustworthy — t
 
 ### 4.4 Never silently lose data
 - Gold `filter`s drop non-matching rows with **no dead-letter**. Preserve the raw payload in bronze VARIANT and use the OCSF `unmapped` field, so you can re-map later without re-ingesting. ([unmapped](../.agents/skills/sailfish/references/8-preset-patterns.md))
-- **Quarantine, don't drop, at silver.** A silver contract `filter` alone silently discards non-matching rows. Pair it with a `<name>_quarantine` transform (`NOT coalesce(<contract>, false)`, `preserve: true`) so every rejected row is kept whole and countable. Wrap the contract in `coalesce(…, false)` in both, or NULL rows fall out of both tables. ([pattern](../.agents/skills/sailfish/references/3-silver-patterns.md#record-contracts-and-quarantine-mixed-deliveries))
+- **Quarantine, don't drop, at silver.** A silver contract `filter` alone silently discards non-matching rows. Pair it with a `<name>_quarantine` transform (`NOT coalesce(<contract>, false)`, `preserve: true`) so every rejected row is kept whole and countable. Wrap the contract in `coalesce(…, false)` in both, or NULL rows fall out of both tables. ([guide](sailfish_features/schema-guardrails.md))
 
 ### 4.5 Data quality & observability
 - **Alert on silent feeds** — a source that stops delivering is a blind spot that fails quietly. Monitor per-source event counts and freshness (max `time` / `processed_time`).

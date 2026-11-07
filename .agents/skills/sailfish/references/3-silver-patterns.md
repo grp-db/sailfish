@@ -262,72 +262,16 @@ event types and you just need different OCSF classifications.
 
 ## Record Contracts and Quarantine (mixed deliveries)
 
-Bronze stores the raw payload as VARIANT, so it **absorbs anything**: a CSV feed that starts
-receiving JSON, a second log type dropped into the same landing path, files with no extension.
-Nothing fails; bad rows just flow into silver and pollute gold. Without an upstream data contract,
-the preset must carry its own:
+Feeds you don't control get other formats and log types delivered into the same path, and VARIANT
+bronze absorbs them silently (a CSV line read by the JSON reader becomes `data = 2`, in every parser
+mode). Every such preset needs a **record contract** in the main silver `filter`
+(`coalesce(<contract>, false)`) and a `<name>_quarantine` transform (`NOT coalesce(<contract>, false)`,
+`preserve: true`, no `fields`). For JSON the contract requires the log type's keys, never just
+`data IS NOT NULL`.
 
-1. **Contract** — a silver `filter` that positively identifies a valid record of *this* log type
-   from its content (never from the file name or extension).
-2. **Quarantine** — a second silver transform with `NOT (contract)` and `preserve: true` that keeps
-   every failing row whole (`data`/`value`, `_metadata`, `time`, …) in `<name>_quarantine`. Nothing
-   in it reaches gold. Alert on any rows (the drift monitor picks up `*_quarantine` tables
-   automatically).
-
-```yaml
-silver:
-  transform:
-    - name: aws_vpc_flowlogs_silver
-      clusterBy: [time]
-      filter: >-
-        coalesce(<contract>, false)
-      fields: [...]
-      utils: { unreferencedColumns: { preserve: true } }
-
-    - name: aws_vpc_flowlogs_quarantine        # no fields: the whole bronze row is kept
-      clusterBy: [time]
-      filter: >-
-        NOT coalesce(<contract>, false)
-      utils: { unreferencedColumns: { preserve: true } }
-```
-
-**Rules**
-- **Wrap the contract in `coalesce(…, false)` in both copies.** A contract that evaluates to NULL
-  (e.g. `RLIKE` on a missing key) fails both `contract` and `NOT contract`, so the row would vanish
-  from silver *and* quarantine. Keep the two copies identical (comment that they must match).
-- **Judge content, not names.** Landing files often have no extension, and one path can carry
-  several formats. `filter` runs on the bronze columns, before `fields`, so test `data` / `value`.
-- **Identify positively, from fields unique to the log type.** "Has the fields this log type always
-  has", not "doesn't look like X" — you can't enumerate every kind of junk upstream will send.
-
-| Log type | Contract sketch |
-|---|---|
-| VPC flow, CSV (`_c0` / `$.version`) | version numeric (see `pipelines/examples/aws/vpc_flowlogs/preset.yaml`) |
-| CloudWatch Logs subscription envelope | `logEvents` and `messageType` present |
-| CloudTrail | `eventVersion`, `eventSource`, `eventName` present |
-| Okta System Log | `eventType`, `uuid`, `published` present |
-| Syslog text (`value`) | `value RLIKE '^<[0-9]{1,3}>'` (PRI header) |
-
-**Sorting a mixed feed ("assorted candy").** When one landing path legitimately carries several log
-types *in the same file format*, give each type its own contract and silver transform, each feeding
-its own gold, and quarantine whatever matches none of them:
-
-```yaml
-    - name: feed_type_a_silver
-      filter: coalesce(<contract_a>, false)
-    - name: feed_type_b_silver
-      filter: coalesce(<contract_b>, false) AND NOT coalesce(<contract_a>, false)   # first match wins
-    - name: feed_quarantine
-      filter: NOT coalesce(<contract_a>, false) AND NOT coalesce(<contract_b>, false)
-```
-
-**Mixed file formats in one path** (CSV and JSON) can't be fully sorted in silver. The bronze reader
-is chosen per input path, and a CSV reader mangles JSON lines (and vice versa). The contract still
-**protects** silver and gold, because mis-read rows fail it and land in quarantine. To actually
-*parse* both formats, either read the path as `format: text` and classify each line in bronze, or
-have a second preset (with the matching reader) read the same path, each keeping only its own
-records via its contract. Fixing it upstream (one landing prefix per source × format × delivery
-method) is better still; see the landing-zone checklist in `docs/best-practices.md`.
+Full pattern, verified reader behavior, ready-to-paste contracts per format (JSON, CSV with/without
+header, Avro, text/syslog), sorting a mixed feed, and operating the quarantine:
+**[10-schema-guardrails.md](10-schema-guardrails.md)**.
 
 ---
 

@@ -13,7 +13,7 @@ Sailfish *(Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure
 - `bundles/` — Declarative Automation Bundle definitions for deployment
 - `ocsf/` — Ready-made OCSF field lists for all 25 event classes; `extensions/` subfolder for customer DDL extensions
 - `docs/getting-started.md`, `docs/best-practices.md` — onboarding walkthrough and preset best-practices guide
-- `docs/sailfish_features/` — Architecture overview, advanced deployment configuration, and checkpoint management (resets, broken-flow recovery, reprocessing), and drift monitoring (format/schema change alerts)
+- `docs/sailfish_features/` — Architecture overview, advanced deployment configuration, and checkpoint management (resets, broken-flow recovery, reprocessing), drift monitoring (format/schema change alerts), and schema guardrails (record contracts + quarantine)
 - `docs/schemas/` — **Single source of truth** for the 25 OCSF gold table schemas (one `.md` per class + README); spliced into the DDL notebook by `vault/schema_lib.py`
 - `docs/ocsf_ddl_fields/` — DDL and field reference for common OCSF structs (metadata, endpoint, ids, cloud, connection_info, traffic, enrichments, IAM)
 - `notebooks/explorer/` — Interactive preset development and testing (`preset_explorer.py`)
@@ -22,7 +22,7 @@ Sailfish *(Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure
 - `notebooks/monitoring/` — Lakehouse-wide drift monitor: profiling engine SDP (`sdp_drift_monitor.py`, default) or SSS (`sss_drift_monitor.py`), shared code in `drift_lib.py`, alert views in `drift_maintenance.py`: discovers all bronze/silver/gold tables, profiles them incrementally, and creates `alert_*` views; deployed with SQL alerts and the drift dashboard (`notebooks/monitoring/drift_monitoring.lvdash.json`) by `bundles/monitoring/`; `bundles/dashboards/` deploys the six OCSF dashboards
 - `notebooks/ddl/` — OCSF table DDL and customer DDL extension support (`create_ocsf_tables.py`); the DDL is generated from `docs/schemas/` — edit the schema docs, not the notebook directly
 - `vault/` — Preset validators, template sync scripts, source-lookup utilities, internal guides, and `schema_lib.py` (schema governance: `sync` splices `docs/schemas/` into the DDL notebook, `check` verifies they stay in sync in CI)
-- `.agents/skills/sailfish/` — AI skill bundle (SKILL.md + 9 reference files) covering all aspects of preset development
+- `.agents/skills/sailfish/` — AI skill bundle (SKILL.md + 10 reference files) covering all aspects of preset development
 - `raw_logs/` — Sample log files for testing presets
 
 ## Working on Presets
@@ -50,5 +50,5 @@ Start by copying the closest matching preset from `pipelines/starters/` as a bas
 - **`try_variant_get` over `data:field::TYPE` shorthand** — `::TYPE` fails silently on type mismatch; always use `try_variant_get(data, '$.field', 'TYPE')` for JSON extraction
 - **`to_variant_object()` for `unmapped`** — preferred over `CAST(to_json(...) AS VARIANT)`; produces native VARIANT without JSON round-trip
 - **`"on"` must be quoted in YAML** for lookup join conditions — unquoted `on` is parsed as boolean `True` and breaks the join config
-- **Record contract + quarantine for feeds you don't control** — VARIANT bronze silently absorbs other formats / log types delivered into the same path (files often lack extensions). The main silver transform's `filter` positively identifies this log type by content (`coalesce(<contract>, false)`); a `<name>_quarantine` transform with `NOT coalesce(<contract>, false)` + `preserve: true` keeps every reject whole and out of gold. See the sailfish skill's silver patterns and `pipelines/examples/aws/vpc_flowlogs/preset.yaml`
+- **Record contract + quarantine for feeds you don't control** — VARIANT bronze silently absorbs other formats / log types delivered into the same path (files often lack extensions). The main silver transform's `filter` positively identifies this log type by content (`coalesce(<contract>, false)`); a `<name>_quarantine` transform with `NOT coalesce(<contract>, false)` + `preserve: true` keeps every reject whole and out of gold. For JSON, require the log type's keys — never just `data IS NOT NULL` (a CSV line read as JSON becomes `data = 2`). See `.agents/skills/sailfish/references/10-schema-guardrails.md`, `docs/sailfish_features/schema-guardrails.md`, and `pipelines/examples/aws/vpc_flowlogs/preset.yaml`
 - **Double backslashes in regex** — use `\\d`, `\\w`, `\\S` in YAML unquoted strings and `|` block scalars; avoid double-quoted YAML strings for regex patterns
