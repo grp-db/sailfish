@@ -304,6 +304,40 @@ results.append(("mechanism: gold file-time bucketing", "PASS" if ok else "FAIL",
 if not ok:
     failed.append("gold file-time bucketing")
 
+# Controls must actually have been profiled, or "never appears in any detail" proves nothing.
+for c in CONTROLS:
+    n = layer_rows("bronze", f"{c}_bronze")
+    results.append((f"control profiled: {c}", "PASS" if n > 0 else "FAIL", n,
+                    "" if n > 0 else "no bronze rows profiled (discovery / scope regression?)", ""))
+    if n == 0:
+        failed.append(f"control {c} not profiled")
+
+# Mechanism: per-file random ids in file names (CloudTrail's UniqueString, ALB's random string) collapse
+# to one shape per producer, so alert_bronze_new_file_shape doesn't fire on every new file.
+from pyspark.sql import functions as F
+
+import drift_lib as dc
+_names = [
+    ("cloudtrail", "111122223333_CloudTrail_us-east-2_20150801T0210Z_Mu0KsOhtH1ar15ZZ.json.gz"),
+    ("cloudtrail", "111122223333_CloudTrail_us-east-2_20150801T0215Z_X2pLqT8vZ0aB4cDe.json.gz"),
+    ("cloudtrail", "111122223333_CloudTrail_us-east-2_20150801T0220Z_7hGtKq0PzR3sW9yU.json.gz"),
+    ("alb", "123456789012_elasticloadbalancing_us-east-2_app.my-lb.1234567890abcdef_20140215T2340Z_172.160.001.192_20sg8hgm.log.gz"),
+    ("alb", "123456789012_elasticloadbalancing_us-east-2_app.my-lb.1234567890abcdef_20140215T2345Z_172.160.001.192_5ux7wqab.log.gz"),
+    ("alb", "123456789012_elasticloadbalancing_us-east-2_app.my-lb.1234567890abcdef_20140215T2350Z_172.160.001.192_abcdwxyz.log.gz"),
+    ("vpc", "123456789012_vpcflowlogs_us-east-1_fl-1234abcd_20180620T1620Z_fe123456.log.gz"),
+    ("vpc", "123456789012_vpcflowlogs_us-east-1_fl-1234abcd_20180620T1625Z_0a1b2c3d.log.gz"),
+    ("firehose", "stream-1-2026-10-10-00-00-00-0f8fad5b-d9cb-469f-a165-70867728950e"),
+    ("firehose", "stream-1-2026-10-10-01-00-00-1b4e28ba-2fa1-11d2-883f-0016d3cca427"),
+]
+_shapes = {r["producer"]: r["shapes"] for r in spark.createDataFrame(_names, "producer STRING, file_name STRING")
+           .selectExpr("producer", f"{dc.NAME_SHAPE} AS shape")
+           .groupBy("producer").agg(F.countDistinct("shape").alias("shapes")).collect()}
+_bad = {p: n for p, n in _shapes.items() if n != 1}
+results.append(("mechanism: one file-name shape per producer", "PASS" if not _bad else "FAIL", len(_bad),
+                "" if not _bad else f"producers with several shapes: {_bad}", ""))
+if _bad:
+    failed.append("file-name shape normalization")
+
 display(spark.createDataFrame(results, "check STRING, status STRING, findings BIGINT, problems STRING, detail STRING"))
 
 # COMMAND ----------
@@ -330,9 +364,11 @@ else:
     run_monitor(full_refresh=True)
 after_reset = layer_rows("bronze", "demo_okta_bronze")
 
+# before > 0 guards both checks: with nothing profiled they would pass as 0 == 0.
 mech = [
-    ("incremental: rerun adds nothing", after_rerun == before, f"{before} → {after_rerun}"),
-    ("checkpoint reset re-profiles (not dropped)", after_reset == 2 * before, f"{before} → {after_reset} (expect {2 * before})"),
+    ("incremental: rerun adds nothing", before > 0 and after_rerun == before, f"{before} → {after_rerun}"),
+    ("checkpoint reset re-profiles (not dropped)", before > 0 and after_reset == 2 * before,
+     f"{before} → {after_reset} (expect {2 * before})"),
 ]
 for name, ok, info in mech:
     print(f"{'PASS' if ok else 'FAIL'}  {name}: {info}")

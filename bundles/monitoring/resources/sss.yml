@@ -22,6 +22,7 @@ resources:
               catalogs:        "${var.catalogs}"
               ops_schema:      "${var.ops_catalog}.${var.ops_schema_name}"
               checkpoint_root: "${var.checkpoint_root}"
+              min_tables:      "${var.min_tables}"
           # Serverless by default (no cluster spec). For classic compute, add a job_cluster
           # (see bundles/templates/sss.yml) and reference it with job_cluster_key.
 
@@ -35,6 +36,9 @@ resources:
               step:                         "refresh"
               ops_schema:                   "${var.ops_catalog}.${var.ops_schema_name}"
               unloaded_files_exclude_regex: "${var.unloaded_files_exclude_regex}"
+              thresholds:                   "${var.thresholds}"
+              # Files committed after this run started weren't profiled yet: don't flag them as zero-row.
+              profile_started_at_ms:        "{{job.start_time.timestamp_ms}}"
 
       # A failed run means the monitor is blind — alert on it.
       email_notifications:

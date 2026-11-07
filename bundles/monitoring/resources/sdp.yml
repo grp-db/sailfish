@@ -19,6 +19,7 @@ resources:
         dsl_lite.drift.ops_schema:            "${var.ops_catalog}.${var.ops_schema_name}"
         dsl_lite.drift.initial_lookback_days: "3"
         dsl_lite.drift.key_sample_fraction:   "1.0"
+        dsl_lite.drift.min_tables:            "${var.min_tables}"
 
       catalog:    ${var.ops_catalog}
       schema:     ${var.ops_schema_name}
@@ -80,6 +81,9 @@ resources:
               step:                         "refresh"
               ops_schema:                   "${var.ops_catalog}.${var.ops_schema_name}"
               unloaded_files_exclude_regex: "${var.unloaded_files_exclude_regex}"
+              thresholds:                   "${var.thresholds}"
+              # Files committed after this run started weren't profiled yet: don't flag them as zero-row.
+              profile_started_at_ms:        "{{job.start_time.timestamp_ms}}"
 
       # A failed run means the monitor is blind — alert on it.
       email_notifications:

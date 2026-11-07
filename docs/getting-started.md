@@ -117,8 +117,11 @@ LIMIT 20;
 
 You should see the sample Okta events, normalized into OCSF. Then explore further:
 
-- Open the **OCSF Overview** dashboard (`notebooks/sql_dashboards/ocsf_overview.lvdash.json`)
-  to see row counts and freshness across all 25 tables.
+- Open the **OCSF Overview** dashboard to see row counts and freshness across all 25 tables. Deploy it
+  (with the other OCSF dashboards) from [`bundles/dashboards/`](../bundles/dashboards/databricks.yml), which
+  points its queries at your gold catalog and schema; see [Dashboards](../bundles/README.md#dashboards).
+  If you import `notebooks/sql_dashboards/ocsf_overview.lvdash.json` by hand instead, set each dataset's
+  catalog and schema to your gold location (e.g. `sailfish.ocsf`) in the dashboard editor.
 - Ask **Genie** natural-language questions over the gold schema (`notebooks/genie/`).
 
 ---

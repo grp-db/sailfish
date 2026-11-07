@@ -78,6 +78,14 @@ variables:
     description: "File paths expected to produce zero bronze rows (shared/mixed paths). Blank = none."
     default: ""
 
+  thresholds:
+    description: "JSON overrides for the alert thresholds (drift_lib.THRESHOLDS), e.g. '{\"silence_hours\": 12}'. Blank = defaults."
+    default: ""
+
+  min_tables:
+    description: "Fail the profiling run when discovery finds fewer Sailfish tables (missing grants or a misspelled catalog would otherwise make the monitor watch nothing). 0 allows an empty run."
+    default: "1"
+
   warehouse_id:
     description: "SQL warehouse ID the alerts and the dashboard run on (serverless or pro)."
     # no default: required — pass --var or set per target

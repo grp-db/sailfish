@@ -12,7 +12,8 @@ schema + profile tables) -> this pipeline -> drift_maintenance.py step=refresh.
 
 Pipeline configuration (all optional, prefix `dsl_lite.drift.`):
   catalogs, ops_schema (catalog.schema), layers, bronze_table_regex, silver_table_regex,
-  exclude_table_regex, initial_lookback_days (3), key_sample_fraction (1.0).
+  exclude_table_regex, initial_lookback_days (3), key_sample_fraction (1.0),
+  min_tables (1: fail the update when discovery finds fewer tables; 0 allows an empty run).
 
 Idempotency: writes use txnAppId/txnVersion. A full refresh restarts batch ids at 0, so the
 txnAppId carries an epoch that batch 0 renews (drift_lib.sdp_app_id); a retried batch 0 reuses
@@ -48,6 +49,7 @@ OPS = _conf("ops_schema", "sailfish.ops") or "sailfish.ops"
 LAYERS = {l.strip().lower() for l in (_conf("layers", "bronze,silver,gold") or "bronze,silver,gold").split(",") if l.strip()}
 INITIAL_LOOKBACK_DAYS = int(_conf("initial_lookback_days", "3") or 3)
 KEY_SAMPLE_FRACTION = float(_conf("key_sample_fraction", "1.0") or 1.0)
+MIN_TABLES = int(_conf("min_tables", "1") or 1)
 dc.split_ops(OPS)   # validate early
 
 
@@ -85,6 +87,7 @@ def heartbeat():
 targets = dc.discover(spark, OPS, CATALOGS, LAYERS,
                       _conf("bronze_table_regex", r"_bronze$"), _conf("silver_table_regex", r"_silver$"),
                       _conf("exclude_table_regex") or None)
+dc.check_discovered(targets, CATALOGS, MIN_TABLES)
 for _t in targets:
     register(_t)
 print(f"drift monitor (SDP): {len(targets)} tables -> {len(targets)} flows "

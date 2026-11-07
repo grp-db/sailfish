@@ -32,10 +32,11 @@
 # MAGIC | `bronze_table_regex` | `_bronze$` | Name pattern that marks a bronze table (all starter/example presets follow it). |
 # MAGIC | `silver_table_regex` | `_silver$` | Name pattern that marks a silver table. |
 # MAGIC | `exclude_table_regex` | _(empty)_ | Skip matching `catalog.schema.table` names (e.g. sandboxes). |
-# MAGIC | `initial_lookback_days` | `3` | How far back a **new** table's first profile run reads. Ignored once a checkpoint exists. Keep it below the tables' Delta file retention (`delta.deletedFileRetentionDuration`, default 7 days) or the first read can hit vacuumed files. |
-# MAGIC | `key_sample_fraction` | `1.0` | Fraction of bronze rows used for the key profile (lower it for very high-volume feeds). |
+# MAGIC | `initial_lookback_days` | `3` | How far back a **new** table's first profile run reads. Delta applies it until the table's stream has recorded progress, then ignores it. Keep it below the tables' Delta file retention (`delta.deletedFileRetentionDuration`, default 7 days) or the first read can hit vacuumed files. |
+# MAGIC | `key_sample_fraction` | `1.0` | Fraction of bronze rows used for the key profile (lower it for very high-volume feeds; the key checks scale their row thresholds back up). |
 # MAGIC | `max_parallel` | `8` | Profile streams running at the same time. |
 # MAGIC | `allow_engine_switch` | `false` | Set `true` once when moving this ops schema from the SDP engine to SSS (see the guide). |
+# MAGIC | `min_tables` | `1` | Fail the run when discovery finds fewer tables (missing grants or a misspelled catalog would otherwise profile nothing, silently). `0` allows an empty run. |
 
 # COMMAND ----------
 
@@ -50,6 +51,7 @@ dbutils.widgets.text("initial_lookback_days", "3", "Initial lookback (days)")
 dbutils.widgets.text("key_sample_fraction", "1.0", "Key profile sample fraction")
 dbutils.widgets.text("max_parallel", "8", "Max parallel streams")
 dbutils.widgets.dropdown("allow_engine_switch", "false", ["false", "true"], "Allow engine switch")
+dbutils.widgets.text("min_tables", "1", "Fail if fewer tables are discovered")
 
 # COMMAND ----------
 
@@ -75,6 +77,7 @@ LAYERS = {l.strip().lower() for l in dbutils.widgets.get("layers").split(",") if
 INITIAL_LOOKBACK_DAYS = int(dbutils.widgets.get("initial_lookback_days") or 3)
 KEY_SAMPLE_FRACTION = float(dbutils.widgets.get("key_sample_fraction") or 1.0)
 MAX_PARALLEL = int(dbutils.widgets.get("max_parallel") or 8)
+MIN_TABLES = int(dbutils.widgets.get("min_tables").strip() or 1)
 
 dc.setup(spark, OPS, CHECKPOINT_ROOT)
 dc.claim_engine(spark, OPS, "sss", dbutils.widgets.get("allow_engine_switch") == "true")
@@ -86,6 +89,7 @@ print(f"ops_schema={OPS}  checkpoint_root={CHECKPOINT_ROOT}  layers={sorted(LAYE
 for layer in ("bronze", "silver", "quarantine", "gold"):
     names = sorted(t["name"] for t in targets if t["layer"] == layer)
     print(f"{layer:10s} {len(names):3d}  " + ", ".join(names))
+dc.check_discovered(targets, CATALOGS, MIN_TABLES)
 
 # COMMAND ----------
 
@@ -125,13 +129,15 @@ def checkpoint_key(t) -> str:
 def start(t):
     """Start one availableNow profile stream (returns immediately; it runs in the background)."""
     ckpt = f"{CHECKPOINT_ROOT}/{t['layer']}/{checkpoint_key(t)}"
-    is_new = not _exists(ckpt)
     epoch = checkpoint_epoch(ckpt, f"{CHECKPOINT_ROOT}/_epochs/{t['layer']}/{checkpoint_key(t)}")
     app = f"{t['layer']}:{t['name']}:{epoch}"
     handler = dc.make_handler(t, OPS, lambda batch, batch_id: app, KEY_SAMPLE_FRACTION)
     reader = spark.readStream.option("skipChangeCommits", "true")
-    # Starting options only matter for a new checkpoint; same rule as the SDP engine.
-    for k, v in (dc.starting_options(spark, t["fqn"], INITIAL_LOOKBACK_DAYS) if is_new else {}).items():
+    # Passed on every run, as the SDP engine does: Delta applies starting options only until the stream
+    # has recorded progress. Gating them on the checkpoint folder was wrong, because Spark writes the
+    # folder at query start: a run that commits nothing (a dormant table started at
+    # startingVersion=latest) would make the next run read the whole table.
+    for k, v in dc.starting_options(spark, t["fqn"], INITIAL_LOOKBACK_DAYS).items():
         reader = reader.option(k, v)
     return (reader.table(t["fqn"]).writeStream
             .foreachBatch(handler)

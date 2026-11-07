@@ -206,7 +206,7 @@ databricks bundle summary  -t dev                                   # prints the
 
 - **Workspace Deploy button:** uncomment and fill in `warehouse_id` and `alert_email` (and the ops variables if needed) under the target's `variables:` block in `bundles/monitoring/databricks.yml`.
 - **Data:** the dashboard stays empty until the monitor has run at least once against its ops schema. In `dev` the job and alerts deploy **paused**, so run the job by hand (above).
-- **Demo without production drift:** run `notebooks/monitoring/drift_monitor_sbx.py` in a sandbox catalog, then deploy with `--var ops_catalog=<sandbox catalog> --var ops_schema_name=sailfish_drift_sbx_ops` to see every chart light up on synthetic data.
+- **Demo without production drift:** run `notebooks/monitoring/drift_monitor_sbx.py` in a sandbox catalog with `engine = sdp` (the engine this bundle includes by default; an ops schema remembers its engine and refuses a silent switch), then deploy with `--var ops_catalog=<sandbox catalog> --var ops_schema_name=sailfish_drift_sbx_ops --var catalogs=<sandbox catalog>` to see every chart light up on synthetic data. The sandbox already filled that ops schema, so skip the `bundle run`. Afterwards, rerun the sandbox with `cleanup = yes`: its `demo_*` tables are built to fire every alert, and any monitor that scans their catalog will pick them up.
 
 ### Finding and removing the dashboards
 
