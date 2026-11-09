@@ -293,7 +293,7 @@ cat > /tmp/delete_stale.json <<EOF
 {
   "warehouse_id": "<warehouse-id>",
   "wait_timeout": "30s",
-  "statement": "DELETE FROM <catalog>.<schema>.<table> WHERE metadata.log_version = '<source>@<sourcetype>:version@<version>'"
+  "statement": "DELETE FROM <catalog>.<schema>.<table> WHERE metadata.log_provider = '<source>' AND metadata.log_name = '<sourcetype>' AND metadata.log_version = '<source>@<sourcetype>:version@<version>'"
 }
 EOF
 
@@ -306,9 +306,17 @@ If you must inline the JSON instead of using a file, escape each single quote in
 databricks api post /api/2.0/sql/statements --profile <env> --json '{
   "warehouse_id": "<warehouse-id>",
   "wait_timeout": "30s",
-  "statement": "DELETE FROM <catalog>.<schema>.<table> WHERE metadata.log_version = '\''<source>@<sourcetype>:version@<version>'\''"
+  "statement": "DELETE FROM <catalog>.<schema>.<table> WHERE metadata.log_provider = '\''<source>'\'' AND metadata.log_name = '\''<sourcetype>'\'' AND metadata.log_version = '\''<source>@<sourcetype>:version@<version>'\''"
 }'
 ```
+
+> **Windows (Git Bash, e.g. the VS Code terminal)**: Git Bash rewrites arguments that start with `/` into Windows paths, so `/api/2.0/sql/statements` reaches the CLI as `C:/Program Files/Git/api/2.0/sql/statements` and the call fails. Disable the conversion by prefixing the command:
+>
+> ```bash
+> MSYS_NO_PATHCONV=1 databricks api post /api/2.0/sql/statements --profile <env> --json @delete_stale.json
+> ```
+>
+> or set it once for every session with `echo 'export MSYS_NO_PATHCONV=1' >> ~/.bashrc` (then open a new terminal or run `source ~/.bashrc`). With conversion off, `/tmp/...` is not translated either, so write the request body to the current directory (`delete_stale.json`) instead of `/tmp/delete_stale.json`.
 
 > **Note**: `databricks api post` returns HTTP 200 even when the SQL fails — check `status.state` in the response (`SUCCEEDED` / `FAILED`) and read `status.error.message` on failure; `result` carries `num_affected_rows` for a `DELETE`. The service principal needs `CAN_USE` on the warehouse plus `USE CATALOG` / `USE SCHEMA` / `MODIFY` on the target table — a missing `USE SCHEMA` grant can surface as `TABLE_OR_VIEW_NOT_FOUND` rather than a permission error.
 
