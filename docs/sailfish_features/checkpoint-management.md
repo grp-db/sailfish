@@ -320,6 +320,14 @@ databricks api post /api/2.0/sql/statements --profile <env> --json '{
 
 > **Note**: `databricks api post` returns HTTP 200 even when the SQL fails — check `status.state` in the response (`SUCCEEDED` / `FAILED`) and read `status.error.message` on failure; `result` carries `num_affected_rows` for a `DELETE`. The service principal needs `CAN_USE` on the warehouse plus `USE CATALOG` / `USE SCHEMA` / `MODIFY` on the target table — a missing `USE SCHEMA` grant can surface as `TABLE_OR_VIEW_NOT_FOUND` rather than a permission error.
 
+**Checking the status of a statement:** if the `DELETE` runs longer than `wait_timeout` (max `50s`), the `post` returns early with `status.state` = `PENDING` or `RUNNING` and keeps executing on the warehouse (default `on_wait_timeout: CONTINUE`). Copy the `statement_id` from the response and poll it until the state is `SUCCEEDED`, `FAILED`, or `CANCELED`:
+
+```bash
+databricks api get /api/2.0/sql/statements/<statement_id> --profile <env>
+```
+
+The response has the same shape as the `post` response: `status.state`, `status.error.message` on failure, and `result` with `num_affected_rows` once it succeeds. To stop a long-running statement, run `databricks api post /api/2.0/sql/statements/<statement_id>/cancel --profile <env>`. In Git Bash on Windows, prefix both commands with `MSYS_NO_PATHCONV=1` as above.
+
 After deletion, trigger the SDP pipeline update with `reset_checkpoint_selection` to replay and repopulate with the new schema version (e.g., `zeek@conn:version@1.1`).
 
 > **Note**: Before resetting the checkpoint, manually increment the `metadata.log_version` value in your gold preset YAML (e.g., `zeek@conn:version@1.0` → `zeek@conn:version@1.1`). This ensures all reprocessed rows are written with the new version tag, making them distinguishable from any previously ingested records and enabling targeted deletes or audits in the future.
