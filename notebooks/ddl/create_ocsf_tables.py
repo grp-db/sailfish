@@ -2,7 +2,7 @@
 """
 Sailfish - OCSF Table Creation
 
-⚠️  DESTRUCTIVE: This notebook runs CREATE OR REPLACE on all 25 OCSF gold tables.
+⚠️  DESTRUCTIVE: This notebook runs CREATE OR REPLACE on all 26 OCSF gold tables.
    Every existing table is DROPPED and recreated from scratch — all data is lost.
 
    Use this ONLY for initial environment setup or a full schema rebuild.
@@ -18,6 +18,7 @@ This notebook creates OCSF-compliant tables for the gold layer. OCSF organizes
 event classes into categories aligned with specific security domains:
 
 Categories:
+- Category 0: Uncategorized (Base Event: generic catch-all / non-OCSF data)
 - Category 1: System Activity (process, file, kernel events)
 - Category 2: Findings (security, vulnerability, compliance findings)
 - Category 3: Identity & Access Management (authentication, authorization)
@@ -323,6 +324,58 @@ TBLPROPERTIES (
   'delta.minReaderVersion' = '3',
   'delta.minWriterVersion' = '7',
   'delta.parquet.compression.codec' = 'zstd')
+""")
+
+# COMMAND ----------
+
+# Base Event (Class UID: 0, Category: Uncategorized)
+# Generic catch-all for events that don't fit any other OCSF class, or that a customer chooses to land here (non-OCSF data)
+# Commonly used for: application/service logs, health or heartbeat feeds, vendor logs without an OCSF class (start template: augment columns as needed)
+# Reference: https://schema.ocsf.io/1.7.0/classes/base_event
+spark.sql(f"""CREATE OR REPLACE TABLE `{catalog_name}`.`{gold_database}`.base_event (
+  dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
+  time TIMESTAMP COMMENT 'The event occurrence time (required field)',
+  action STRING COMMENT 'The action taken (e.g., Allowed, Denied)',
+  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
+  activity_id INT COMMENT 'The Base Event activity ID: 0=Unknown, 99=Other (describe the activity in activity_name)',
+  activity_name STRING COMMENT 'The activity name; for activity_id 99 (Other), the source-specific activity',
+  actor STRUCT<app_name: STRING, app_uid: STRING, authorizations: ARRAY<STRUCT<decision: STRING>>, idp: STRUCT<domain: STRING, name: STRING, protocol_name: STRING, tenant_uid: STRING, uid: STRING>, process: STRUCT<cmd_line: STRING, cpid: STRING, name: STRING, pid: INT, session: STRUCT<created_time: TIMESTAMP, credential_uid: STRING, expiration_reason: STRING, expiration_time: TIMESTAMP, is_mfa: BOOLEAN, is_remote: BOOLEAN, is_vpn: BOOLEAN, issuer: STRING, terminal: STRING, uid: STRING, uid_alt: STRING, uuid: STRING>, uid: STRING, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>>, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>> COMMENT 'The actor (user, service, process, or application) associated with the event',
+  category_name STRING COMMENT 'The OCSF category name: Uncategorized',
+  category_uid INT COMMENT 'The OCSF category unique identifier: 0 for Uncategorized',
+  class_name STRING COMMENT 'The OCSF class name: Base Event',
+  class_uid INT COMMENT 'The OCSF class unique identifier: 0 for Base Event',
+  cloud STRUCT<account: STRUCT<name: STRING, uid: STRING>, cloud_partition: STRING, project_uid: STRING, provider: STRING, region: STRING, zone: STRING> COMMENT 'Cloud provider context (AWS, Azure, GCP) where the event occurred',
+  device STRUCT<created_time: TIMESTAMP, desc: STRING, domain: STRING, groups: ARRAY<STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>>, hostname: STRING, ip: STRING, is_compliant: BOOLEAN, is_managed: BOOLEAN, is_personal: BOOLEAN, is_trusted: BOOLEAN, name: STRING, region: STRING, risk_level: STRING, risk_level_id: INT, risk_score: INT, subnet: STRING, type: STRING, type_id: INT, uid: STRING> COMMENT 'The device/host that reported or is the subject of the event',
+  disposition STRING COMMENT 'The disposition name (e.g., Allowed, Blocked)',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 99=Other',
+  end_time TIMESTAMP COMMENT 'The end time of the event or activity window',
+  enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel or GeoIP',
+  message STRING COMMENT 'Human-readable description of the event (e.g., the original log message)',
+  metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: ARRAY<STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING, labels: ARRAY<VARIANT>>>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',
+  observables ARRAY<STRUCT<name: STRING, type: STRING, value: STRING>> COMMENT 'Observable artifacts extracted from the event (IPs, domains, hashes) for threat hunting',
+  osint ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>> COMMENT 'OCSF OSINT indicators associated with this event',
+  raw_data VARIANT COMMENT 'The original raw event data in its native format',
+  severity STRING COMMENT 'The event severity name (e.g., Informational, Low, Medium, High, Critical)',
+  severity_id INT COMMENT 'The event severity ID: 0=Unknown, 1=Informational, 2=Low, 3=Medium, 4=High, 5=Critical, 6=Fatal, 99=Other',
+  start_time TIMESTAMP COMMENT 'The start time of the event or activity window',
+  status STRING COMMENT 'The event status name (e.g., Success, Failure)',
+  status_code STRING COMMENT 'The vendor-specific status or error code',
+  status_detail STRING COMMENT 'Additional details about the status or error',
+  status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
+  timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
+  type_name STRING COMMENT 'The event type name, formatted as "Base Event: <activity_name>" (Base Event: Unknown or Base Event: Other)',
+  type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id (0=Unknown, 99=Other)',
+  unmapped VARIANT COMMENT 'Source fields that do not map to OCSF attributes; for non-OCSF data this typically holds the parsed payload')
+USING delta
+TBLPROPERTIES (
+  'delta.enableDeletionVectors' = 'true',
+  'delta.feature.appendOnly' = 'supported',
+  'delta.feature.deletionVectors' = 'supported',
+  'delta.feature.invariants' = 'supported',
+  'delta.feature.variantType-preview' = 'supported',
+  'delta.feature.variantShredding-preview' = "supported",
+  'delta.minReaderVersion' = '3',
+  'delta.minWriterVersion' = '7')
 """)
 
 # COMMAND ----------

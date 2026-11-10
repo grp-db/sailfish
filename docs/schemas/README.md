@@ -1,6 +1,6 @@
 # OCSF Gold Table Schemas
 
-Single source of truth for all **25** OCSF 1.7.0 gold table schemas. The [OCSF DDL](../../notebooks/ddl/create_ocsf_tables.py) is kept in sync from these files via `vault/schema_lib.py`.
+Single source of truth for all **26** OCSF 1.7.0 gold table schemas. The [OCSF DDL](../../notebooks/ddl/create_ocsf_tables.py) is kept in sync from these files via `vault/schema_lib.py`.
 
 ## System Activity
 
@@ -51,3 +51,9 @@ Single source of truth for all **25** OCSF 1.7.0 gold table schemas. The [OCSF D
 | [API Activity](api_activity.md) | `6003` | 37 |
 | [Datastore Activity](datastore_activity.md) | `6005` | 41 |
 | [File Hosting Activity](file_hosting_activity.md) | `6006` | 33 |
+
+## Uncategorized
+
+| Table | Class UID | Columns |
+|-------|-----------|---------|
+| [Base Event](base_event.md) | `0` | 33 |

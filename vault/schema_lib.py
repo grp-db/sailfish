@@ -28,7 +28,7 @@ OUT = REPO / "docs" / "schemas"
 
 CATEGORY_ORDER = [
     "System Activity", "Findings", "Identity & Access Management",
-    "Network Activity", "Discovery", "Application Activity",
+    "Network Activity", "Discovery", "Application Activity", "Uncategorized",
 ]
 
 _TABLE_RE = re.compile(

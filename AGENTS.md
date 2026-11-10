@@ -14,7 +14,7 @@ Sailfish *(Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure
 - `ocsf/` — Ready-made OCSF field lists for all 25 event classes; `extensions/` subfolder for customer DDL extensions
 - `docs/getting-started.md`, `docs/best-practices.md` — onboarding walkthrough and preset best-practices guide
 - `docs/sailfish_features/` — Architecture overview, advanced deployment configuration, and checkpoint management (resets, broken-flow recovery, reprocessing)
-- `docs/schemas/` — **Single source of truth** for the 25 OCSF gold table schemas (one `.md` per class + README); spliced into the DDL notebook by `vault/schema_lib.py`
+- `docs/schemas/` — **Single source of truth** for the 26 OCSF gold table schemas — 25 event classes plus `base_event` (class_uid 0), a catch-all for non-OCSF data (one `.md` per class + README); spliced into the DDL notebook by `vault/schema_lib.py`
 - `docs/ocsf_ddl_fields/` — DDL and field reference for common OCSF structs (metadata, endpoint, ids, cloud, connection_info, traffic, enrichments, IAM)
 - `notebooks/explorer/` — Interactive preset development and testing (`preset_explorer.py`)
 - `notebooks/agent/` — Foundation-model-powered preset agent (`preset_agent.py`)

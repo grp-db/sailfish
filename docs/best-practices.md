@@ -161,11 +161,11 @@ Gold is an append-only Delta **sink** — the pipeline writes into OCSF tables t
 
 | Notebook | Purpose |
 |---|---|
-| `create_ocsf_tables.py` | Create all 25 OCSF 1.7.0 gold tables (and the gold/bronze/silver databases). **Destructive** — `CREATE OR REPLACE`, guarded by confirm widgets; **initial setup or full rebuild only**. |
+| `create_ocsf_tables.py` | Create all 26 OCSF 1.7.0 gold tables (25 event classes + `base_event`) (and the gold/bronze/silver databases). **Destructive** — `CREATE OR REPLACE`, guarded by confirm widgets; **initial setup or full rebuild only**. |
 | `extend_ocsf_tables.py` | Add columns / comments on OCSF tables via `ALTER TABLE` (**non-destructive** — the usual path for customer extensions). Its separate `new_tables` option uses `CREATE OR REPLACE` (**destructive**) for net-new non-OCSF tables. |
 | `cluster_ocsf_tables.py` · `comment_ocsf_tables.py` | Apply liquid clustering (per class: `time` + that class's entity predicates, e.g. `src_endpoint.ip`, `user.name` — see 4.8) and column comments. |
 
-The DDL is **generated from `docs/schemas/`** — the single source of truth for all 25 schemas — via `vault/schema_lib.py` (`sync` splices the schema docs into the notebook; `check` verifies they stay in sync in CI). **Edit the schema docs, not the notebook.** Customer-specific columns go through `ocsf/extensions/` (see `ocsf_extensions_example.yaml`), kept separate from the OCSF core so OCSF version upgrades stay clean.
+The DDL is **generated from `docs/schemas/`** — the single source of truth for all 26 schemas — via `vault/schema_lib.py` (`sync` splices the schema docs into the notebook; `check` verifies they stay in sync in CI). **Edit the schema docs, not the notebook.** Customer-specific columns go through `ocsf/extensions/` (see `ocsf_extensions_example.yaml`), kept separate from the OCSF core so OCSF version upgrades stay clean.
 
 ---
 
