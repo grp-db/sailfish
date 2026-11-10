@@ -642,7 +642,7 @@ def check_discovered(targets, catalogs=(), min_tables: int = 1):
 
 # ── Profiling expressions ──────────────────────────────────────────────────────
 # File-name / directory normalization: UUIDs → <uuid>, hex runs containing a letter → <hex>, digits → #.
-# Firehose (`stream-1-2026-10-10-…-<uuid>`) and native S3 delivery (`<acct>_vpcflowlogs_<region>_…`)
+# Firehose (`stream-1-YYYY-MM-DD-HH-MM-SS-<uuid>`) and native S3 delivery (`<acct>_vpcflowlogs_<region>_…`)
 # collapse to different, stable shapes, so a new producer shows up as a new shape.
 def _chain(x: str, *rules: str) -> str:
     """Nest regexp_replace calls; each rule is "'<regex>', '<replacement>'" (SQL string literals)."""

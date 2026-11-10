@@ -326,8 +326,8 @@ _names = [
     ("alb", "123456789012_elasticloadbalancing_us-east-2_app.my-lb.1234567890abcdef_20140215T2350Z_172.160.001.192_abcdwxyz.log.gz"),
     ("vpc", "123456789012_vpcflowlogs_us-east-1_fl-1234abcd_20180620T1620Z_fe123456.log.gz"),
     ("vpc", "123456789012_vpcflowlogs_us-east-1_fl-1234abcd_20180620T1625Z_0a1b2c3d.log.gz"),
-    ("firehose", "stream-1-2026-10-10-00-00-00-0f8fad5b-d9cb-469f-a165-70867728950e"),
-    ("firehose", "stream-1-2026-10-10-01-00-00-1b4e28ba-2fa1-11d2-883f-0016d3cca427"),
+    ("firehose", "stream-1-2019-01-01-00-00-00-0f8fad5b-d9cb-469f-a165-70867728950e"),
+    ("firehose", "stream-1-2019-01-01-01-00-00-1b4e28ba-2fa1-11d2-883f-0016d3cca427"),
 ]
 _shapes = {r["producer"]: r["shapes"] for r in spark.createDataFrame(_names, "producer STRING, file_name STRING")
            .selectExpr("producer", f"{dc.NAME_SHAPE} AS shape")

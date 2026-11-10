@@ -264,7 +264,7 @@ Different formats (CSV + JSON) can't be sorted in silver: the bronze reader is f
 it mis-parses the other format (see the table above). The contract still **protects** silver and gold —
 mis-parsed rows fail it and land in quarantine. To actually **parse** both formats:
 - **Best:** fix upstream — one landing prefix per source × format × delivery method
-  (`docs/best-practices.md` §1.4).
+  (`docs/best-practices.md`, 1.4).
 - **Name-distinguishable:** a `pathGlobFilter` per preset on the same path.
 - **Content-only:** read the path as `format: text` and classify each line in bronze, or point a
   second preset (with the matching reader) at the same path; each keeps only its own records via its

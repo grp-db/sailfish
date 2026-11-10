@@ -98,7 +98,7 @@ Detect changes at arrival with the [drift monitor](sailfish_features/drift-monit
 
 Before writing a preset, capture two attributes per `source/sourcetype` — both feed the bronze config:
 
-- **File format** — `json` / `jsonl`, `csv` (header or headerless), `avro`, `parquet`, or `syslog` / plain text. The format sets the Auto Loader reader (`cloudFiles.format`) and the payload column (`data VARIANT` vs `value STRING`); map it to the bronze pattern in [§2](#2-identify-the-log-delivery-method).
+- **File format** — `json` / `jsonl`, `csv` (header or headerless), `avro`, `parquet`, or `syslog` / plain text. The format sets the Auto Loader reader (`cloudFiles.format`) and the payload column (`data VARIANT` vs `value STRING`); map it to the bronze pattern in [section 2](#2-identify-the-log-delivery-method).
 - **Filename nomenclature** — the naming pattern and compression of the raw files (e.g. `*_CloudTrail_*.json.gz`, `elb-access.<ts>.log.gz`). It drives two things: `pathGlobFilter` globs that separate mixed streams (1.3), and sortable (zero-padded / ISO-timestamped) names so directory listing resumes lexicographically instead of re-listing the whole prefix (1.2). Auto Loader records each file's name in `_metadata.file_name` for lineage.
 
 ---

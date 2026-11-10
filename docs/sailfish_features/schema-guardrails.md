@@ -2,7 +2,7 @@
 
 How to keep silver and OCSF gold clean when the landing zone delivers things a preset wasn't built for: another file format, another log type, files with no extension, and no data contract from the provider.
 
-Related: [Best Practices §1.4 — untrusted landing zones](../best-practices.md#14-when-the-landing-zone-cant-be-trusted-undeclared-deliveries) · [Drift Monitoring](drift-monitoring.md) · Full pattern and per-format contracts: [sailfish skill — Schema Guardrails](../../.agents/skills/sailfish/references/10-schema-guardrails.md)
+Related: [Best Practices 1.4 — untrusted landing zones](../best-practices.md#14-when-the-landing-zone-cant-be-trusted-undeclared-deliveries) · [Drift Monitoring](drift-monitoring.md) · Full pattern and per-format contracts: [sailfish skill — Schema Guardrails](../../.agents/skills/sailfish/references/10-schema-guardrails.md)
 
 ## Contents
 
@@ -84,6 +84,6 @@ Queries for each: [skill reference — Operating the quarantine](../../.agents/s
 
 ## Three levels of defense
 
-1. **Delivery contract upstream:** format, delivery method, log type per prefix, filename pattern, and notice before changes. One landing prefix per source × format × delivery method ([Best Practices §1.4](../best-practices.md#14-when-the-landing-zone-cant-be-trusted-undeclared-deliveries)).
+1. **Delivery contract upstream:** format, delivery method, log type per prefix, filename pattern, and notice before changes. One landing prefix per source × format × delivery method ([Best Practices 1.4](../best-practices.md#14-when-the-landing-zone-cant-be-trusted-undeclared-deliveries)).
 2. **Record contract + quarantine per preset** (this guide): keeps silver and gold clean whatever arrives.
 3. **Drift monitor:** detects format, file-shape, key and quarantine changes across every table within the hour ([Drift Monitoring](drift-monitoring.md)).

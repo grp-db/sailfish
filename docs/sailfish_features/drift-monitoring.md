@@ -83,7 +83,7 @@ Notes:
 
 **Content-kind signatures of a wrong reader:** `json_in_csv` (or `markup_in_csv`) means JSON or XML is being read by a **CSV** preset. `variant_scalar` in a feed that's normally `variant_object` means text or CSV is being read by a **JSON** preset (the JSON reader turns a CSV line into its leading value, e.g. `data = 2`). See [Schema Guardrails](schema-guardrails.md).
 
-**Example: VPC flow logs switching from headerless CSV to CloudWatch JSON (10/10/2026).** At least six independent alerts would have fired: new file name shape, new content kind (`json_in_csv`), new keys (`_c14…`), time fallback jump, gold null-rate jump on `src_endpoint.ip`/`dst_endpoint.ip`, and a silver/bronze ratio shift once the silver filter started dropping junk rows.
+**Example: VPC flow logs switching from headerless CSV to CloudWatch JSON.** At least six independent alerts would have fired: new file name shape, new content kind (`json_in_csv`), new keys (`_c14…`), time fallback jump, gold null-rate jump on `src_endpoint.ip`/`dst_endpoint.ip`, and a silver/bronze ratio shift once the silver filter started dropping junk rows.
 
 ## Alerts
 
