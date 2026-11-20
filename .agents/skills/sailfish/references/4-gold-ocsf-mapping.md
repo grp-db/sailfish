@@ -31,6 +31,9 @@
 | `api_activity` | 6003 | 6 | Application Activity |
 | `datastore_activity` | 6005 | 6 | Application Activity |
 | `file_hosting_activity` | 6006 | 6 | Application Activity |
+| `base_event` | 0 | 0 | Uncategorized |
+
+> **`base_event` (class_uid 0) is the catch-all, not a default.** Use it only when no class above fits (application/service logs, health or heartbeat feeds, vendor logs with no OCSF class) or when the customer deliberately chooses to land data outside the event classes. It carries only the common OCSF envelope, so source detail goes to `message` / `unmapped`; prefer the specific class whenever one fits, and filter the `base_event` entry so rows mapped to a specific class don't also land there (`vault/validate_preset.py` fails a `base_event` entry with no `filter`/`postFilter` when its input also feeds another gold entry). `activity_id` is only 0 (Unknown) or 99 (Other).
 
 **Ready-made field lists** for each table: `ocsf/<category>/<table_name>.yaml`
 
@@ -48,12 +51,10 @@
   expr: CAST(<N> AS INT)              # see catalog above
 - name: class_name
   literal: <Class Name>               # e.g. "DNS Activity"
-- name: type_uid
-  expr: CAST(class_uid * 100 + activity_id AS BIGINT)
-- name: type_name
-  expr: "CONCAT('<Class Name>: ', activity_name)"
 
 # ── Activity ──────────────────────────────────────────────────────────────────
+# A gold field can only reference fields declared ABOVE it (one selectExpr; Spark lateral column
+# aliases), so activity_id / activity_name come before type_uid / type_name
 - name: activity_id
   expr: CAST(<N> AS INT)
 - name: activity_name
@@ -70,6 +71,10 @@
       WHEN activity_id = 2 THEN 'Close'
       ELSE 'Unknown'
     END
+- name: type_uid
+  expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+- name: type_name                     # the type_uid caption ('<Class Name>: Other' for 99)
+  expr: "CONCAT('<Class Name>: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
 
 # ── Severity ──────────────────────────────────────────────────────────────────
 - name: severity_id
@@ -197,6 +202,8 @@
 | 0 | Unknown |
 | 1 | Allowed |
 | 2 | Denied |
+| 3 | Observed |
+| 4 | Modified |
 | 99 | Other |
 
 ### disposition_id (security findings)
@@ -208,8 +215,13 @@
 | 3 | Quarantined |
 | 4 | Isolated |
 | 5 | Deleted |
-| 10 | Detected |
+| 10 | Exonerated |
+| 15 | Detected |
 | 17 | Logged |
+| 19 | Alert |
+| 99 | Other |
+
+Common subset; full list (0–27, 99) in `docs/ocsf_ddl_fields/ocsf-ids.md`. **15 is Detected; 10 is Exonerated** (cleared / false positive), never use 10 for a detection.
 
 ### connection_info.direction_id
 | ID | Name |
@@ -315,7 +327,7 @@ For `network_activity`, `dns_activity`, `http_activity`, `ssh_activity`:
 - name: query.opcode_id
   expr: CAST(0 AS INT)
 - name: rcode_id
-  from: rcode
+  expr: CAST(CASE WHEN RCode BETWEEN 0 AND 11 OR RCode BETWEEN 16 AND 25 THEN RCode ELSE 99 END AS INT)
 - name: rcode
   expr: |
     CASE
@@ -323,6 +335,7 @@ For `network_activity`, `dns_activity`, `http_activity`, `ssh_activity`:
       WHEN RCode = 1 THEN 'FormError'
       WHEN RCode = 2 THEN 'ServError'
       WHEN RCode = 3 THEN 'NXDomain'
+      WHEN RCode = 4 THEN 'NotImp'
       WHEN RCode = 5 THEN 'Refused'
       ELSE 'Other'
     END

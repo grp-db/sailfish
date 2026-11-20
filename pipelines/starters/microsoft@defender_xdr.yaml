@@ -526,15 +526,15 @@ gold:
           CAST(CASE properties_ActionType
             WHEN 'FileCreated' THEN 1
             WHEN 'FileModified' THEN 3
-            WHEN 'FileDeleted' THEN 5
-            WHEN 'FileRenamed' THEN 4
+            WHEN 'FileDeleted' THEN 4
+            WHEN 'FileRenamed' THEN 5
             ELSE 99
           END AS INT)
       - name: activity_name
         expr: |
           CASE properties_ActionType
             WHEN 'FileCreated' THEN 'Create'
-            WHEN 'FileModified' THEN 'Write'
+            WHEN 'FileModified' THEN 'Update'
             WHEN 'FileDeleted' THEN 'Delete'
             WHEN 'FileRenamed' THEN 'Rename'
             ELSE 'Other'
@@ -873,22 +873,59 @@ gold:
         expr: "try_variant_get(data, '$.properties.FailureReason', 'string')"
 
       # --- Authentication details ---
-      - name: logon_type
-        expr: "try_variant_get(data, '$.properties.LogonType', 'string')"
+      # LogonType carries the Windows logon types; each has an exact OCSF logon_type_id
       - name: logon_type_id
         expr: |
-          CAST(CASE try_variant_get(data, '$.properties.LogonType', 'string')
+          CAST(CASE COALESCE(try_variant_get(data, '$.properties.LogonType', 'string'), '')
+            WHEN '' THEN 0
             WHEN 'Interactive' THEN 2
-            WHEN 'RemoteInteractive' THEN 2
-            WHEN 'CachedInteractive' THEN 2
             WHEN 'Network' THEN 3
-            WHEN 'NetworkCleartext' THEN 3
             WHEN 'Batch' THEN 4
             WHEN 'Service' THEN 5
+            WHEN 'Unlock' THEN 7
+            WHEN 'NetworkCleartext' THEN 8
+            WHEN 'NewCredentials' THEN 9
+            WHEN 'RemoteInteractive' THEN 10
+            WHEN 'CachedInteractive' THEN 11
+            WHEN 'CachedRemoteInteractive' THEN 12
+            WHEN 'CachedUnlock' THEN 13
+            ELSE 99
+          END AS INT)
+      - name: logon_type
+        expr: |
+          CASE logon_type_id
+            WHEN 0 THEN 'Unknown'
+            WHEN 2 THEN 'Interactive'
+            WHEN 3 THEN 'Network'
+            WHEN 4 THEN 'Batch'
+            WHEN 5 THEN 'OS Service'
+            WHEN 7 THEN 'Unlock'
+            WHEN 8 THEN 'Network Cleartext'
+            WHEN 9 THEN 'New Credentials'
+            WHEN 10 THEN 'Remote Interactive'
+            WHEN 11 THEN 'Cached Interactive'
+            WHEN 12 THEN 'Cached Remote Interactive'
+            WHEN 13 THEN 'Cached Unlock'
+            ELSE try_variant_get(data, '$.properties.LogonType', 'string')
+          END
+      - name: auth_protocol_id
+        expr: |
+          CAST(CASE UPPER(COALESCE(try_variant_get(data, '$.properties.Protocol', 'string'), ''))
+            WHEN '' THEN 0
+            WHEN 'NTLM' THEN 1
+            WHEN 'KERBEROS' THEN 2
+            WHEN 'LDAP' THEN 12
             ELSE 99
           END AS INT)
       - name: auth_protocol
-        expr: "try_variant_get(data, '$.properties.Protocol', 'string')"
+        expr: |
+          CASE auth_protocol_id
+            WHEN 0 THEN 'Unknown'
+            WHEN 1 THEN 'NTLM'
+            WHEN 2 THEN 'Kerberos'
+            WHEN 12 THEN 'LDAP'
+            ELSE try_variant_get(data, '$.properties.Protocol', 'string')
+          END
 
       # --- User (target of authentication) ---
       - name: user.name
@@ -986,9 +1023,9 @@ gold:
         expr: |
           CAST(CASE properties_ActionType
             WHEN 'RegistryKeyCreated' THEN 1
-            WHEN 'RegistryValueSet' THEN 2
-            WHEN 'RegistryKeyDeleted' THEN 3
-            WHEN 'RegistryValueDeleted' THEN 3
+            WHEN 'RegistryValueSet' THEN 3
+            WHEN 'RegistryKeyDeleted' THEN 4
+            WHEN 'RegistryValueDeleted' THEN 4
             WHEN 'ImageLoaded' THEN 99
             ELSE 99
           END AS INT)
@@ -1177,18 +1214,38 @@ gold:
         expr: "try_variant_get(data, '$.properties.FailureReason', 'string')"
 
       # --- Authentication details ---
-      - name: logon_type
-        expr: "try_variant_get(data, '$.properties.LogonType', 'string')"
       - name: logon_type_id
         expr: |
-          CAST(CASE try_variant_get(data, '$.properties.LogonType', 'string')
+          CAST(CASE COALESCE(try_variant_get(data, '$.properties.LogonType', 'string'), '')
+            WHEN '' THEN 0
             WHEN 'Interactive' THEN 2
-            WHEN 'Resource access' THEN 99
-            WHEN 'Failed logon' THEN 99
+            ELSE 99
+          END AS INT)
+      - name: logon_type
+        expr: |
+          CASE logon_type_id
+            WHEN 0 THEN 'Unknown'
+            WHEN 2 THEN 'Interactive'
+            ELSE try_variant_get(data, '$.properties.LogonType', 'string')
+          END
+      - name: auth_protocol_id
+        expr: |
+          CAST(CASE UPPER(COALESCE(try_variant_get(data, '$.properties.Protocol', 'string'), ''))
+            WHEN '' THEN 0
+            WHEN 'NTLM' THEN 1
+            WHEN 'KERBEROS' THEN 2
+            WHEN 'LDAP' THEN 12
             ELSE 99
           END AS INT)
       - name: auth_protocol
-        expr: "try_variant_get(data, '$.properties.Protocol', 'string')"
+        expr: |
+          CASE auth_protocol_id
+            WHEN 0 THEN 'Unknown'
+            WHEN 1 THEN 'NTLM'
+            WHEN 2 THEN 'Kerberos'
+            WHEN 12 THEN 'LDAP'
+            ELSE try_variant_get(data, '$.properties.Protocol', 'string')
+          END
 
       # --- User ---
       - name: user.uid
@@ -1455,7 +1512,7 @@ gold:
       - name: status_id
         expr: CAST(1 AS INT)
       - name: status
-        literal: Success
+        literal: New
       - name: is_alert
         expr: CAST(true AS BOOLEAN)
 
@@ -1468,7 +1525,11 @@ gold:
         expr: "try_variant_get(data, '$.properties.Category', 'string')"
       - name: finding_info.analytic.name
         expr: "try_variant_get(data, '$.properties.DetectionSource', 'string')"
+      - name: finding_info.analytic.type_id
+        expr: CAST(0 AS INT)
       - name: finding_info.analytic.type
+        literal: Unknown
+      - name: finding_info.data_sources
         expr: "try_variant_get(data, '$.properties.ServiceSource', 'string')"
 
       # --- Device (populated when EntityType implicates a machine) ---
@@ -1640,7 +1701,7 @@ gold:
           CASE try_variant_get(data, '$.properties.EmailDirection', 'string')
             WHEN 'Inbound' THEN 'Inbound'
             WHEN 'Outbound' THEN 'Outbound'
-            WHEN 'Intra-org' THEN 'Lateral'
+            WHEN 'Intra-org' THEN 'Internal'
             ELSE 'Unknown'
           END
 
@@ -1760,9 +1821,9 @@ gold:
 
       # --- OCSF classification ---
       - name: activity_id
-        expr: CAST(1 AS INT)
+        expr: CAST(99 AS INT)  # URL click: no HTTP method in the source (1 is CONNECT)
       - name: activity_name
-        literal: Request
+        literal: Other
       - name: category_uid
         expr: CAST(4 AS INT)
       - name: category_name

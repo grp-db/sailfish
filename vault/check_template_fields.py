@@ -118,6 +118,7 @@ def main():
         'api_activity': 'application_activity/api_activity.yaml',
         'authentication': 'identity_access_management/authentication.yaml',
         'file_hosting_activity': 'application_activity/file_hosting_activity.yaml',
+        'base_event': 'uncategorized/base_event.yaml',
         'authorize_session': 'identity_access_management/authorize_session.yaml',
         'data_security_finding': 'findings/data_security_finding.yaml',
         'detection_finding': 'findings/detection_finding.yaml',

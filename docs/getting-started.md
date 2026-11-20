@@ -118,7 +118,7 @@ LIMIT 20;
 You should see the sample Okta events, normalized into OCSF. Then explore further:
 
 - Open the **OCSF Overview** dashboard (`notebooks/sql_dashboards/ocsf_overview.lvdash.json`)
-  to see row counts and freshness across all 25 tables.
+  to see row counts and freshness across all 26 tables.
 - Ask **Genie** natural-language questions over the gold schema (`notebooks/genie/`).
 
 ---

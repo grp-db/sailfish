@@ -329,8 +329,8 @@ gold:
         expr: |
           CASE rcode_id
             WHEN 0 THEN 'NoError'
-            WHEN 1 THEN 'FormErr'
-            WHEN 2 THEN 'ServFail'
+            WHEN 1 THEN 'FormError'
+            WHEN 2 THEN 'ServError'
             WHEN 3 THEN 'NXDomain'
             WHEN 4 THEN 'NotImp'
             WHEN 5 THEN 'Refused'

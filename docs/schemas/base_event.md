@@ -17,7 +17,7 @@
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   time TIMESTAMP COMMENT 'The event occurrence time (required field)',
   action STRING COMMENT 'The action taken (e.g., Allowed, Denied)',
-  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
+  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other',
   activity_id INT COMMENT 'The Base Event activity ID: 0=Unknown, 99=Other (describe the activity in activity_name)',
   activity_name STRING COMMENT 'The activity name; for activity_id 99 (Other), the source-specific activity',
   actor STRUCT<app_name: STRING, app_uid: STRING, authorizations: ARRAY<STRUCT<decision: STRING>>, idp: STRUCT<domain: STRING, name: STRING, protocol_name: STRING, tenant_uid: STRING, uid: STRING>, process: STRUCT<cmd_line: STRING, cpid: STRING, name: STRING, pid: INT, session: STRUCT<created_time: TIMESTAMP, credential_uid: STRING, expiration_reason: STRING, expiration_time: TIMESTAMP, is_mfa: BOOLEAN, is_remote: BOOLEAN, is_vpn: BOOLEAN, issuer: STRING, terminal: STRING, uid: STRING, uid_alt: STRING, uuid: STRING>, uid: STRING, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>>, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>> COMMENT 'The actor (user, service, process, or application) associated with the event',
@@ -28,7 +28,7 @@
   cloud STRUCT<account: STRUCT<name: STRING, uid: STRING>, cloud_partition: STRING, project_uid: STRING, provider: STRING, region: STRING, zone: STRING> COMMENT 'Cloud provider context (AWS, Azure, GCP) where the event occurred',
   device STRUCT<created_time: TIMESTAMP, desc: STRING, domain: STRING, groups: ARRAY<STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>>, hostname: STRING, ip: STRING, is_compliant: BOOLEAN, is_managed: BOOLEAN, is_personal: BOOLEAN, is_trusted: BOOLEAN, name: STRING, region: STRING, risk_level: STRING, risk_level_id: INT, risk_score: INT, subnet: STRING, type: STRING, type_id: INT, uid: STRING> COMMENT 'The device/host that reported or is the subject of the event',
   disposition STRING COMMENT 'The disposition name (e.g., Allowed, Blocked)',
-  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 99=Other',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 4=Isolated, 5=Deleted, 6=Dropped, 7=Custom Action, 8=Approved, 9=Restored, 10=Exonerated, 11=Corrected, 12=Partially Corrected, 13=Uncorrected, 14=Delayed, 15=Detected, 16=No Action, 17=Logged, 18=Tagged, 19=Alert, 20=Count, 21=Reset, 22=Captcha, 23=Challenge, 24=Access Revoked, 25=Rejected, 26=Unauthorized, 27=Error, 99=Other',
   end_time TIMESTAMP COMMENT 'The end time of the event or activity window',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel or GeoIP',
   message STRING COMMENT 'Human-readable description of the event (e.g., the original log message)',
@@ -44,7 +44,7 @@
   status_detail STRING COMMENT 'Additional details about the status or error',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
-  type_name STRING COMMENT 'The event type name, formatted as "Base Event: <activity_name>" (Base Event: Unknown or Base Event: Other)',
+  type_name STRING COMMENT 'The event type name: the type_uid caption, Base Event: Unknown (0) or Base Event: Other (99)',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id (0=Unknown, 99=Other)',
   unmapped VARIANT COMMENT 'Source fields that do not map to OCSF attributes; for non-OCSF data this typically holds the parsed payload'
 ```

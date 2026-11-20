@@ -2,6 +2,16 @@
 
 Utility scripts for scaffolding, validating, and maintaining Sailfish presets and OCSF templates, plus reference guides and customer materials.
 
+**Before committing**, run the validation suite from the repo root; all must exit 0 (no workspace or Spark needed):
+
+```bash
+python3 vault/schema_lib.py check        # DDL column bodies == docs/schemas; class_uid headers agree
+python3 vault/check_ocsf_enums.py        # every enum id/name + class identity vs OCSF 1.7.0
+python3 vault/validate_preset.py         # preset structure, gold field order, well-formed SQL
+python3 vault/check_preset_fields.py     # every preset gold field exists in the DDL
+python3 vault/check_template_fields.py   # every DDL column has a template entry
+```
+
 ---
 
 ## Scripts
@@ -22,7 +32,7 @@ python3 vault/validate_preset.py
 python3 vault/validate_preset.py pipelines/starters/aws@cloudtrail.yaml
 ```
 
-Checks required keys, non-empty `autoloader.inputs`, `bronze.name`, silver transform structure, gold field/input references, and un-replaced `<placeholder>` values. Exit code 0 on pass, 1 on errors.
+Checks required keys, non-empty `autoloader.inputs`, `bronze.name`, silver transform structure, gold field/input references, and un-replaced `<placeholder>` values. Also fails a `base_event` gold entry that shares its silver input with another gold entry but has no `filter`/`postFilter` (every row mapped to the specific class would be written twice), a gold field declared twice, a gold field that references another gold field declared below it (gold compiles into one `selectExpr`, so `type_uid` / `type_name` must come after `activity_id` / `activity_name`), and any malformed SQL expression or filter (unbalanced quotes or parentheses, unpaired `CASE`/`END` or `WHEN`/`THEN`, an empty branch, a trailing comma) — problems Spark would otherwise report only at pipeline start. Exit code 0 on pass, 1 on errors.
 
 ---
 
@@ -30,11 +40,39 @@ Checks required keys, non-empty `autoloader.inputs`, `bronze.name`, silver trans
 **Preset → DDL** validator. Checks that every field a preset's gold tables write actually exists in the OCSF DDL (`notebooks/ddl/create_ocsf_tables.py`). Run when adding or modifying a preset to catch invalid field paths before deployment.
 
 ```bash
-# Check all starters
+# Check every preset (starters + examples)
 python3 vault/check_preset_fields.py
 
-# Check a single preset
-python3 vault/check_preset_fields.py pipelines/starters/aws@cloudtrail.yaml
+# Check specific presets
+python3 vault/check_preset_fields.py pipelines/starters/aws@cloudtrail.yaml pipelines/examples/zeek/conn/preset.yaml
+```
+
+---
+
+### `check_ocsf_enums.py`
+**Everything → OCSF 1.7.0** validator. Checks every class identity (`class_uid`, `class_name`, `category_uid`, `category_name`) and every enum id/name pair against `docs/ocsf_ddl_fields/ocsf-1.7.0-enums.json`, across: `ocsf-ids.md`, the schema docs / DDL comments, `comment_ocsf_tables.py`, the `ocsf/` templates (values and hint comments), every preset (top-level enums, struct enums such as `connection_info.direction_id`, ids inside `named_struct(...)`, `type_uid` / `type_name`), the skill references, and the SQL queries and dashboards. It also runs every preset through the engine's field generation (`src/dsl.py`). Rules: a name paired with an id must be the exact OCSF caption, case included (only 99 = Other may carry a source-specific value, and never another id's caption); a source value that is itself a caption (`'PATCH'`, `'CAPTCHA'`, `'RemoteInteractive'`) must map to that caption's id; an id that falls back to 0 (Unknown) must not pair with a source-value name; no unreachable CASE branches (a value an earlier `LIKE 'prefix%'` already matches); `type_name` is the `type_uid` caption, derived from `activity_name` / `activity_id` with `'<Class>: Other'` for 99; `(e.g., …)` examples, template hints, skill code examples and by-class lists must use real captions; a name must not be copied from a field with a different enum; no YAML `#` text inside SQL block scalars; SQL must not use range predicates on enums that contain 99, must count failures as `status_id = 2`, must match captions case-sensitively, and enum legends must match OCSF.
+
+```bash
+python3 vault/check_ocsf_enums.py   # exit 1 on any error
+```
+
+---
+
+### `build_ocsf_enums.py`
+Regenerates `docs/ocsf_ddl_fields/ocsf-1.7.0-enums.json` from the official OCSF schema files (class → profile → dictionary precedence for top-level enums; OCSF objects for struct enums). Run only when moving to a new OCSF version (change `OCSF_VERSION`), then run `check_ocsf_enums.py` and fix what it reports. Needs network access to raw.githubusercontent.com.
+
+```bash
+python3 vault/build_ocsf_enums.py
+```
+
+---
+
+### `schema_lib.py`
+Schema governance for the gold tables. `docs/schemas/*.md` are the source of truth; `sync` splices their column bodies into `notebooks/ddl/create_ocsf_tables.py`, and `check` fails on any drift between the two, on a DDL header `Class UID` that disagrees with the `class_uid` column comment, and on a schema doc without a DDL table (or the reverse). `proof` round-trips docs → DDL → docs (it rewrites `docs/schemas/`, so run it after `sync`).
+
+```bash
+python3 vault/schema_lib.py sync    # after editing docs/schemas/
+python3 vault/schema_lib.py check   # before committing
 ```
 
 ---
@@ -58,7 +96,7 @@ python3 vault/add_missing_fields.py
 ---
 
 ### `standardize_category_class.py`
-Standardizes the `category_name`, `category_uid`, `class_name`, `class_uid` block across all `ocsf/` YAML templates to match the [OCSF schema](https://schema.ocsf.io/) UIDs and ordering. Also contains the canonical category/class UID reference table — useful when adding a new OCSF event class.
+Standardizes the `category_name`, `category_uid`, `class_name`, `class_uid` block across all `ocsf/` YAML templates to match the [OCSF schema](https://schema.ocsf.io/) UIDs and ordering. Also contains the canonical category/class UID reference table — useful when adding a new OCSF event class. Idempotent: templates that are already standard are left untouched, and comments after the block are kept.
 
 ```bash
 python3 vault/standardize_category_class.py
@@ -87,8 +125,11 @@ Discovers and deploys one or more customer bundles (`bundles/customers/<source>/
 
 | Situation | Script |
 |---|---|
-| Adding or modifying a preset | `validate_preset.py` + `check_preset_fields.py` |
-| Adding a new OCSF event class to DDL | `check_template_fields.py` → `add_missing_fields.py` |
+| Adding or modifying a preset | `validate_preset.py` + `check_preset_fields.py` + `check_ocsf_enums.py` |
+| Editing a gold table schema | edit `docs/schemas/<table>.md` → `schema_lib.py sync` → `schema_lib.py check` |
+| Changing any enum, template, skill text, doc or SQL that mentions OCSF ids | `check_ocsf_enums.py` |
+| Adding a new OCSF event class to DDL | `check_template_fields.py` → `add_missing_fields.py`, then `build_ocsf_enums.py` + `check_ocsf_enums.py` |
+| Moving to a new OCSF version | `build_ocsf_enums.py` → `check_ocsf_enums.py` |
 | Need canonical OCSF category/class UIDs | Reference `standardize_category_class.py` mapping table |
 | Starting a new source/source_type from scratch | `new_preset_bundle.py` notebook |
 | Running a DDL upgrade against gold tables | `pause_resume_ocsf_pipelines.py` (stop → DDL → `bundle_deploy.py` → resume) |

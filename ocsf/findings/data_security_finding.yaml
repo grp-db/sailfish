@@ -1,5 +1,5 @@
 # OCSF Gold Mapping Template: data_security_finding
-# Class UID: 2003 | Category: Findings
+# Class UID: 2006 | Category: Findings
 #
 # Data Security Finding events capture data security issues and anomalies.
 
@@ -42,7 +42,7 @@ gold:
       - name: finding_info.last_seen_time
         expr: 
       - name: risk_level_id
-        expr: # 1=Info, 2=Low, 3=Medium, 4=High, 5=Critical
+        expr: # 0=Info, 1=Low, 2=Medium, 3=High, 4=Critical, 99=Other
       - name: risk_level
         expr: 
       - name: risk_score
@@ -79,7 +79,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: action_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
 
       - name: actor
         expr: # TODO: Map to your source field
@@ -100,7 +100,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: disposition_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 15=Detected, 17=Logged, 19=Alert, 99=Other (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
 
       - name: dst_endpoint
         expr: # TODO: Map to your source field
@@ -153,6 +153,8 @@ gold:
       - name: type_name
         expr: # TODO: Map to your source field
 
+      - name: type_uid
+        expr: CAST(2006 * 100 + activity_id AS BIGINT)  # class_uid * 100 + activity_id
       # Metadata (OCSF Standard Fields)
       - name: metadata.version
         literal: "1.7.0"  # OCSF schema version
@@ -180,7 +182,7 @@ gold:
         expr: # Optional: event sequence number — CAST(NULL AS INT) if unused
       # Raw data
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         from: 

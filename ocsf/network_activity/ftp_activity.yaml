@@ -101,6 +101,44 @@ gold:
         expr:
 
       # Data preservation
+      - name: action
+        expr: # TODO: Map to your source field
+
+      - name: action_id
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
+
+      - name: activity
+        expr: # TODO: Map to your source field
+
+      - name: disposition
+        expr: # TODO: Map to your source field
+
+      - name: disposition_id
+        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 15=Detected, 17=Logged, 19=Alert, 99=Other (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
+
+      - name: enrichments
+        expr: # TODO: Map to your source field (VARIANT/ARRAY)
+
+      - name: message
+        expr: # TODO: Map to your source field
+
+      - name: observables
+        expr: # TODO: Map to your source field (VARIANT/ARRAY)
+
+      - name: osint
+        expr: # TODO: Map to your source field
+
+      - name: severity
+        expr: # TODO: Map to your source field
+
+      - name: status_detail
+        expr: # TODO: Map to your source field
+
+      - name: timezone_offset
+        expr: # TODO: Map to your source field (timezone offset in minutes)
+
+      - name: traffic
+        expr: # TODO: Map to your source field
       - name: raw_data
         from: value
       - name: unmapped

@@ -238,6 +238,7 @@ gold:
             WHEN authenticationContext_interface = 'SAML2.0' THEN 'SAML'
             WHEN authenticationContext_credentialType = 'OTP' THEN 'TOTP'
             WHEN authenticationContext_credentialType = 'PASSWORD' THEN 'Password'
+            WHEN COALESCE(authenticationContext_interface, authenticationContext_credentialType) IS NULL THEN 'Unknown'
             ELSE COALESCE(authenticationContext_interface, authenticationContext_credentialType)
           END
       - name: auth_protocol_id
@@ -245,20 +246,16 @@ gold:
           CASE
             WHEN authenticationContext_interface = 'SAML2.0' THEN 5
             WHEN authenticationContext_credentialType = 'OTP' THEN 99
-            WHEN authenticationContext_credentialType = 'PASSWORD' THEN 1
-            ELSE 0
+            WHEN authenticationContext_credentialType = 'PASSWORD' THEN 99
+            WHEN COALESCE(authenticationContext_interface, authenticationContext_credentialType) IS NULL THEN 0
+            ELSE 99
           END
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       - name: type_uid
         expr: CAST(3002 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('Authentication: ', CASE
-            WHEN eventType LIKE '%session.start' OR eventType LIKE '%.sso' OR eventType LIKE '%auth_via%' THEN 'Logon'
-            WHEN eventType LIKE '%session.end' THEN 'Logoff'
-            ELSE 'Other'
-          END)
+        expr: "CONCAT('Authentication: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: message
         from: displayMessage
       - name: user.uid
@@ -360,11 +357,12 @@ gold:
           CASE
             WHEN eventType = 'user.lifecycle.create' THEN 1
             WHEN eventType IN ('user.lifecycle.activate', 'user.lifecycle.reactivate') THEN 2
-            WHEN eventType = 'user.account.reset_password' OR eventType = 'user.account.update_password' THEN 3
-            WHEN eventType = 'user.lifecycle.deactivate' THEN 4
-            WHEN eventType = 'user.lifecycle.delete_initiated' THEN 5
-            WHEN eventType = 'user.account.lock' THEN 99
-            WHEN eventType = 'user.account.unlock' THEN 2
+            WHEN eventType = 'user.account.update_password' THEN 3
+            WHEN eventType = 'user.account.reset_password' THEN 4
+            WHEN eventType = 'user.lifecycle.deactivate' THEN 5
+            WHEN eventType = 'user.lifecycle.delete_initiated' THEN 6
+            WHEN eventType = 'user.account.lock' THEN 9
+            WHEN eventType = 'user.account.unlock' THEN 12
             ELSE 99
           END
       - name: activity_name
@@ -372,19 +370,23 @@ gold:
           CASE
             WHEN eventType = 'user.lifecycle.create' THEN 'Create'
             WHEN eventType IN ('user.lifecycle.activate', 'user.lifecycle.reactivate') THEN 'Enable'
-            WHEN eventType = 'user.account.reset_password' OR eventType = 'user.account.update_password' THEN 'Password Change'
+            WHEN eventType = 'user.account.update_password' THEN 'Password Change'
+            WHEN eventType = 'user.account.reset_password' THEN 'Password Reset'
             WHEN eventType = 'user.lifecycle.deactivate' THEN 'Disable'
             WHEN eventType = 'user.lifecycle.delete_initiated' THEN 'Delete'
-            WHEN eventType = 'user.account.lock' THEN 'Other'
-            WHEN eventType = 'user.account.unlock' THEN 'Enable'
+            WHEN eventType = 'user.account.lock' THEN 'Lock'
+            WHEN eventType = 'user.account.unlock' THEN 'Unlock'
             ELSE 'Other'
           END
       - name: activity
         expr: |
           CASE
             WHEN eventType = 'user.lifecycle.create' THEN 'Create'
-            WHEN eventType IN ('user.lifecycle.activate', 'user.lifecycle.reactivate', 'user.account.unlock') THEN 'Enable'
-            WHEN eventType LIKE '%reset_password' OR eventType LIKE '%update_password' THEN 'Password Change'
+            WHEN eventType IN ('user.lifecycle.activate', 'user.lifecycle.reactivate') THEN 'Enable'
+            WHEN eventType = 'user.account.unlock' THEN 'Unlock'
+            WHEN eventType = 'user.account.lock' THEN 'Lock'
+            WHEN eventType LIKE '%reset_password' THEN 'Password Reset'
+            WHEN eventType LIKE '%update_password' THEN 'Password Change'
             WHEN eventType = 'user.lifecycle.deactivate' THEN 'Disable'
             WHEN eventType = 'user.lifecycle.delete_initiated' THEN 'Delete'
             ELSE 'Other'
@@ -398,9 +400,9 @@ gold:
       - name: status_detail
         from: outcome_reason
       - name: action_id
-        expr: "CASE WHEN outcome_result IN ('SUCCESS', 'ALLOW') THEN 1 ELSE 2 END"
+        expr: "CASE WHEN outcome_result IN ('SUCCESS', 'ALLOW') THEN 1 WHEN outcome_result IN ('FAILURE', 'DENY') THEN 2 ELSE 0 END"
       - name: action
-        expr: "CASE WHEN outcome_result IN ('SUCCESS', 'ALLOW') THEN 'Allowed' ELSE 'Denied' END"
+        expr: "CASE WHEN outcome_result IN ('SUCCESS', 'ALLOW') THEN 'Allowed' WHEN outcome_result IN ('FAILURE', 'DENY') THEN 'Denied' ELSE 'Unknown' END"
       - name: severity_id
         expr: |
           CASE severity
@@ -424,15 +426,7 @@ gold:
       - name: type_uid
         expr: CAST(3001 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('Account Change: ', CASE
-            WHEN eventType = 'user.lifecycle.create' THEN 'Create'
-            WHEN eventType IN ('user.lifecycle.activate', 'user.lifecycle.reactivate', 'user.account.unlock') THEN 'Enable'
-            WHEN eventType LIKE '%reset_password' OR eventType LIKE '%update_password' THEN 'Password Change'
-            WHEN eventType = 'user.lifecycle.deactivate' THEN 'Disable'
-            WHEN eventType = 'user.lifecycle.delete_initiated' THEN 'Delete'
-            ELSE 'Other'
-          END)
+        expr: "CONCAT('Account Change: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: message
         from: displayMessage
       # actor = admin who made the change
@@ -533,10 +527,10 @@ gold:
       - name: activity_id
         expr: |
           CASE
-            WHEN eventType = 'group.lifecycle.create' THEN 1
-            WHEN eventType = 'group.lifecycle.delete' THEN 4
-            WHEN eventType = 'group.user_membership.add' THEN 5
-            WHEN eventType = 'group.user_membership.remove' THEN 6
+            WHEN eventType = 'group.lifecycle.create' THEN 6
+            WHEN eventType = 'group.lifecycle.delete' THEN 5
+            WHEN eventType = 'group.user_membership.add' THEN 3
+            WHEN eventType = 'group.user_membership.remove' THEN 4
             ELSE 99
           END
       - name: activity_name
@@ -544,8 +538,8 @@ gold:
           CASE
             WHEN eventType = 'group.lifecycle.create' THEN 'Create'
             WHEN eventType = 'group.lifecycle.delete' THEN 'Delete'
-            WHEN eventType = 'group.user_membership.add' THEN 'Add'
-            WHEN eventType = 'group.user_membership.remove' THEN 'Remove'
+            WHEN eventType = 'group.user_membership.add' THEN 'Add User'
+            WHEN eventType = 'group.user_membership.remove' THEN 'Remove User'
             ELSE 'Other'
           END
       - name: activity
@@ -553,8 +547,8 @@ gold:
           CASE
             WHEN eventType = 'group.lifecycle.create' THEN 'Create'
             WHEN eventType = 'group.lifecycle.delete' THEN 'Delete'
-            WHEN eventType = 'group.user_membership.add' THEN 'Add'
-            WHEN eventType = 'group.user_membership.remove' THEN 'Remove'
+            WHEN eventType = 'group.user_membership.add' THEN 'Add User'
+            WHEN eventType = 'group.user_membership.remove' THEN 'Remove User'
             ELSE 'Other'
           END
       - name: status_id
@@ -562,9 +556,9 @@ gold:
       - name: status
         expr: "CASE WHEN outcome_result IN ('SUCCESS', 'ALLOW') THEN 'Success' WHEN outcome_result IN ('FAILURE', 'DENY') THEN 'Failure' ELSE 'Unknown' END"
       - name: action_id
-        expr: CAST(1 AS INT)
+        expr: "CASE WHEN outcome_result IN ('SUCCESS', 'ALLOW') THEN 1 WHEN outcome_result IN ('FAILURE', 'DENY') THEN 2 ELSE 0 END"
       - name: action
-        literal: Allowed
+        expr: "CASE WHEN outcome_result IN ('SUCCESS', 'ALLOW') THEN 'Allowed' WHEN outcome_result IN ('FAILURE', 'DENY') THEN 'Denied' ELSE 'Unknown' END"
       - name: severity_id
         expr: |
           CASE severity
@@ -588,14 +582,7 @@ gold:
       - name: type_uid
         expr: CAST(3006 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('Group Management: ', CASE
-            WHEN eventType = 'group.lifecycle.create' THEN 'Create'
-            WHEN eventType = 'group.lifecycle.delete' THEN 'Delete'
-            WHEN eventType = 'group.user_membership.add' THEN 'Add'
-            WHEN eventType = 'group.user_membership.remove' THEN 'Remove'
-            ELSE 'Other'
-          END)
+        expr: "CONCAT('Group Management: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: message
         from: displayMessage
       # actor = admin performing the action

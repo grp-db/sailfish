@@ -6,11 +6,11 @@ Single source of truth for all **26** OCSF 1.7.0 gold table schemas. The [OCSF D
 
 | Table | Class UID | Columns |
 |-------|-----------|---------|
-| [File Activity](file_activity.md) | `1001` | 35 |
-| [Kernel Extension Activity](kernel_extension_activity.md) | `1003` | 31 |
+| [File System Activity](file_activity.md) | `1001` | 35 |
+| [Kernel Extension Activity](kernel_extension_activity.md) | `1002` | 31 |
 | [Process Activity](process_activity.md) | `1007` | 37 |
 | [Scheduled Job Activity](scheduled_job_activity.md) | `1006` | 37 |
-| [Script Activity](script_activity.md) | `1008` | 32 |
+| [Script Activity](script_activity.md) | `1009` | 32 |
 
 ## Findings
 

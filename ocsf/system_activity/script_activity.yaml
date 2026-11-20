@@ -1,5 +1,5 @@
 # OCSF Gold Mapping Template: script_activity
-# Class UID: 1008 | Category: System Activity
+# Class UID: 1009 | Category: System Activity
 #
 # Script Activity events capture script execution (PowerShell, bash, etc.).
 
@@ -12,7 +12,7 @@ gold:
     # clusterBy: ["time", "script.name"]  # Only works in SSS mode (src/sss_gold.py)
     fields:
       - name: activity_id
-        expr: # 1=Run, 2=Load
+        expr: # 0=Unknown, 1=Execute, 99=Other
       - name: activity_name
         expr: 
       # Category & Class
@@ -23,7 +23,7 @@ gold:
       - name: class_name
         literal: Script Activity
       - name: class_uid
-        expr: CAST(1008 AS INT)
+        expr: CAST(1009 AS INT)
       
       - name: severity_id
         expr: 
@@ -65,7 +65,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: action_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
 
       - name: activity
         expr: # TODO: Map to your source field
@@ -74,7 +74,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: disposition_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 15=Detected, 17=Logged, 19=Alert, 99=Other (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
 
       - name: enrichments
         expr: # TODO: Map to your source field (VARIANT/ARRAY)
@@ -127,7 +127,7 @@ gold:
         expr: # Optional: event sequence number — CAST(NULL AS INT) if unused
       # Raw data
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         from: 

@@ -20,9 +20,9 @@ gold:
       - name: action_id
         expr: # 1=Allowed, 2=Denied
       - name: activity_id
-        expr: # 1=Create, 2=Read, 3=Update, 4=Delete, 99=Other
+        expr: # 0=Unknown, 1=Assign Privileges, 2=Assign Groups, 99=Other
       - name: activity_name
-        expr: # 'Create', 'Read', 'Update', 'Delete', 'Other'
+        expr: # 'Assign Privileges', 'Assign Groups', 'Other'
       
       # Actor (optional)
       # - name: actor.user.name
@@ -41,7 +41,7 @@ gold:
       - name: disposition
         expr: # 'Allowed', 'Blocked'
       - name: disposition_id
-        expr: # 1=Allowed, 2=Blocked
+        expr: # 1=Allowed, 2=Blocked (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
       
       # Destination endpoint (optional)
       # - name: dst_endpoint.svc_name
@@ -143,7 +143,7 @@ gold:
       
       # Raw data
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         expr: # CAST(to_json(named_struct(...)) AS VARIANT)

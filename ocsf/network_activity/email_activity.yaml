@@ -12,7 +12,7 @@ gold:
     # clusterBy: ["time", "email.from"]  # Only works in SSS mode (src/sss_gold.py)
     fields:
       - name: activity_id
-        expr: # 1=Send, 2=Receive, 3=Quarantine, 4=Drop, 5=Deliver
+        expr: # 0=Unknown, 1=Send, 2=Receive, 3=Scan, 4=Trace, 5=MTA Relay, 99=Other
       - name: activity_name
         expr: 
       # Category & Class
@@ -52,7 +52,7 @@ gold:
       - name: message_trace_uid
         expr: # Message tracking ID
       - name: disposition_id
-        expr: # 1=Allowed, 2=Blocked, 3=Quarantined
+        expr: # 1=Allowed, 2=Blocked, 3=Quarantined (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
       - name: disposition
         expr: 
       - name: status_id
@@ -61,7 +61,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: action_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
 
       - name: activity
         expr: # TODO: Map to your source field
@@ -117,7 +117,7 @@ gold:
         expr: # Optional: event sequence number — CAST(NULL AS INT) if unused
       # Raw data
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         from: 

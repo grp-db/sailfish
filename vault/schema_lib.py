@@ -215,17 +215,37 @@ def cmd_sync():
     print(f"synced column bodies from {OUT.relative_to(REPO)}/ into {DDL.relative_to(REPO)}")
 
 
+def _comment_class_uid(body: str) -> str | None:
+    """Class UID stated in the class_uid column COMMENT (e.g. '...identifier: 1002 for Kernel...')."""
+    col = next((c for c in split_columns(body) if c.startswith("class_uid ")), None)
+    m = re.search(r"COMMENT '[^']*?:\s*(\d+)\b", col or "")
+    return m.group(1) if m else None
+
+
 def cmd_check() -> int:
-    ddl_bodies = {t["table"]: t["body"] for t in parse_ddl()}
-    bad = []
-    for tbl, body in ddl_bodies.items():
-        md_body = read_body_from_md(OUT / f"{tbl}.md")
-        if md_body != body:
-            bad.append(tbl)
-    if bad:
-        print(f"DRIFT: {len(bad)} table(s) differ between DDL and docs/schemas: {', '.join(bad)}")
+    tables = parse_ddl()
+    ddl_bodies = {t["table"]: t["body"] for t in tables}
+    docs = {p.stem for p in OUT.glob("*.md") if p.name != "README.md"}
+    problems = []
+    # 1) every DDL table has a schema doc and every schema doc has a DDL table
+    problems += [f"{tbl}: no docs/schemas/{tbl}.md" for tbl in sorted(set(ddl_bodies) - docs)]
+    problems += [f"{tbl}: docs/schemas/{tbl}.md has no CREATE TABLE in the DDL" for tbl in sorted(docs - set(ddl_bodies))]
+    # 2) column bodies match the schema docs (the source of truth)
+    drift = [tbl for tbl in ddl_bodies if tbl in docs and read_body_from_md(OUT / f"{tbl}.md") != ddl_bodies[tbl]]
+    if drift:
+        problems.append(f"column bodies differ between DDL and docs/schemas: {', '.join(drift)}")
+    # 3) the DDL header '(Class UID: N, ...)' agrees with the class_uid column comment;
+    #    render_md/render_index publish the header value, so a stale header ships the wrong UID
+    for t in tables:
+        uid = _comment_class_uid(t["body"])
+        if t["class_uid"] and uid is not None and uid != t["class_uid"]:
+            problems.append(f"{t['table']}: header Class UID {t['class_uid']} != class_uid comment {uid}")
+    if problems:
+        print(f"DRIFT: {len(problems)} problem(s):")
+        for msg in problems:
+            print(f"  - {msg}")
         return 1
-    print(f"OK: all {len(ddl_bodies)} table column bodies match docs/schemas/")
+    print(f"OK: all {len(ddl_bodies)} table column bodies match docs/schemas/; class_uid headers agree")
     return 0
 
 

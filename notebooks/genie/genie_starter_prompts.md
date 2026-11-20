@@ -5,7 +5,7 @@ way to get value out of a Sailfish deployment — you ask in plain English, Geni
 SQL against your normalized security data.
 
 **Prerequisite:** a Genie Agent scoped to your OCSF gold tables (the `ocsf` schema, e.g.
-`sailfish.ocsf.*`). Attach the tables you care about (or all 25), then paste any prompt below.
+`sailfish.ocsf.*`). Attach the tables you care about (or all 26), then paste any prompt below.
 
 **Notes**
 - These are **source-agnostic** — they work against the OCSF schema regardless of which vendor logs

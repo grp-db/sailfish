@@ -73,16 +73,18 @@ gold:
         expr: |
           cast(
             CASE
-              WHEN conn_state IN ('SF', 'RSTO', 'RSTR', 'RSTRH', 'SH', 'SHR') THEN 2
+              WHEN conn_state IN ('RSTO', 'RSTR', 'RSTRH', 'RSTOS0') THEN 3
+              WHEN conn_state IN ('SF', 'SH', 'SHR') THEN 2
               WHEN conn_state = 'S0' THEN 4
-              WHEN conn_state = 'REJ' THEN 3
+              WHEN conn_state = 'REJ' THEN 5
               ELSE 6
             END
           as int)
       - name: activity_name
         expr: |
           CASE
-              WHEN conn_state IN ('SF', 'RSTO', 'RSTR', 'RSTRH', 'SH', 'SHR') THEN 'Close'
+              WHEN conn_state IN ('RSTO', 'RSTR', 'RSTRH', 'RSTOS0') THEN 'Reset'
+              WHEN conn_state IN ('SF', 'SH', 'SHR') THEN 'Close'
               WHEN conn_state = 'S0' THEN 'Fail'
               WHEN conn_state = 'REJ' THEN 'Refuse'
               ELSE 'Traffic'
@@ -90,7 +92,8 @@ gold:
       - name: activity
         expr: |
           CASE
-              WHEN conn_state IN ('SF', 'RSTO', 'RSTR', 'RSTRH', 'SH', 'SHR') THEN 'Close'
+              WHEN conn_state IN ('RSTO', 'RSTR', 'RSTRH', 'RSTOS0') THEN 'Reset'
+              WHEN conn_state IN ('SF', 'SH', 'SHR') THEN 'Close'
               WHEN conn_state = 'S0' THEN 'Fail'
               WHEN conn_state = 'REJ' THEN 'Refuse'
               ELSE 'Traffic'
@@ -99,7 +102,7 @@ gold:
         expr: |
           CASE
             WHEN conn_state = 'REJ' THEN 'Denied'
-            WHEN conn_state IN ('S0', 'S1', 'RSTOS0', 'OTH') THEN 'Failed'
+            WHEN conn_state IN ('S0', 'S1', 'RSTOS0', 'OTH') THEN 'Unknown'
             ELSE 'Allowed'
           END
       - name: action_id
@@ -315,14 +318,14 @@ gold:
         expr: |
           CASE
             WHEN conn_state = 'REJ' THEN 'Blocked'
-            WHEN conn_state IN ('S0', 'RSTOS0') THEN 'Failed'
+            WHEN conn_state IN ('S0', 'RSTOS0') THEN 'Unknown'
             ELSE 'Allowed'
           END
       - name: disposition_id
         expr: |
           CAST(CASE
             WHEN conn_state = 'REJ' THEN 2
-            WHEN conn_state IN ('S0', 'RSTOS0') THEN 4
+            WHEN conn_state IN ('S0', 'RSTOS0') THEN 0
             ELSE 1
           END AS INT)
       - name: traffic.bytes_in

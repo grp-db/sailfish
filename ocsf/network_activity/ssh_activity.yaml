@@ -12,7 +12,7 @@ gold:
     # clusterBy: ["time", "src_endpoint.ip"]  # Only works in SSS mode (src/sss_gold.py)
     fields:
       - name: activity_id
-        expr: # 1=Connect, 2=Disconnect, 3=File Transfer
+        expr: # 0=Unknown, 1=Open, 2=Close, 3=Reset, 4=Fail, 5=Refuse, 6=Traffic, 7=Listen, 99=Other
       - name: activity_name
         expr: 
       # Category & Class
@@ -65,7 +65,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: action_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
 
       - name: app_name
         expr: # TODO: Map to your source field
@@ -74,7 +74,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: disposition_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 15=Detected, 17=Logged, 19=Alert, 99=Other (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
 
       - name: enrichments
         expr: # TODO: Map to your source field (VARIANT/ARRAY)
@@ -100,6 +100,14 @@ gold:
       - name: timezone_offset
         expr: # TODO: Map to your source field (timezone offset in minutes)
 
+      - name: client_hassh
+        expr: # TODO: Map to your source field
+
+      - name: server_hassh
+        expr: # TODO: Map to your source field
+
+      - name: traffic
+        expr: # TODO: Map to your source field
       # Metadata (OCSF Standard Fields)
       - name: metadata.version
         literal: "1.7.0"  # OCSF schema version
@@ -127,7 +135,7 @@ gold:
         expr: # Optional: event sequence number — CAST(NULL AS INT) if unused
 
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         from: 

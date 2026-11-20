@@ -193,6 +193,7 @@ silver:
 #   authentication, authorize_session, user_access, account_change, group_management,
 #   process_activity, file_activity, script_activity,
 #   vulnerability_finding, data_security_finding, api_activity
+#   base_event — catch-all for data with no OCSF class (use a specific class when one fits)
 gold:
   - name: <ocsf_table_name>
     input: <source>_<source_type>_silver
@@ -214,22 +215,22 @@ gold:
         expr: CAST(<N> AS INT)        # e.g. 4003 for DNS Activity
       - name: class_name
         literal: <Class Name>
-      - name: type_uid
-        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
-      - name: type_name
-        expr: "CONCAT('<Class Name>: ', activity_name)"
+      # A gold field can only reference fields declared ABOVE it (one selectExpr; Spark lateral
+      # column aliases), so activity_id / activity_name come before type_uid / type_name
       - name: activity_id
         expr: CAST(<N> AS INT)
       - name: activity_name
         expr: CASE WHEN activity_id = 1 THEN 'Query' ELSE 'Unknown' END
       - name: activity
         expr: CASE WHEN activity_id = 1 THEN 'Query' ELSE 'Unknown' END
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name              # the type_uid caption ('<Class Name>: Other' for 99)
+        expr: "CONCAT('<Class Name>: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: severity_id
-        expr: CAST(1 AS INT)          # 0=Unknown 1=Info 2=Low 3=Med 4=High 5=Critical 6=Fatal 99=Other
+        expr: CAST(1 AS INT)          # 0=Unknown 1=Informational 2=Low 3=Medium 4=High 5=Critical 6=Fatal 99=Other
       - name: severity
         literal: Informational
-      - name: time
-        from: time
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       - name: status_id
@@ -244,7 +245,7 @@ gold:
       # - name: message
       #   expr: "CONCAT('Event: ', event_name, ' from ', src_ip)"
       # - name: action_id
-      #   expr: CAST(1 AS INT)        # 0=Unknown 1=Allowed 2=Denied 99=Other
+      #   expr: CAST(1 AS INT)        # 0=Unknown 1=Allowed 2=Denied 3=Observed 4=Modified 99=Other
       # - name: action
       #   literal: Allowed
 

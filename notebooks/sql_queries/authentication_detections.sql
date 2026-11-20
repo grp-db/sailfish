@@ -10,9 +10,9 @@
 -- MAGIC - `status_id` — 1=Success, 2=Failure
 -- MAGIC - `user.name` — the authenticating user
 -- MAGIC - `src_endpoint.ip` / `src_endpoint.location.*` — origin of the authentication attempt
--- MAGIC - `logon_type_id` — 1=Interactive, 2=Network, 3=Remote, 7=Service, 99=Other
+-- MAGIC - `logon_type_id` — 1=System, 2=Interactive, 3=Network, 4=Batch, 5=OS Service, 7=Unlock, 8=Network Cleartext, 9=New Credentials, 10=Remote Interactive, 11=Cached Interactive, 99=Other
 -- MAGIC - `is_mfa` — whether MFA was used for this event
--- MAGIC - `auth_protocol_id` — 1=NTLM, 2=Kerberos, 3=Digest, 4=OpenID, 5=SAML, 6=OAUTH2, 7=PAP
+-- MAGIC - `auth_protocol_id` — 1=NTLM, 2=Kerberos, 3=Digest, 4=OpenID, 5=SAML, 6=OAUTH 2.0, 7=PAP
 -- MAGIC - `metadata.log_name` — source log stream (e.g. ActiveDirectory, Okta, AzureAD)
 
 -- COMMAND ----------

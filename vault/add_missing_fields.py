@@ -163,6 +163,7 @@ def main():
         'entity_management': 'identity_access_management/entity_management.yaml',
         'file_activity': 'system_activity/file_activity.yaml',
         'file_hosting_activity': 'application_activity/file_hosting_activity.yaml',
+        'base_event': 'uncategorized/base_event.yaml',
         'ftp_activity': 'network_activity/ftp_activity.yaml',
         'group_management': 'identity_access_management/group_management.yaml',
         'http_activity': 'network_activity/http_activity.yaml',

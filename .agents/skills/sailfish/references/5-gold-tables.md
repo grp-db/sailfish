@@ -56,6 +56,7 @@ source; use this file for quick field lookup and struct schema reference.
 | `api_activity` | 6003 | 6 | Application Activity |
 | `datastore_activity` | 6005 | 6 | Application Activity |
 | `file_hosting_activity` | 6006 | 6 | Application Activity |
+| `base_event` | 0 | 0 | Uncategorized |
 
 ---
 
@@ -153,8 +154,8 @@ IAM tables (`authentication`, `authorize_session`, etc.).
 | `user.full_name` | STRING | Full display name (e.g. "Jane Doe") |
 | `user.name` | STRING | Username or login name (e.g. email or UPN) |
 | `user.uid` | STRING | User unique identifier |
-| `user.type` | STRING | User type name (e.g. `human`, `service`) |
-| `user.type_id` | INT | User type ID |
+| `user.type` | STRING | The `user.type_id` caption: `User`, `Admin`, `System`, `Service` |
+| `user.type_id` | INT | 0=Unknown, 1=User, 2=Admin, 3=System, 4=Service, 99=Other |
 | `user.has_mfa` | BOOLEAN | Whether user has MFA enabled |
 
 ### session
@@ -234,14 +235,14 @@ Core fields:
 | `time` | TIMESTAMP | Event timestamp — required |
 | `timezone_offset` | INT | Minutes from UTC — `CAST(NULL AS INT)` if unknown |
 | `type_uid` | BIGINT | `CAST(class_uid * 100 + activity_id AS BIGINT)` |
-| `type_name` | STRING | `CONCAT('Network Activity: ', activity_name)` |
+| `type_name` | STRING | `CONCAT('Network Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` — the `type_uid` caption |
 | `status_id` | INT | 0=Unknown, 1=Success, 2=Failure, 99=Other |
 | `status` | STRING | Status name |
 | `status_code` | STRING | Vendor status code |
 | `status_detail` | STRING | Status details |
-| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 99=Other |
+| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other |
 | `action` | STRING | Action name |
-| `disposition_id` | INT | 0=Unknown, 1=Allowed, 2=Blocked, 15=Detected, 17=Logged |
+| `disposition_id` | INT | 0=Unknown, 1=Allowed, 2=Blocked, 15=Detected, 17=Logged — full list: `ocsf-ids.md` |
 | `disposition` | STRING | Disposition name |
 | `start_time` | TIMESTAMP | Connection start time |
 | `end_time` | TIMESTAMP | Connection end time |
@@ -318,12 +319,12 @@ Core fields same as `network_activity` plus:
 | `class_name` | STRING | `"SSH Activity"` |
 | `class_uid` | INT | `CAST(4007 AS INT)` |
 | `activity_id` | INT | Class-specific enum — see `docs/ocsf_ddl_fields/ocsf-ids.md` |
-| `auth_type` | STRING | SSH auth type name: `publickey`, `password`, `keyboard-interactive` |
-| `auth_type_id` | INT | 0=Unknown, 1=Password, 2=Public Key, 99=Other |
+| `auth_type` | STRING | The `auth_type_id` caption: `Public Key`, `Password`, `Keyboard Interactive` (SSH methods: publickey → 6, password → 5, keyboard-interactive → 4) |
+| `auth_type_id` | INT | 0=Unknown, 1=Certificate Based, 2=GSSAPI, 3=Host Based, 4=Keyboard Interactive, 5=Password, 6=Public Key, 99=Other |
 | `app_name` | STRING | Application name |
 | `protocol_ver` | STRING | SSH protocol version string |
-| `client_hassh` | STRUCT | SSH client HASSH fingerprint: `algorithm` (STRING), `fingerprint.value` (STRING), `fingerprint.algorithm_id` (INT, 20=HASSH) |
-| `server_hassh` | STRUCT | SSH server HASSH fingerprint: `algorithm` (STRING), `fingerprint.value` (STRING), `fingerprint.algorithm_id` (INT, 20=HASSH) |
+| `client_hassh` | STRUCT | SSH client HASSH fingerprint: `algorithm` (STRING), `fingerprint.value` (STRING), `fingerprint.algorithm_id` (INT, 99=Other; the `algorithm` string says HASSH) |
+| `server_hassh` | STRUCT | SSH server HASSH fingerprint: `algorithm` (STRING), `fingerprint.value` (STRING), `fingerprint.algorithm_id` (INT, 99=Other; the `algorithm` string says HASSH) |
 
 > Note: ssh_activity uses `auth_type`/`auth_type_id` (not `auth_protocol`). User info is nested under `actor.user.*`.
 
@@ -396,15 +397,15 @@ Core fields same as `network_activity` plus:
 | `category_uid` | INT | `CAST(3 AS INT)` |
 | `class_name` | STRING | `"Authentication"` |
 | `class_uid` | INT | `CAST(3002 AS INT)` |
-| `auth_protocol` | STRING | `NTLM`, `Kerberos`, `SAML`, `OAuth`, `Basic` |
-| `auth_protocol_id` | INT | 0=Unknown, 1=NTLM, 2=Kerberos, 5=SAML, 6=OAuth, 99=Other |
+| `auth_protocol` | STRING | The `auth_protocol_id` caption: `NTLM`, `Kerberos`, `SAML`, `OAUTH 2.0`, `Basic Authentication` |
+| `auth_protocol_id` | INT | 0=Unknown, 1=NTLM, 2=Kerberos, 3=Digest, 4=OpenID, 5=SAML, 6=OAUTH 2.0, 7=PAP, 8=CHAP, 9=EAP, 10=RADIUS, 11=Basic Authentication, 12=LDAP, 99=Other |
 | `is_mfa` | BOOLEAN | Whether MFA was used |
 | `is_remote` | BOOLEAN | Whether login was remote |
-| `logon_type` | STRING | `Interactive`, `Network`, `RemoteInteractive` |
-| `logon_type_id` | INT | 2=Interactive, 3=Network, 10=RemoteInteractive, 99=Other |
-| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 99=Other |
+| `logon_type` | STRING | The `logon_type_id` caption: `Interactive`, `Network`, `Remote Interactive` |
+| `logon_type_id` | INT | 2=Interactive, 3=Network, 5=OS Service, 10=Remote Interactive, 99=Other (full list below) |
+| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other |
 | `action` | STRING | Action name |
-| `disposition_id` | INT | 1=Allowed, 2=Blocked |
+| `disposition_id` | INT | 1=Allowed, 2=Blocked — full list: `ocsf-ids.md` |
 | `disposition` | STRING | Disposition name |
 | `status_id` | INT | 1=Success, 2=Failure |
 | `status` | STRING | `"Success"` or `"Failure"` |
@@ -428,9 +429,9 @@ Plus: `user.*`, `session.*`, `src_endpoint.*`, `dst_endpoint.*`, `service.*`,
 | `category_uid` | INT | `CAST(3 AS INT)` |
 | `class_name` | STRING | `"Authorize Session"` |
 | `class_uid` | INT | `CAST(3003 AS INT)` |
-| `action_id` | INT | 1=Allowed, 2=Denied |
+| `action_id` | INT | 1=Allowed, 2=Denied — full list: `ocsf-ids.md` |
 | `action` | STRING | Action name |
-| `disposition_id` | INT | 1=Allowed, 2=Blocked |
+| `disposition_id` | INT | 1=Allowed, 2=Blocked — full list: `ocsf-ids.md` |
 | `disposition` | STRING | Disposition name |
 | `status_id` | INT | 1=Success, 2=Failure |
 | `status` | STRING | Status name |
@@ -516,7 +517,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `device.uid` | STRING | Device unique ID |
 | `exit_code` | INT | Process exit code |
 | `injection_type` | STRING | Injection type name |
-| `injection_type_id` | INT | 0=Unknown, 1=Remote Thread, 2=Memory Mapped, 99=Other |
+| `injection_type_id` | INT | 0=Unknown, 1=Remote Thread, 2=Load Library, 3=Queue APC, 99=Other |
 | `status_id` | INT | 1=Success, 2=Failure |
 
 > Template: `ocsf/system_activity/process_activity.yaml`
@@ -589,9 +590,9 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `actor.process.tid` | INT | Thread ID of the loading process |
 | `start_time` | TIMESTAMP | When the module load/unload operation started |
 | `action` | STRING | Action taken (e.g., Allowed, Denied) |
-| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 99=Other |
+| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other |
 | `disposition` | STRING | Disposition name (e.g., Allowed, Blocked) |
-| `disposition_id` | INT | 0=Unknown, 1=Allowed, 2=Blocked, 99=Other |
+| `disposition_id` | INT | 0=Unknown, 1=Allowed, 2=Blocked, 99=Other — full list: `ocsf-ids.md` |
 | `status_id` | INT | 1=Success, 2=Failure |
 | `status` | STRING | Status name |
 
@@ -617,7 +618,7 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `finding_info.first_seen_time` | TIMESTAMP | When first observed |
 | `finding_info.last_seen_time` | TIMESTAMP | When last observed |
 | `finding_info.src_url` | STRING | Reference URL (e.g. CVE link) |
-| `severity_id` | INT | 1=Info, 2=Low, 3=Medium, 4=High, 5=Critical |
+| `severity_id` | INT | 0=Unknown, 1=Informational, 2=Low, 3=Medium, 4=High, 5=Critical, 6=Fatal, 99=Other |
 | `severity` | STRING | Severity name |
 | `status_id` | INT | 1=New, 2=In Progress, 3=Suppressed, 4=Resolved |
 | `status` | STRING | Status name |
@@ -643,11 +644,10 @@ Plus: `src_endpoint.*`, `metadata.*`, `enrichments`, `observables`, `cloud.*`.
 | `class_uid` | INT | `CAST(2006 AS INT)` |
 | `finding_info.title` | STRING | Finding title |
 | `finding_info.uid` | STRING | Finding unique ID |
-| `severity_id` | INT | 1=Info through 5=Critical |
+| `severity_id` | INT | 0=Unknown, 1=Informational, 2=Low, 3=Medium, 4=High, 5=Critical, 6=Fatal, 99=Other |
 | `severity` | STRING | Severity name |
 | `status_id` | INT | 1=New, 2=In Progress, 3=Suppressed, 4=Resolved |
 | `device.hostname` | STRING | Affected device |
-| `resources` | ARRAY | Affected resources |
 
 > Template: `ocsf/findings/data_security_finding.yaml`
 
@@ -685,7 +685,7 @@ that have triggered an alert (e.g. GitHub Dependabot alerts, CrowdStrike detecti
 | `risk_level` | STRING | Risk level name |
 | `risk_level_id` | INT | 0=Info, 1=Low, 2=Medium, 3=High, 4=Critical |
 | `risk_score` | INT | Vendor risk score |
-| `severity_id` | INT | 1=Info through 5=Critical |
+| `severity_id` | INT | 0=Unknown, 1=Informational, 2=Low, 3=Medium, 4=High, 5=Critical, 6=Fatal, 99=Other |
 | `severity` | STRING | Severity name |
 | `status_id` | INT | 0=Unknown, 1=New, 2=In Progress, 3=Suppressed, 4=Resolved, 99=Other |
 | `status` | STRING | Status name |
@@ -741,7 +741,7 @@ multiple detection findings into a single incident record.
 | `confidence_id` | INT | 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other |
 | `impact` | STRING | Impact name |
 | `impact_id` | INT | 0=Unknown, 1=Low, 2=Medium, 3=High, 99=Other |
-| `severity_id` | INT | 1=Info through 5=Critical |
+| `severity_id` | INT | 0=Unknown, 1=Informational, 2=Low, 3=Medium, 4=High, 5=Critical, 6=Fatal, 99=Other |
 | `severity` | STRING | Severity name |
 | `status_id` | INT | 0=Unknown, 1=New, 2=In Progress, 3=On Hold, 4=Resolved, 5=Closed, 99=Other |
 | `status` | STRING | Status name |
@@ -813,9 +813,9 @@ Plus: `cloud.*`, `metadata.*`, `enrichments`, `observables`.
 | `src_endpoint.ip` | STRING | Client IP address |
 | `actor.app_name` | STRING | Application or service that performed the action |
 | `actor.user.name` | STRING | User who performed the action |
-| `disposition_id` | INT | 1=Allowed, 2=Blocked, 17=Logged (use 17 for passive attestations) |
+| `disposition_id` | INT | 1=Allowed, 2=Blocked, 17=Logged (use 17 for passive attestations) — full list: `ocsf-ids.md` |
 | `status_id` | INT | 1=Success, 2=Failure, 99=Other |
-| `action_id` | INT | 1=Allowed, 2=Denied |
+| `action_id` | INT | 1=Allowed, 2=Denied — full list: `ocsf-ids.md` |
 
 Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapped`.
 
@@ -834,7 +834,7 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 | `class_uid` | INT | `CAST(6005 AS INT)` |
 | `database.name` | STRING | Database name |
 | `database.uid` | STRING | Database unique ID |
-| `database.type` | STRING | Database type: `mysql`, `postgres`, `mongodb`, etc. |
+| `database.type` | STRING | The `database.type_id` caption: `Relational` (MySQL, PostgreSQL), `NoSQL` (MongoDB), etc. |
 | `databucket.name` | STRING | Bucket or container name |
 | `databucket.uid` | STRING | Bucket unique ID |
 | `table.name` | STRING | Table name |
@@ -850,11 +850,41 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 | `dst_endpoint.port` | INT | Database port |
 | `device.hostname` | STRING | Device hostname (for system-originated operations) |
 | `status_id` | INT | 1=Success, 2=Failure |
-| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 99=Other |
+| `action_id` | INT | 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other |
 
-> Note: Template header comment incorrectly shows "Class UID: 4007 | Category: Network Activity" — the correct values are class_uid 6005, category_uid 6 (Application Activity) as shown by the CAST literals in the template body.
+> Template: `ocsf/application_activity/datastore_activity.yaml`
 
-> Template: `ocsf/network_activity/datastore_activity.yaml`
+---
+
+## Uncategorized Category (category_uid: 0)
+
+### base_event (class_uid: 0)
+
+Generic catch-all for data with no OCSF event class, or that the customer chooses to land outside the
+event classes. Use a specific class whenever one fits (see `4-gold-ocsf-mapping.md`).
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `activity_id` | INT | `CAST(99 AS INT)` (Other) or `CAST(0 AS INT)` (Unknown) — the only two values |
+| `activity_name` | STRING | Source-specific activity (e.g. event type / operation) with `activity_id` 99; `'Unknown'` with 0 if the source has none |
+| `category_name` | STRING | `"Uncategorized"` |
+| `category_uid` | INT | `CAST(0 AS INT)` |
+| `class_name` | STRING | `"Base Event"` |
+| `class_uid` | INT | `CAST(0 AS INT)` |
+| `type_uid` | BIGINT | = `activity_id` (0 or 99), since class_uid is 0 |
+| `type_name` | STRING | The `type_uid` caption: `'Base Event: Unknown'` (0) or `'Base Event: Other'` (99) |
+| `message` | STRING | Original log line / human-readable description |
+| `actor.*` | STRUCT | Same actor struct as `api_activity` |
+| `device.*` | STRUCT | `hostname`, `ip`, `name`, `uid`, `type_id`, ... (same struct as `process_activity`) |
+| `cloud.*` | STRUCT | `provider`, `region`, `account.uid`, ... |
+| `start_time` / `end_time` | TIMESTAMP | Optional event window |
+| `unmapped` | VARIANT | For non-OCSF data, usually the parsed source payload |
+
+Plus: `severity*`, `status*`, `action*`, `disposition*`, `timezone_offset`, `metadata.*`, `enrichments`,
+`observables`, `osint`, `raw_data`. No `src_endpoint` / `dst_endpoint` — put network context in
+`device.ip` or `unmapped`.
+
+> Template: `ocsf/uncategorized/base_event.yaml`
 
 ---
 
@@ -886,6 +916,8 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 | 0 | Unknown |
 | 1 | Allowed |
 | 2 | Denied |
+| 3 | Observed |
+| 4 | Modified |
 | 99 | Other |
 
 ### disposition_id
@@ -897,54 +929,67 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 | 3 | Quarantined |
 | 4 | Isolated |
 | 5 | Deleted |
-| 10 | Detected |
+| 10 | Exonerated |
 | 14 | Delayed |
+| 15 | Detected |
 | 17 | Logged |
 | 19 | Alert |
+| 99 | Other |
+
+Common subset; full list (0–27, 99) in `docs/ocsf_ddl_fields/ocsf-ids.md`. **15 is Detected; 10 is Exonerated** (cleared / false positive), never use 10 for a detection.
 
 ### activity_id by class
 
 **network_activity**:
-1=Open, 2=Close, 3=Refuse, 4=Fail, 5=Traffic, 6=Scan, 7=Probe, 99=Other
+1=Open, 2=Close, 3=Reset, 4=Fail, 5=Refuse, 6=Traffic, 7=Listen, 99=Other
 
 **http_activity**:
-1=Request, 2=Response, 3=Upload, 4=Download, 5=Send, 6=Receive, 99=Other
+1=Connect, 2=Delete, 3=Get, 4=Head, 5=Options, 6=Post, 7=Put, 8=Trace, 9=Patch, 99=Other
 
 **dns_activity**:
-1=Query, 2=Response, 99=Other
+1=Query, 2=Response, 6=Traffic, 99=Other
 
-**dhcp_activity / ssh_activity**:
-1=Open, 2=Close, 3=Send, 4=Receive, 99=Other
+**dhcp_activity**:
+1=Discover, 2=Offer, 3=Request, 4=Decline, 5=Ack, 6=Nak, 7=Release, 8=Inform, 9=Expire, 99=Other
+
+**ssh_activity**:
+1=Open, 2=Close, 3=Reset, 4=Fail, 5=Refuse, 6=Traffic, 7=Listen, 99=Other
 
 **ftp_activity**:
 0=Unknown, 1=Put, 2=Get, 3=Poll, 4=Delete, 5=Rename, 6=List, 99=Other
 
 **authentication**:
-1=Logon, 2=Logoff, 3=Authentication Ticket, 4=Service Ticket Request, 99=Other
+1=Logon, 2=Logoff, 3=Authentication Ticket, 4=Service Ticket Request, 5=Service Ticket Renew, 6=Preauth, 7=Account Switch, 99=Other
 
 **authorize_session**:
-1=Assign Privileges, 2=Revoke Privileges, 99=Other
+1=Assign Privileges, 2=Assign Groups, 99=Other
 
 **account_change**:
-1=Create, 2=Enable, 3=Password Change, 4=Password Reset, 5=Disable, 6=Delete, 7=Attach Policy, 8=Detach Policy, 9=Lock, 10=MFA Enable, 11=MFA Disable, 99=Other
+1=Create, 2=Enable, 3=Password Change, 4=Password Reset, 5=Disable, 6=Delete, 7=Attach Policy, 8=Detach Policy, 9=Lock, 10=MFA Factor Enable, 11=MFA Factor Disable, 12=Unlock, 99=Other
 
 **process_activity**:
-1=Launch, 2=Terminate, 3=Open, 4=Inject, 5=Set User ID, 6=Rename, 99=Other
+1=Launch, 2=Terminate, 3=Open, 4=Inject, 5=Set User ID, 99=Other
 
 **file_activity**:
-1=Create, 2=Read, 3=Write, 4=Rename, 5=Delete, 6=Mount, 7=Unmount, 8=Encrypt, 9=Decrypt, 10=Open, 11=Modify Permissions, 99=Other
+1=Create, 2=Read, 3=Update, 4=Delete, 5=Rename, 6=Set Attributes, 7=Set Security, 8=Get Attributes, 9=Get Security, 10=Encrypt, 11=Decrypt, 12=Mount, 13=Unmount, 14=Open, 99=Other
 
 **api_activity**:
-1=Create, 2=Read, 3=Update, 4=Delete, 5=Connect, 99=Other
+1=Create, 2=Read, 3=Update, 4=Delete, 99=Other
 
 **datastore_activity**:
-1=Create, 2=Read, 3=Update, 4=Delete, 5=Query, 6=Allocate, 7=Deallocate, 99=Other
+1=Read, 2=Update, 3=Connect, 4=Query, 5=Write, 6=Create, 7=Delete, 8=List, 9=Encrypt, 10=Decrypt, 99=Other
 
 **file_hosting_activity**:
-1=Upload, 2=Download, 3=Update Access, 4=Delete, 5=Rename, 6=Copy, 7=Move, 8=Restore, 99=Other
+1=Upload, 2=Download, 3=Update, 4=Delete, 5=Rename, 6=Copy, 7=Move, 8=Restore, 9=Preview, 10=Lock, 11=Unlock, 12=Share, 13=Unshare, 14=Open, 15=Sync, 16=Unsync, 17=Access Check, 99=Other
 
-**vulnerability_finding / data_security_finding / detection_finding / incident_finding**:
+**vulnerability_finding / detection_finding / incident_finding**:
 1=Create, 2=Update, 3=Close, 99=Other
+
+**data_security_finding**:
+1=Create, 2=Update, 3=Close, 4=Suppressed, 99=Other
+
+**base_event**:
+0=Unknown, 99=Other
 
 ### auth_protocol_id (authentication table)
 | ID | Name |
@@ -955,12 +1000,13 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 | 3 | Digest |
 | 4 | OpenID |
 | 5 | SAML |
-| 6 | OAuth |
-| 7 | SSO |
+| 6 | OAUTH 2.0 |
+| 7 | PAP |
 | 8 | CHAP |
-| 9 | PAP |
+| 9 | EAP |
 | 10 | RADIUS |
-| 11 | LDAP |
+| 11 | Basic Authentication |
+| 12 | LDAP |
 | 99 | Other |
 
 ### logon_type_id (authentication table)
@@ -971,13 +1017,14 @@ Plus: `cloud.*`, `metadata.*`, `observables`, `enrichments`, `raw_data`, `unmapp
 | 2 | Interactive |
 | 3 | Network |
 | 4 | Batch |
-| 5 | Service |
+| 5 | OS Service |
 | 7 | Unlock |
 | 8 | Network Cleartext |
 | 9 | New Credentials |
-| 10 | RemoteInteractive |
-| 11 | CachedInteractive |
+| 10 | Remote Interactive |
+| 11 | Cached Interactive |
 | 12 | Cached Remote Interactive |
+| 13 | Cached Unlock |
 | 99 | Other |
 
 ### rcode_id (dns_activity table)
