@@ -127,8 +127,8 @@ gold:
         expr: |
           CASE
             WHEN action LIKE '%created' THEN 1
-            WHEN action LIKE '%updated' OR action LIKE '%renamed' THEN 3
-            WHEN action LIKE '%deleted' THEN 4
+            WHEN action LIKE '%updated' OR action LIKE '%renamed' THEN 99
+            WHEN action LIKE '%deleted' THEN 6
             ELSE 99
           END
       - name: activity_name
@@ -160,13 +160,7 @@ gold:
       - name: type_uid
         expr: CAST(3001 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('Account Change: ', CASE
-            WHEN action LIKE '%created' THEN 'Create'
-            WHEN action LIKE '%updated' OR action LIKE '%renamed' THEN 'Update'
-            WHEN action LIKE '%deleted' THEN 'Delete'
-            ELSE 'Other'
-          END)
+        expr: "CONCAT('Account Change: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: message
         expr: |
           CONCAT('GitHub member ',
@@ -319,12 +313,7 @@ gold:
       - name: type_uid
         expr: CAST(3002 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('Authentication: ', CASE
-            WHEN action LIKE '%login' OR action = 'oauth_authorization.create' THEN 'Logon'
-            WHEN action LIKE '%logout' OR action = 'oauth_authorization.destroy' THEN 'Logoff'
-            ELSE 'Other'
-          END)
+        expr: "CONCAT('Authentication: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
@@ -362,9 +351,9 @@ gold:
       - name: src_endpoint.location.country
         from: actor_location_country
       - name: auth_protocol
-        expr: "CASE WHEN action LIKE '%oauth%' THEN 'OAuth' ELSE 'Password' END"
+        expr: "CASE WHEN action LIKE '%oauth%' THEN 'OAUTH 2.0' ELSE 'Password' END"
       - name: auth_protocol_id
-        expr: "CASE WHEN action LIKE '%oauth%' THEN 2 ELSE 1 END"
+        expr: "CASE WHEN action LIKE '%oauth%' THEN 6 ELSE 99 END"
       - name: dst_endpoint.hostname
         literal: github.com
       - name: dst_endpoint.name
@@ -444,14 +433,14 @@ gold:
       - name: activity_id
         expr: |
           CASE
-            WHEN action LIKE '%add%' THEN 5
-            WHEN action LIKE '%remove%' THEN 6
+            WHEN action LIKE '%add%' THEN 1
+            WHEN action LIKE '%remove%' THEN 99
             ELSE 99
           END
       - name: activity_name
         expr: |
           CASE
-            WHEN action LIKE '%add%' THEN 'Add'
+            WHEN action LIKE '%add%' THEN 'Assign Privileges'
             WHEN action LIKE '%remove%' THEN 'Remove'
             ELSE 'Other'
           END
@@ -468,12 +457,7 @@ gold:
       - name: type_uid
         expr: CAST(3003 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('Authorize Session: ', CASE
-            WHEN action LIKE '%add%' THEN 'Add'
-            WHEN action LIKE '%remove%' THEN 'Remove'
-            ELSE 'Other'
-          END)
+        expr: "CONCAT('Authorize Session: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
@@ -581,7 +565,7 @@ gold:
       - name: class_uid
         expr: CAST(3005 AS INT)
       - name: class_name
-        literal: "User Access"
+        literal: "User Access Management"
       - name: severity_id
         expr: |
           CASE
@@ -599,16 +583,16 @@ gold:
       - name: activity_id
         expr: |
           CASE
-            WHEN action LIKE '%add%' THEN 5
-            WHEN action LIKE '%remove%' THEN 6
-            WHEN action LIKE '%update%' THEN 3
+            WHEN action LIKE '%add%' THEN 1
+            WHEN action LIKE '%remove%' THEN 2
+            WHEN action LIKE '%update%' THEN 99
             ELSE 99
           END
       - name: activity_name
         expr: |
           CASE
-            WHEN action LIKE '%add%' THEN 'Add'
-            WHEN action LIKE '%remove%' THEN 'Remove'
+            WHEN action LIKE '%add%' THEN 'Assign Privileges'
+            WHEN action LIKE '%remove%' THEN 'Revoke Privileges'
             WHEN action LIKE '%update%' THEN 'Update'
             ELSE 'Other'
           END
@@ -619,8 +603,8 @@ gold:
       - name: activity
         expr: |
           CASE
-            WHEN action LIKE '%add%' THEN 'Add'
-            WHEN action LIKE '%remove%' THEN 'Remove'
+            WHEN action LIKE '%add%' THEN 'Assign Privileges'
+            WHEN action LIKE '%remove%' THEN 'Revoke Privileges'
             WHEN action LIKE '%update%' THEN 'Update'
             ELSE 'Other'
           END
@@ -633,13 +617,7 @@ gold:
       - name: type_uid
         expr: CAST(3005 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('User Access: ', CASE
-            WHEN action LIKE '%add%' THEN 'Add'
-            WHEN action LIKE '%remove%' THEN 'Remove'
-            WHEN action LIKE '%update%' THEN 'Update'
-            ELSE 'Other'
-          END)
+        expr: "CONCAT('User Access Management: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
@@ -759,10 +737,10 @@ gold:
       - name: activity_id
         expr: |
           CASE
-            WHEN action LIKE '%create' THEN 1
-            WHEN action LIKE '%destroy' THEN 4
-            WHEN action LIKE '%add_member' THEN 5
-            WHEN action LIKE '%remove_member' THEN 6
+            WHEN action LIKE '%create' THEN 6
+            WHEN action LIKE '%destroy' THEN 5
+            WHEN action LIKE '%add_member' THEN 3
+            WHEN action LIKE '%remove_member' THEN 4
             ELSE 99
           END
       - name: activity_name
@@ -770,8 +748,8 @@ gold:
           CASE
             WHEN action LIKE '%create' THEN 'Create'
             WHEN action LIKE '%destroy' THEN 'Delete'
-            WHEN action LIKE '%add_member' THEN 'Add'
-            WHEN action LIKE '%remove_member' THEN 'Remove'
+            WHEN action LIKE '%add_member' THEN 'Add User'
+            WHEN action LIKE '%remove_member' THEN 'Remove User'
             ELSE 'Other'
           END
       - name: status_id
@@ -783,8 +761,8 @@ gold:
           CASE
             WHEN action LIKE '%create' THEN 'Create'
             WHEN action LIKE '%destroy' THEN 'Delete'
-            WHEN action LIKE '%add_member' THEN 'Add'
-            WHEN action LIKE '%remove_member' THEN 'Remove'
+            WHEN action LIKE '%add_member' THEN 'Add User'
+            WHEN action LIKE '%remove_member' THEN 'Remove User'
             ELSE 'Other'
           END
       - name: action
@@ -796,14 +774,7 @@ gold:
       - name: type_uid
         expr: CAST(3006 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('Group Management: ', CASE
-            WHEN action LIKE '%create' THEN 'Create'
-            WHEN action LIKE '%destroy' THEN 'Delete'
-            WHEN action LIKE '%add_member' THEN 'Add'
-            WHEN action LIKE '%remove_member' THEN 'Remove'
-            ELSE 'Other'
-          END)
+        expr: "CONCAT('Group Management: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name
@@ -924,7 +895,7 @@ gold:
           CASE
             WHEN action = 'repo.create' THEN 1
             WHEN action = 'repo.destroy' THEN 4
-            WHEN action IN ('repo.rename', 'org.rename') THEN 3
+            WHEN action IN ('repo.rename', 'org.rename') THEN 5
             WHEN action = 'repo.archived' THEN 3
             WHEN action = 'repo.access' THEN 3
             ELSE 99
@@ -934,7 +905,8 @@ gold:
           CASE
             WHEN action = 'repo.create' THEN 'Create'
             WHEN action = 'repo.destroy' THEN 'Delete'
-            WHEN action IN ('repo.rename', 'org.rename', 'repo.archived', 'repo.access') THEN 'Update'
+            WHEN action IN ('repo.rename', 'org.rename') THEN 'Move'
+            WHEN action IN ('repo.archived', 'repo.access') THEN 'Update'
             ELSE 'Other'
           END
       - name: status_id
@@ -1049,7 +1021,7 @@ gold:
             WHEN action IN ('git.push', 'pull_request.create', 'release.create') THEN 1
             WHEN action IN ('git.clone', 'git.fetch') THEN 2
             WHEN action IN ('pull_request.merge', 'pull_request.close') THEN 3
-            WHEN action LIKE 'deploy.%' THEN 5
+            WHEN action LIKE 'deploy.%' THEN 99
             ELSE 99
           END
       - name: activity_name
@@ -1058,7 +1030,7 @@ gold:
             WHEN action IN ('git.push', 'pull_request.create', 'release.create') THEN 'Create'
             WHEN action IN ('git.clone', 'git.fetch') THEN 'Read'
             WHEN action IN ('pull_request.merge', 'pull_request.close') THEN 'Update'
-            WHEN action LIKE 'deploy.%' THEN 'Connect'
+            WHEN action LIKE 'deploy.%' THEN 'Deploy'
             ELSE 'Other'
           END
       - name: status_id
@@ -1074,8 +1046,7 @@ gold:
       - name: type_uid
         expr: CAST(6003 * 100 + activity_id AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('API Activity: ', activity_name)
+        expr: "CONCAT('API Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: metadata.version
         literal: "1.7.0"
       - name: metadata.product.name

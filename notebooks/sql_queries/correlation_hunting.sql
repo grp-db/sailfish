@@ -133,7 +133,7 @@ WITH alerts AS (
     metadata.log_provider    AS detection_source
   FROM detection_finding
   WHERE time      >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
-    AND severity_id >= 4
+    AND severity_id IN (4, 5, 6)
 )
 SELECT
   al.alert_name,
@@ -237,6 +237,7 @@ SELECT
 FROM sensitive_apis s
 JOIN file_hosting_activity f
   ON  f.actor.user.name = s.username
+  AND f.activity_id = 2  -- Download
   AND f.time BETWEEN s.api_time AND s.api_time + INTERVAL 30 MINUTES
 ORDER BY s.username, s.api_time, f.time
 

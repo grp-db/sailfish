@@ -49,7 +49,7 @@ SELECT
 FROM detection_finding
 WHERE activity_name = 'Create'
   AND time          >= CURRENT_TIMESTAMP() - INTERVAL 10 MINUTES   /* alert interval */
-  AND severity_id   >= 4   /* min severity: 4=High, 5=Critical */
+  AND severity_id   IN (4, 5, 6)   /* min severity: 4=High, 5=Critical */
 ORDER BY severity_id DESC, time DESC
 
 -- COMMAND ----------
@@ -79,7 +79,7 @@ FROM vulnerability_finding
 LATERAL VIEW EXPLODE(vulnerabilities) v AS vuln
 WHERE activity_name = 'Create'
   AND time          >= CURRENT_TIMESTAMP() - INTERVAL 10 MINUTES   /* alert interval */
-  AND severity_id   >= 4   /* min severity: 4=High, 5=Critical */
+  AND severity_id   IN (4, 5, 6)   /* min severity: 4=High, 5=Critical */
   AND vuln.is_exploit_available = true
 ORDER BY severity_id DESC, time DESC
 

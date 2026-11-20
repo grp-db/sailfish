@@ -313,8 +313,8 @@ gold:
       - name: entity.type_id
         expr: |
           CAST(CASE
-            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 4
-            WHEN LOWER(target0_type) = 'application' THEN 4
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 99
+            WHEN LOWER(target0_type) = 'application' THEN 99
             ELSE 0
           END AS INT)
       # Actor (who performed the change)

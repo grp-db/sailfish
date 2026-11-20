@@ -283,10 +283,12 @@ gold:
         expr: |
           LOWER(COALESCE(properties_Protocol,
             NULLIF(REGEXP_EXTRACT(properties_msg, '^(\\w+) request', 1), '')))
+      # Firewall rule logs carry no direction field and cover inbound, outbound and east-west flows, so
+      # direction is Unknown; derive it from your address spaces if needed (see examples/aws/vpc_flowlogs)
       - name: connection_info.direction_id
-        expr: CAST(1 AS INT)
+        expr: CAST(0 AS INT)
       - name: connection_info.direction
-        literal: Inbound
+        literal: Unknown
       # ------------ Policy ------------
       - name: policy.name
         expr: |
@@ -533,7 +535,7 @@ gold:
       - name: status_id
         expr: CAST(1 AS INT)
       - name: status
-        literal: Success
+        literal: New
       - name: message
         expr: |
           CASE
@@ -584,7 +586,7 @@ gold:
         expr: |
           CASE
             WHEN properties_Action = 'Deny' THEN 2
-            ELSE 10
+            ELSE 15
           END
       - name: disposition
         expr: |

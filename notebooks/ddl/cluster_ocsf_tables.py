@@ -10,7 +10,7 @@ What this does:
   making multi-predicate queries (time + severity + activity) fast at scale.
   Max 4 columns recommended — more degrades Hilbert curve resolution.
 
-  delta.dataSkippingStatsColumns is set explicitly on all 25 tables to:
+  delta.dataSkippingStatsColumns is set explicitly on all 26 tables to:
     1. Ensure cluster keys beyond the default 32-column stats window have stats
     2. Add universal string labels (severity, activity_name, type_name, status) for
        string predicate pruning — analysts filter by name, not just ID
@@ -76,7 +76,7 @@ print(f"Optimize: {run_optimize}")
 # MAGIC | process_activity | `time`, `process.name` |
 # MAGIC | scheduled_job_activity | `time`, `job.name` |
 # MAGIC | kernel_extension_activity | `time`, `driver.file.path` |
-# MAGIC | script_activity, vulnerability_finding | `time` |
+# MAGIC | script_activity, vulnerability_finding, base_event | `time` |
 
 # COMMAND ----------
 
@@ -125,6 +125,12 @@ CLUSTER_CONFIG = {
     "api_activity":          ["time", "src_endpoint.ip", "dst_endpoint.ip"],
     "datastore_activity":    ["time", "src_endpoint.ip", "dst_endpoint.ip"],
     "file_hosting_activity": ["time", "src_endpoint.ip", "dst_endpoint.ip"],
+
+    # ── Uncategorized (category_uid: 0) ───────────────────────────────────────
+    # base_event: generic catch-all, no endpoint fields. device.* is blocked
+    # (groups ARRAY); metadata.log_name / log_provider are in METADATA_STATS for pruning.
+
+    "base_event":            ["time"],
 }
 
 # Added to every table's dataSkippingStatsColumns alongside the cluster keys.
@@ -133,7 +139,7 @@ CLUSTER_CONFIG = {
 METADATA_STATS = [
     # ── Universal cluster key ─────────────────────────────────────────────────────
     "time",
-    # ── Common filter columns present in all 25 tables ───────────────────────────
+    # ── Common filter columns present in all 26 tables ───────────────────────────
     "severity_id",
     "severity",
     "activity_id",
@@ -164,7 +170,7 @@ METADATA_STATS = [
 # MAGIC %md
 # MAGIC ## Step 1 — Set dataSkippingStatsColumns
 # MAGIC
-# MAGIC Sets explicit stats for all 25 tables: cluster keys + extended filter columns.
+# MAGIC Sets explicit stats for all 26 tables: cluster keys + extended filter columns.
 # MAGIC Cluster keys are all flat primitives. Universal string labels (severity, activity_name,
 # MAGIC type_name) are included so string predicates prune files without requiring analysts to
 # MAGIC filter by ID. Metadata sub-fields support source-based pruning despite sitting in a
@@ -172,8 +178,14 @@ METADATA_STATS = [
 
 # COMMAND ----------
 
+# Tables not created yet (e.g. a class added after this environment was built) are skipped;
+# create them first (see the create_ocsf_tables.py header), then rerun this notebook.
+_existing = {r.tableName for r in spark.sql(f"SHOW TABLES IN `{catalog_name}`.`{gold_database}`").collect()}
+TABLES = {t: c for t, c in CLUSTER_CONFIG.items() if t in _existing}
+if set(CLUSTER_CONFIG) - _existing:
+    print(f"Skipping table(s) not created yet: {', '.join(sorted(set(CLUSTER_CONFIG) - _existing))}\n")
 print("Setting dataSkippingStatsColumns...\n")
-for table, cluster_cols in CLUSTER_CONFIG.items():
+for table, cluster_cols in TABLES.items():
     fq         = f"`{catalog_name}`.`{gold_database}`.{table}"
     stats_cols = list(dict.fromkeys(cluster_cols + METADATA_STATS))
     stats_list = ",".join(stats_cols)
@@ -199,7 +211,7 @@ for table, cluster_cols in CLUSTER_CONFIG.items():
 
 if run_optimize:
     print("Running OPTIMIZE on all tables...\n")
-    for table in CLUSTER_CONFIG:
+    for table in TABLES:
         fq = f"`{catalog_name}`.`{gold_database}`.{table}"
         try:
             spark.sql(f"OPTIMIZE {fq}")
@@ -218,7 +230,7 @@ else:
 
 errors = []
 
-for table, cluster_cols in CLUSTER_CONFIG.items():
+for table, cluster_cols in TABLES.items():
     fq          = f"`{catalog_name}`.`{gold_database}`.{table}"
     cluster_csv = ", ".join(cluster_cols)
     try:
@@ -234,4 +246,4 @@ if errors:
         print(f"    {tbl}: {err}")
     print("\nIf errors are MISSING_STATS: re-run with run_optimize = YES.")
 else:
-    print(f"\n✅ All {len(CLUSTER_CONFIG)} tables configured")
+    print(f"\n✅ All {len(TABLES)} tables configured")

@@ -12,7 +12,7 @@ gold:
     # clusterBy: ["time", "user.name"]  # Only works in SSS mode (src/sss_gold.py)
     fields:
       - name: activity_id
-        expr: # 1=Access Grant, 2=Access Revoke, 3=Access Denied, 4=Access Error
+        expr: # 0=Unknown, 1=Assign Privileges, 2=Revoke Privileges, 99=Other
       - name: activity_name
         expr: 
       # Category & Class
@@ -54,7 +54,7 @@ gold:
       - name: api.operation
         expr: # Operation attempted
       - name: disposition_id
-        expr: # 1=Allowed, 2=Blocked
+        expr: # 1=Allowed, 2=Blocked (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
       - name: disposition
         expr: 
       - name: status_id
@@ -63,7 +63,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: action_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
 
       - name: activity
         expr: # TODO: Map to your source field
@@ -125,7 +125,7 @@ gold:
         expr: # Optional: event sequence number — CAST(NULL AS INT) if unused
       # Raw data
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         from: 

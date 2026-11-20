@@ -24,7 +24,7 @@ gold:
           CASE
             WHEN activity_id = 1 THEN 'Upload'
             WHEN activity_id = 2 THEN 'Download'
-            WHEN activity_id = 3 THEN 'Update Access'
+            WHEN activity_id = 3 THEN 'Update'
             WHEN activity_id = 4 THEN 'Delete'
             WHEN activity_id = 5 THEN 'Rename'
             WHEN activity_id = 6 THEN 'Copy'
@@ -53,11 +53,11 @@ gold:
       - name: status
         literal: Success
       - name: disposition_id
-        expr: CAST(1 AS INT)         # 1=Allowed, 2=Blocked, 17=Logged (for passive attestations)
+        expr: CAST(1 AS INT)         # 1=Allowed, 2=Blocked, 17=Logged (for passive attestations) (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
       - name: disposition
         literal: Allowed
       - name: action_id
-        expr: CAST(1 AS INT)         # 0=Unknown, 1=Allowed, 2=Denied, 99=Other
+        expr: CAST(1 AS INT)         # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
       - name: action
         literal: Allowed
       - name: timezone_offset
@@ -70,7 +70,7 @@ gold:
         expr: |
           ARRAY(named_struct(
             'algorithm', <hash_algorithm>,
-            'algorithm_id', CAST(3 AS INT),   # 3=SHA-256
+            'algorithm_id', CAST(3 AS INT),   -- 3=SHA-256
             'value', <hash_value>
           ))
       - name: file.url.url_string
@@ -169,7 +169,7 @@ gold:
       - name: metadata.processed_time
         expr: current_timestamp()
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)

@@ -161,11 +161,19 @@ Gold is an append-only Delta **sink** — the pipeline writes into OCSF tables t
 
 | Notebook | Purpose |
 |---|---|
-| `create_ocsf_tables.py` | Create all 25 OCSF 1.7.0 gold tables (and the gold/bronze/silver databases). **Destructive** — `CREATE OR REPLACE`, guarded by confirm widgets; **initial setup or full rebuild only**. |
+| `create_ocsf_tables.py` | Create all 26 OCSF 1.7.0 gold tables (25 event classes + `base_event`) (and the gold/bronze/silver databases). **Destructive** — `CREATE OR REPLACE`, guarded by confirm widgets; **initial setup or full rebuild only**. |
 | `extend_ocsf_tables.py` | Add columns / comments on OCSF tables via `ALTER TABLE` (**non-destructive** — the usual path for customer extensions). Its separate `new_tables` option uses `CREATE OR REPLACE` (**destructive**) for net-new non-OCSF tables. |
 | `cluster_ocsf_tables.py` · `comment_ocsf_tables.py` | Apply liquid clustering (per class: `time` + that class's entity predicates, e.g. `src_endpoint.ip`, `user.name` — see 4.8) and column comments. |
 
-The DDL is **generated from `docs/schemas/`** — the single source of truth for all 25 schemas — via `vault/schema_lib.py` (`sync` splices the schema docs into the notebook; `check` verifies they stay in sync in CI). **Edit the schema docs, not the notebook.** Customer-specific columns go through `ocsf/extensions/` (see `ocsf_extensions_example.yaml`), kept separate from the OCSF core so OCSF version upgrades stay clean.
+The DDL is **generated from `docs/schemas/`** — the single source of truth for all 26 schemas — via `vault/schema_lib.py` (`sync` splices the schema docs into the notebook; `check` verifies they stay in sync and exits non-zero on drift, so it can gate CI). `vault/check_ocsf_enums.py` checks every enum id/name and class identity in the schema docs, skills, templates, presets and SQL against OCSF 1.7.0. **Edit the schema docs, not the notebook.** Customer-specific columns go through `ocsf/extensions/` (see `ocsf_extensions_example.yaml`), kept separate from the OCSF core so OCSF version upgrades stay clean.
+
+#### Upgrading an existing environment
+
+`create_ocsf_tables.py` drops and recreates **every** table, so never **Run All** on an environment that has data. When a release adds a table or corrects ids:
+
+- **New gold table** (e.g. `base_event`, the 26th): set the confirm widgets and run the notebook's setup cells (widgets, catalog/database variables, confirmation check, database creation), then run **only that table's cell**. `CREATE OR REPLACE` on a table that doesn't exist yet just creates it; the other tables are untouched. Then rerun `cluster_ocsf_tables.py` and `comment_ocsf_tables.py` (both non-destructive) for clustering and comments, and `extend_ocsf_tables.py` if you use `extend_all_tables`. Until the table exists, those notebooks skip it, but the *OCSF Overview* dashboard and `notebooks/sql_queries/explore_ocsf_tables.sql` query every gold table, so create the new table **before** importing the updated dashboard or running that query.
+- **Corrected `class_uid`** (`kernel_extension_activity` 1003 → 1002, `script_activity` 1008 → 1009): rows written before the update keep the old `class_uid` / `type_uid`. Either query both values (e.g. `class_uid IN (1002, 1003)`) or rewrite history with the *Gold mapping change — fix history* procedure in [Checkpoint Management](sailfish_features/checkpoint-management.md#choosing-a-checkpoint--reprocessing-approach).
+- **Corrected `activity_id` / `disposition_id` mappings in starters and examples** (e.g. detections now use `disposition_id` 15 = Detected, not 10 = Exonerated): presets copied from an older starter keep the old mapping until you re-apply the change, and already-written rows keep the old ids until reprocessed (same procedure as above).
 
 ---
 

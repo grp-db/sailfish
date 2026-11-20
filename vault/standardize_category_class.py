@@ -24,10 +24,10 @@ from typing import Dict, Tuple
 OCSF_SCHEMA = {
     # System Activity [1]
     'file_activity': ('System Activity', 1, 'File System Activity', 1001),
-    'kernel_extension_activity': ('System Activity', 1, 'Kernel Extension Activity', 1003),
+    'kernel_extension_activity': ('System Activity', 1, 'Kernel Extension Activity', 1002),
     'scheduled_job_activity': ('System Activity', 1, 'Scheduled Job Activity', 1006),
     'process_activity': ('System Activity', 1, 'Process Activity', 1007),
-    'script_activity': ('System Activity', 1, 'Script Activity', 1008),
+    'script_activity': ('System Activity', 1, 'Script Activity', 1009),
     
     # Findings [2]
     'vulnerability_finding': ('Findings', 2, 'Vulnerability Finding', 2002),  # Note: 2002 per OCSF schema
@@ -56,6 +56,9 @@ OCSF_SCHEMA = {
     'api_activity': ('Application Activity', 6, 'API Activity', 6003),
     'datastore_activity': ('Application Activity', 6, 'Datastore Activity', 6005),  # Note: Should be 6005, not 4007
     'file_hosting_activity': ('Application Activity', 6, 'File Hosting Activity', 6006),
+
+    # Uncategorized [0]
+    'base_event': ('Uncategorized', 0, 'Base Event', 0),
 }
 
 def standardize_template(yaml_file: Path, category_name: str, category_uid: int, class_name: str, class_uid: int):
@@ -79,12 +82,15 @@ def standardize_template(yaml_file: Path, category_name: str, category_uid: int,
     start_idx = min(category_lines)
     end_idx = max(category_lines) + 1
     
-    # Look for the end - find the next field that's not category/class related
+    # End right after the last category/class field's value line(s). A blank line or a
+    # comment that follows (e.g. a "# Core detection identity" section header) is kept.
     for i in range(end_idx, len(lines)):
         stripped = lines[i].strip()
-        if stripped and stripped.startswith('- name:') and 'category' not in stripped and 'class' not in stripped:
+        if not stripped or stripped.startswith('#') or stripped.startswith('- name:'):
             end_idx = i
             break
+    else:
+        end_idx = len(lines)
     
     # Check for comment before
     comment_before = False
@@ -103,8 +109,13 @@ def standardize_template(yaml_file: Path, category_name: str, category_uid: int,
     new_section.append(f"        literal: {class_name}")
     new_section.append(f"      - name: class_uid")
     new_section.append(f"        expr: CAST({class_uid} AS INT)")
-    new_section.append("      ")  # Empty line after
-    
+
+    # Already standard (ignoring quoting/whitespace)? Leave the file untouched so reruns are no-ops.
+    def _norm(block):
+        return [l.strip().replace('"', '').replace("'", '') for l in block if l.strip() and not l.strip().startswith('#')]
+    if _norm(lines[start_idx:end_idx]) == _norm(new_section):
+        return True
+
     # Replace the section
     new_lines = lines[:start_idx] + new_section + lines[end_idx:]
     
@@ -126,6 +137,7 @@ def main():
         'api_activity': 'application_activity/api_activity.yaml',
         'authentication': 'identity_access_management/authentication.yaml',
         'file_hosting_activity': 'application_activity/file_hosting_activity.yaml',
+        'base_event': 'uncategorized/base_event.yaml',
         'authorize_session': 'identity_access_management/authorize_session.yaml',
         'data_security_finding': 'findings/data_security_finding.yaml',
         'detection_finding': 'findings/detection_finding.yaml',

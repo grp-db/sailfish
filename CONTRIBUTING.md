@@ -29,6 +29,9 @@ python3 vault/validate_preset.py pipelines/customers/<source>/<source_type>/pres
 
 # Check all gold fields exist in the OCSF DDL
 python3 vault/check_preset_fields.py pipelines/customers/<source>/<source_type>/preset.yaml
+
+# Check every enum id/name and class identity against OCSF 1.7.0
+python3 vault/check_ocsf_enums.py
 ```
 
 All errors (`✗`) must be resolved before deploying.
@@ -58,17 +61,23 @@ PRs require approval from a maintainer (`@grp-db`) before merging to `main`.
 
 ---
 
-## Validating All Presets
+## Validating Everything
+
+Run the full suite before every commit; all must exit 0:
 
 ```bash
-python3 vault/validate_preset.py
+python3 vault/schema_lib.py check        # DDL column bodies == docs/schemas; class_uid headers agree
+python3 vault/check_ocsf_enums.py        # every enum id/name + class identity vs OCSF 1.7.0 (docs, skills, templates, presets, SQL)
+python3 vault/validate_preset.py         # preset structure, gold field order, well-formed SQL, base_event filter rule
+python3 vault/check_preset_fields.py     # every preset gold field exists in the DDL
+python3 vault/check_template_fields.py   # every DDL column has a template entry
 ```
 
 ---
 
 ## Updating OCSF Templates
 
-If you add or change fields in `notebooks/ddl/create_ocsf_tables.py`, run the vault utilities to keep `ocsf/` in sync:
+Schema changes go in `docs/schemas/<table>.md` (the source of truth), then `python3 vault/schema_lib.py sync` splices them into `notebooks/ddl/create_ocsf_tables.py`. After adding or changing fields, run the vault utilities to keep `ocsf/` in sync:
 
 ```bash
 python3 vault/check_template_fields.py   # check which templates are missing fields

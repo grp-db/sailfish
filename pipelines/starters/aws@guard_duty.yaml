@@ -300,14 +300,14 @@ gold:
       - name: status_id
         expr: |
           CAST(CASE
-            WHEN service_archived = true THEN 99
+            WHEN service_archived = true THEN 5
             ELSE 1
           END AS INT)
       - name: status
         expr: |
           CASE
-            WHEN service_archived = true THEN 'Other'
-            ELSE 'Success'
+            WHEN service_archived = true THEN 'Archived'
+            ELSE 'New'
           END
       # ------------ Disposition (blocked or detected) ------------
       - name: disposition_id
@@ -316,7 +316,7 @@ gold:
             WHEN service_action_networkConnectionAction_blocked = true
               OR service_action_dnsRequestAction_blocked = true
               OR service_action_portProbeAction_blocked = true THEN 2
-            ELSE 10
+            ELSE 15
           END
       - name: disposition
         expr: |

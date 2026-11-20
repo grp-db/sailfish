@@ -1,7 +1,7 @@
 # Kernel Extension Activity
 
 - **Gold table:** `sailfish.ocsf.kernel_extension_activity`
-- **OCSF class:** Kernel Extension Activity · class_uid `1003`
+- **OCSF class:** Kernel Extension Activity · class_uid `1002`
 - **Category:** System Activity
 - **OCSF reference:** [https://schema.ocsf.io/1.7.0/classes/kernel_extension_activity](https://schema.ocsf.io/1.7.0/classes/kernel_extension_activity)
 
@@ -41,8 +41,8 @@
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
   action STRING COMMENT 'The action taken (e.g., Allowed, Denied)',
-  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
+  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other',
   disposition STRING COMMENT 'The disposition name (e.g., Allowed, Blocked)',
-  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 99=Other',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 4=Isolated, 5=Deleted, 6=Dropped, 7=Custom Action, 8=Approved, 9=Restored, 10=Exonerated, 11=Corrected, 12=Partially Corrected, 13=Uncorrected, 14=Delayed, 15=Detected, 16=No Action, 17=Logged, 18=Tagged, 19=Alert, 20=Count, 21=Reset, 22=Captcha, 23=Challenge, 24=Access Revoked, 25=Rejected, 26=Unauthorized, 27=Error, 99=Other',
   unmapped VARIANT COMMENT 'Vendor-specific kernel extension fields that do not map to OCSF schema attributes'
 ```

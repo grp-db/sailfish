@@ -16,7 +16,7 @@
 -- MAGIC - `user.name` — the target user being acted upon
 -- MAGIC - `actor.user.name` — the admin/service performing the action
 -- MAGIC - `src_endpoint.ip` — origin of the management action
--- MAGIC - `activity_id` — account_change: 1=Create, 2=Enable, 3=Disable, 4=Delete, 5=Rename, 8=Set Password, 9=Reset Password
+-- MAGIC - `activity_id` — account_change: 1=Create, 2=Enable, 3=Password Change, 4=Password Reset, 5=Disable, 6=Delete, 9=Lock, 12=Unlock (full list: `docs/ocsf_ddl_fields/ocsf-ids.md`)
 
 -- COMMAND ----------
 
@@ -140,7 +140,7 @@ ORDER BY change_count DESC
 -- MAGIC
 -- MAGIC Adding users to privileged, admin, or sensitive groups is a primary privilege escalation
 -- MAGIC technique. This query filters for group names that suggest elevated access.
--- MAGIC `activity_id` for group_management: 2=Add Member, 3=Remove Member.
+-- MAGIC `activity_id` for group_management: 3=Add User, 4=Remove User.
 
 -- COMMAND ----------
 
@@ -156,7 +156,7 @@ SELECT
   metadata.log_provider            AS log_provider
 FROM group_management
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
-  AND activity_id = 2  -- Add Member
+  AND activity_id = 3  -- Add User
   AND (
     LOWER(group.name) LIKE '%admin%'
     OR LOWER(group.name) LIKE '%domain admin%'

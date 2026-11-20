@@ -198,6 +198,8 @@ gold:
       - name: activity_id
         expr: |
           CAST(CASE
+            WHEN eventName IN ('EnableMFADevice','CreateVirtualMFADevice') THEN 6
+            WHEN eventName IN ('DeactivateMFADevice','DeleteVirtualMFADevice') THEN 7
             WHEN eventName LIKE 'Create%' THEN 1
             WHEN eventName LIKE 'Get%' OR eventName LIKE 'List%' OR eventName LIKE 'Describe%' THEN 2
             WHEN eventName IN (
@@ -208,8 +210,6 @@ gold:
             ) THEN 3
             WHEN eventName LIKE 'Delete%' THEN 4
             WHEN eventName IN ('RenameGroup','RenameUser') THEN 5
-            WHEN eventName IN ('EnableMFADevice','CreateVirtualMFADevice') THEN 6
-            WHEN eventName IN ('DeactivateMFADevice','DeleteVirtualMFADevice') THEN 7
             WHEN eventName IN ('EnableUser') THEN 8
             WHEN eventName IN ('DisableUser') THEN 9
             WHEN eventName IN ('ActivateMFADevice') THEN 10
@@ -243,8 +243,9 @@ gold:
         literal: "Entity Management"
       - name: class_uid
         expr: CAST(3004 AS INT)
+      # type_name is the type_uid caption ('<class>: Other' for 99); activity_name keeps the eventName
       - name: type_name
-        expr: "concat(class_name, ': ', activity_name)"
+        expr: "concat(class_name, ': ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: type_uid
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: severity_id
@@ -253,32 +254,42 @@ gold:
         literal: Informational
       - name: timezone_offset
         expr: CAST(0 AS INT)
+      # Denied only for access-control and throttling errors; any other error is a processing failure
+      # (action Unknown, disposition Error), not a control decision
       - name: action_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
-            WHEN errorCode IN ('LimitExceeded','OptInRequired',
-              'ThrottlingException','AccessDenied','AccessDeniedException','InvalidAccessException',
-              'NotAuthorized') THEN 2
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 2
             ELSE 0
           END AS INT)
       - name: action
         expr: |
           CASE
-            WHEN action_id = 1 THEN 'Allowed'
-            WHEN action_id = 2 THEN 'Denied'
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 'Denied'
             ELSE 'Unknown'
           END
       - name: disposition
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 'Unauthorized'
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 'Blocked'
             ELSE 'Error'
           END
       - name: disposition_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 26
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 2
             ELSE 27
           END AS INT)
       - name: status
@@ -508,6 +519,8 @@ gold:
       - name: activity_id
         expr: |
           CAST(CASE
+            WHEN eventName LIKE 'BatchDelete%' THEN 4
+            WHEN eventName LIKE 'BatchWrite%' OR eventName LIKE 'BatchPut%' OR eventName LIKE 'BatchUpdate%' THEN 3
             WHEN eventName LIKE 'Describe%' OR eventName LIKE 'List%'
               OR eventName LIKE 'Get%' OR eventName LIKE 'Batch%' THEN 2
             WHEN eventName LIKE 'Create%' THEN 1
@@ -555,28 +568,42 @@ gold:
       - name: status_id
         expr: |
           CAST(CASE WHEN errorCode IS NULL OR errorCode = '' THEN 1 ELSE 2 END AS INT)
+      # Denied only for access-control and throttling errors; any other error is a processing failure
+      # (action Unknown, disposition Error), not a control decision
       - name: action
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
-            ELSE 'Denied'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 'Denied'
+            ELSE 'Unknown'
           END
       - name: action_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
-            ELSE 2
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 2
+            ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 'Unauthorized'
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 'Blocked'
             ELSE 'Error'
           END
       - name: disposition_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 26
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 2
             ELSE 27
           END AS INT)
       - name: api.operation
@@ -795,28 +822,42 @@ gold:
             WHEN errorCode IS NOT NULL THEN 2
             ELSE 0
           END AS INT)
+      # Denied only for access-control and throttling errors; any other error is a processing failure
+      # (action Unknown, disposition Error), not a control decision
       - name: action
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
-            ELSE 'Denied'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 'Denied'
+            ELSE 'Unknown'
           END
       - name: action_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
-            ELSE 2
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 2
+            ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 'Unauthorized'
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 'Blocked'
             ELSE 'Error'
           END
       - name: disposition_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 26
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 2
             ELSE 27
           END AS INT)
       - name: api.operation
@@ -990,7 +1031,6 @@ gold:
         'ChangePassword',
         'AttachUserPolicy','DetachUserPolicy',
         'PutUserPolicy','DeleteUserPolicy',
-        'AddUserToGroup','RemoveUserFromGroup',
         'CreateAccessKey','UpdateAccessKey','DeleteAccessKey',
         'CreateServiceSpecificCredential','UpdateServiceSpecificCredential','DeleteServiceSpecificCredential',
         'CreateVirtualMFADevice','EnableMFADevice','DeactivateMFADevice','DeleteVirtualMFADevice',
@@ -1011,11 +1051,9 @@ gold:
             WHEN eventName = 'UpdateLoginProfile' THEN 4
             WHEN eventName IN ('DeleteUser','DeleteRole','DeleteLoginProfile') THEN 6
             WHEN eventName IN ('AttachUserPolicy','PutUserPolicy',
-                               'AttachRolePolicy','PutRolePolicy',
-                               'AddUserToGroup','UpdateAssumeRolePolicy') THEN 7
+                               'AttachRolePolicy','PutRolePolicy') THEN 7
             WHEN eventName IN ('DetachUserPolicy','DeleteUserPolicy',
-                               'DetachRolePolicy','DeleteRolePolicy',
-                               'RemoveUserFromGroup') THEN 8
+                               'DetachRolePolicy','DeleteRolePolicy') THEN 8
             WHEN eventName IN ('CreateVirtualMFADevice','EnableMFADevice') THEN 10
             WHEN eventName IN ('DeactivateMFADevice','DeleteVirtualMFADevice') THEN 11
             ELSE 99
@@ -1029,8 +1067,8 @@ gold:
             WHEN activity_id = 6 THEN 'Delete'
             WHEN activity_id = 7 THEN 'Attach Policy'
             WHEN activity_id = 8 THEN 'Detach Policy'
-            WHEN activity_id = 10 THEN 'MFA Enable'
-            WHEN activity_id = 11 THEN 'MFA Disable'
+            WHEN activity_id = 10 THEN 'MFA Factor Enable'
+            WHEN activity_id = 11 THEN 'MFA Factor Disable'
             ELSE eventName
           END
       - name: category_name
@@ -1041,8 +1079,9 @@ gold:
         literal: "Account Change"
       - name: class_uid
         expr: CAST(3001 AS INT)
+      # type_name is the type_uid caption ('<class>: Other' for 99); activity_name keeps the eventName
       - name: type_name
-        expr: "concat(class_name, ': ', activity_name)"
+        expr: "concat(class_name, ': ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: type_uid
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: severity_id
@@ -1069,57 +1108,67 @@ gold:
         expr: NULLIF(errorMessage, '')
       - name: message
         expr: NULLIF(errorMessage, '')
+      # Denied only for access-control and throttling errors; any other error is a processing failure
+      # (action Unknown, disposition Error), not a control decision
       - name: action
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
-            ELSE 'Denied'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 'Denied'
+            ELSE 'Unknown'
           END
       - name: action_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
-            ELSE 2
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 2
+            ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 'Unauthorized'
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 'Blocked'
             ELSE 'Error'
           END
       - name: disposition_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 26
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 2
             ELSE 27
           END AS INT)
       - name: user.name
         expr: |
           COALESCE(
             try_variant_get(requestParameters, '$.userName', 'string'),
-            try_variant_get(requestParameters, '$.roleName', 'string'),
-            try_variant_get(requestParameters, '$.groupName', 'string')
+            try_variant_get(requestParameters, '$.roleName', 'string')
           )
       - name: user.uid
         expr: |
           COALESCE(
             try_variant_get(requestParameters, '$.userId', 'string'),
-            try_variant_get(requestParameters, '$.roleId', 'string'),
-            try_variant_get(requestParameters, '$.groupId', 'string')
+            try_variant_get(requestParameters, '$.roleId', 'string')
           )
       - name: user.type_id
         expr: |
           CAST(CASE
             WHEN eventName LIKE '%Role%' THEN 99
-            WHEN eventName LIKE '%Group%' THEN 99
             ELSE 1
           END AS INT)
       - name: user.type
         expr: |
           CASE
             WHEN eventName LIKE '%Role%' THEN 'AWS IAM Role'
-            WHEN eventName LIKE '%Group%' THEN 'AWS IAM Group'
-            ELSE 'AWS IAM User'
+            ELSE 'User'
           END
       - name: src_endpoint.ip
         expr: NULLIF(sourceIPAddress, '')
@@ -1199,8 +1248,7 @@ gold:
             named_struct('name', 'user.name', 'type', 'User Name', 'value',
               COALESCE(
                 try_variant_get(requestParameters, '$.userName', 'string'),
-                try_variant_get(requestParameters, '$.roleName', 'string'),
-                try_variant_get(requestParameters, '$.groupName', 'string')))
+                try_variant_get(requestParameters, '$.roleName', 'string')))
           ), x -> x.value IS NOT NULL)
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
@@ -1260,8 +1308,9 @@ gold:
         literal: "File Hosting Activity"
       - name: class_uid
         expr: CAST(6006 AS INT)
+      # type_name is the type_uid caption ('<class>: Other' for 99); activity_name keeps the eventName
       - name: type_name
-        expr: "concat(class_name, ': ', activity_name)"
+        expr: "concat(class_name, ': ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: type_uid
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: severity
@@ -1288,28 +1337,42 @@ gold:
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
             ELSE 2
           END AS INT)
+      # Denied only for access-control and throttling errors; any other error is a processing failure
+      # (action Unknown, disposition Error), not a control decision
       - name: action
         expr: |
           CASE
-            WHEN errorCode IS NULL THEN 'Allowed'
-            ELSE 'Denied'
+            WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 'Denied'
+            ELSE 'Unknown'
           END
       - name: action_id
         expr: |
           CAST(CASE
-            WHEN errorCode IS NULL THEN 1
-            ELSE 2
+            WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 2
+            ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 'Unauthorized'
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 'Blocked'
             ELSE 'Error'
           END
       - name: disposition_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 26
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 2
             ELSE 27
           END AS INT)
       - name: file.path
@@ -1499,8 +1562,9 @@ gold:
         literal: 'Authentication'
       - name: class_uid
         expr: CAST(3002 AS INT)
+      # type_name is the type_uid caption ('<class>: Other' for 99); activity_name keeps the eventName
       - name: type_name
-        expr: "concat(class_name, ': ', activity_name)"
+        expr: "concat(class_name, ': ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: type_uid
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: severity
@@ -1514,7 +1578,7 @@ gold:
           CASE
             WHEN eventSource = 'signin.amazonaws.com'
                 AND eventName = 'ConsoleLogin' THEN 'Interactive'
-            WHEN eventSource = 'sts.amazonaws.com' THEN 'Programmatic'
+            WHEN eventSource = 'sts.amazonaws.com' THEN 'Network'
             ELSE 'Unknown'
           END
       - name: logon_type_id
@@ -1547,7 +1611,7 @@ gold:
                 ELSE 99
               END
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
-            ELSE 99
+            ELSE 2
           END AS INT)
       - name: status_code
         expr: |
@@ -1590,10 +1654,13 @@ gold:
             WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
               CASE
                 WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 'Allowed'
-                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 'Error'
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 'Blocked'
                 ELSE 'Other'
               END
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 'Unauthorized'
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 'Blocked'
             ELSE 'Error'
           END
       - name: disposition_id
@@ -1602,11 +1669,17 @@ gold:
             WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
               CASE
                 WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 1
-                ELSE 27
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 2
+                ELSE 99
               END
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 26
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 2
             ELSE 27
           END AS INT)
+      # Console sign-in: responseElements.ConsoleLogin; other calls: Denied only for access-control and
+      # throttling errors (any other error is a processing failure: action Unknown, disposition Error)
       - name: action
         expr: |
           CASE
@@ -1617,7 +1690,10 @@ gold:
                 ELSE 'Other'
               END
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
-            ELSE 'Denied'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 'Denied'
+            ELSE 'Unknown'
           END
       - name: action_id
         expr: |
@@ -1625,10 +1701,14 @@ gold:
             WHEN eventSource = 'signin.amazonaws.com' AND eventName = 'ConsoleLogin' THEN
               CASE
                 WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Success' THEN 1
-                ELSE 2
+                WHEN try_variant_get(responseElements, '$.ConsoleLogin', 'string') = 'Failure' THEN 2
+                ELSE 99
               END
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
-            ELSE 2
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 2
+            ELSE 0
           END AS INT)
       - name: is_mfa
         from: userIdentity_sessionContext_attributes_mfaAuthenticated
@@ -1770,6 +1850,7 @@ gold:
     fields:
       - name: time
         from: time
+      # UpdateGroup (rename / path change) has no group_management activity: 99 Other
       - name: activity_id
         expr: |
           CAST(CASE
@@ -1779,8 +1860,7 @@ gold:
             WHEN eventName = 'RemoveUserFromGroup' THEN 4
             WHEN eventName IN ('AttachGroupPolicy','PutGroupPolicy') THEN 1
             WHEN eventName IN ('DetachGroupPolicy','DeleteGroupPolicy') THEN 2
-            WHEN eventName = 'UpdateGroup' THEN 99
-            ELSE 0
+            ELSE 99
           END AS INT)
       - name: activity_name
         expr: |
@@ -1801,8 +1881,9 @@ gold:
         literal: "Group Management"
       - name: class_uid
         expr: CAST(3006 AS INT)
+      # type_name is the type_uid caption ('<class>: Other' for 99); activity_name keeps the eventName
       - name: type_name
-        expr: "concat(class_name, ': ', activity_name)"
+        expr: "concat(class_name, ': ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: type_uid
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: severity
@@ -1829,28 +1910,42 @@ gold:
         expr: NULLIF(errorMessage, '')
       - name: message
         expr: NULLIF(errorMessage, '')
+      # Denied only for access-control and throttling errors; any other error is a processing failure
+      # (action Unknown, disposition Error), not a control decision
       - name: action
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
-            ELSE 'Denied'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 'Denied'
+            ELSE 'Unknown'
           END
       - name: action_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
-            ELSE 2
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 2
+            ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 'Unauthorized'
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 'Blocked'
             ELSE 'Error'
           END
       - name: disposition_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 26
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 2
             ELSE 27
           END AS INT)
       - name: group.name
@@ -2032,23 +2127,36 @@ gold:
         expr: NULLIF(errorMessage, '')
       - name: message
         expr: NULLIF(errorMessage, '')
+      # Denied only for access-control and throttling errors; any other error is a processing failure
+      # (action Unknown, disposition Error), not a control decision
       - name: action
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
-            ELSE 'Denied'
+            WHEN errorCode IN ('VpceAccessDenied',
+              'AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 'Denied'
+            ELSE 'Unknown'
           END
       - name: action_id
         expr: |
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
-            ELSE 2
+            WHEN errorCode IN ('VpceAccessDenied',
+              'AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired',
+              'LimitExceeded','ThrottlingException') THEN 2
+            ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 'Allowed'
             WHEN errorCode = 'VpceAccessDenied' THEN 'Blocked'
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 'Unauthorized'
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 'Blocked'
             ELSE 'Error'
           END
       - name: disposition_id
@@ -2056,6 +2164,9 @@ gold:
           CAST(CASE
             WHEN errorCode IS NULL OR errorCode = '' THEN 1
             WHEN errorCode = 'VpceAccessDenied' THEN 2
+            WHEN errorCode IN ('AccessDenied','AccessDeniedException','Client.UnauthorizedOperation','UnauthorizedOperation',
+              'InvalidAccessException','NotAuthorized','OptInRequired') THEN 26
+            WHEN errorCode IN ('LimitExceeded','ThrottlingException') THEN 2
             ELSE 27
           END AS INT)
       - name: src_endpoint.ip

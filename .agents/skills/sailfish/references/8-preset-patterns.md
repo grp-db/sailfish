@@ -253,7 +253,7 @@ Every gold table requires `activity_id`, `activity_name`, `type_uid`, and `type_
     CAST(CASE
       WHEN event_type = 'connect' THEN 1
       WHEN event_type = 'disconnect' THEN 2
-      WHEN event_type = 'send' THEN 3
+      WHEN event_type = 'reset' THEN 3
       ELSE 99
     END AS INT)
 - name: activity_name
@@ -261,13 +261,13 @@ Every gold table requires `activity_id`, `activity_name`, `type_uid`, and `type_
     CASE
       WHEN activity_id = 1 THEN 'Open'
       WHEN activity_id = 2 THEN 'Close'
-      WHEN activity_id = 3 THEN 'Send'
+      WHEN activity_id = 3 THEN 'Reset'
       ELSE 'Other'
     END
 - name: type_uid
   expr: CAST(4001 * 100 + activity_id AS BIGINT)
-- name: type_name
-  expr: CONCAT('Network Activity: ', activity_name)
+- name: type_name   # the type_uid caption; derive it, never repeat the activity CASE
+  expr: "CONCAT('Network Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
 ```
 
 > Use hard-coded class_uid (e.g. `4001`) in `type_uid` expr — `class_uid` column may not be
@@ -303,7 +303,7 @@ For `network_activity`, `http_activity`, `dns_activity`:
 
 # Connection direction (when vendor doesn't provide it)
 - name: connection_info.direction_id
-  expr: CAST(0 AS INT)    # 0=Unknown when not available
+  expr: CAST(0 AS INT)    # 0=Unknown (when not available)
 
 # Cloud context (for cloud-sourced logs)
 - name: cloud.provider
@@ -554,11 +554,11 @@ gold:
       - name: rcode
         expr: |
           CASE _exploded.rcode_id
-            WHEN 0 THEN 'NoError'  WHEN 1 THEN 'FormErr'   WHEN 2 THEN 'ServFail'
+            WHEN 0 THEN 'NoError'  WHEN 1 THEN 'FormError' WHEN 2 THEN 'ServError'
             WHEN 3 THEN 'NXDomain' WHEN 4 THEN 'NotImp'    WHEN 5 THEN 'Refused'
             WHEN 6 THEN 'YXDomain' WHEN 7 THEN 'YXRRSet'   WHEN 8 THEN 'NXRRSet'
             WHEN 9 THEN 'NotAuth'  WHEN 10 THEN 'NotZone'
-            WHEN 16 THEN 'BADSIG'  WHEN 17 THEN 'BADKEY'   WHEN 18 THEN 'BADTIME'
+            WHEN 16 THEN 'BADSIG_VERS'  WHEN 17 THEN 'BADKEY'   WHEN 18 THEN 'BADTIME'
             ELSE 'Other'
           END
 ```

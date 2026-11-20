@@ -36,7 +36,7 @@ Gold tables are **not** created automatically. Run the DDL notebook once per cat
    cell near the top). Edit those if you're using a different catalog.
 3. Set the safety widgets: `confirm_recreate_tables = YES` and `confirm_catalog_name = sailfish`
    (must match `catalog_name`).
-4. Run all. You now have the 25 OCSF gold tables in `sailfish.ocsf`.
+4. Run all. You now have the 26 OCSF gold tables in `sailfish.ocsf` (25 event classes plus `base_event`, a catch-all for data with no OCSF class).
 
 > ⚠️ This notebook **drops and recreates** the tables — only run it against a catalog where that's safe.
 
@@ -118,7 +118,7 @@ LIMIT 20;
 You should see the sample Okta events, normalized into OCSF. Then explore further:
 
 - Open the **OCSF Overview** dashboard (`notebooks/sql_dashboards/ocsf_overview.lvdash.json`)
-  to see row counts and freshness across all 25 tables.
+  to see row counts and freshness across all 26 tables.
 - Ask **Genie** natural-language questions over the gold schema (`notebooks/genie/`).
 
 ---

@@ -173,6 +173,7 @@ gold:
             WHEN 1 THEN 'Informational'
             ELSE 'Unknown'
           END
+      # risk_level_id: OCSF 0=Info, 1=Low .. 4=Critical; hidden/unknown -> NULL (OCSF has no Unknown risk level)
       - name: risk_level_id
         expr: |
           CAST(CASE LOWER(riskLevel)
@@ -180,16 +181,16 @@ gold:
             WHEN 'medium' THEN 2
             WHEN 'high' THEN 3
             WHEN 'critical' THEN 4
-            ELSE 0
+            WHEN 'none' THEN 0
           END AS INT)
       - name: risk_level
         expr: |
           CASE risk_level_id
+            WHEN 0 THEN 'Info'
             WHEN 1 THEN 'Low'
             WHEN 2 THEN 'Medium'
             WHEN 3 THEN 'High'
             WHEN 4 THEN 'Critical'
-            ELSE 'Unknown'
           END
       # Risky user assessments are AI-model-driven; default confidence to Medium
       - name: confidence_id
@@ -199,30 +200,30 @@ gold:
       - name: disposition_id
         expr: |
           CAST(CASE
-            WHEN LOWER(riskState) = 'atrisk' THEN 10
-            WHEN LOWER(riskState) = 'confirmedcompromised' THEN 10
-            WHEN LOWER(riskState) = 'confirmedsafe' THEN 1
+            WHEN LOWER(riskState) = 'atrisk' THEN 15
+            WHEN LOWER(riskState) = 'confirmedcompromised' THEN 15
+            WHEN LOWER(riskState) = 'confirmedsafe' THEN 10
             WHEN LOWER(riskState) = 'remediated' THEN 99
             WHEN LOWER(riskState) = 'dismissed' THEN 0
-            WHEN riskDetail = 'adminConfirmedUserCompromised' THEN 10
-            WHEN riskDetail = 'adminConfirmedSigninCompromised' THEN 10
-            WHEN riskDetail = 'adminConfirmedSigninSafe' THEN 1
-            WHEN riskDetail = 'aiConfirmedSigninSafe' THEN 1
+            WHEN riskDetail = 'adminConfirmedUserCompromised' THEN 15
+            WHEN riskDetail = 'adminConfirmedSigninCompromised' THEN 15
+            WHEN riskDetail = 'adminConfirmedSigninSafe' THEN 10
+            WHEN riskDetail = 'aiConfirmedSigninSafe' THEN 10
             WHEN riskDetail = 'adminDismissedAllRiskForUser' THEN 0
             ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE disposition_id
-            WHEN 10 THEN 'Detected'
-            WHEN 1 THEN 'Allowed'
+            WHEN 15 THEN 'Detected'
+            WHEN 10 THEN 'Exonerated'
             WHEN 99 THEN 'Other'
             ELSE 'Unknown'
           END
       - name: status_id
         expr: CAST(1 AS INT)
       - name: status
-        literal: Success
+        literal: New
       - name: status_detail
         expr: |
           CASE riskDetail
@@ -341,12 +342,12 @@ gold:
         expr: |
           CAST(CASE riskDetail
             WHEN 'userPerformedSecuredPasswordChange' THEN 3
-            ELSE 7
+            ELSE 4
           END AS INT)
       - name: activity_name
         expr: |
           CASE activity_id
-            WHEN 3 THEN 'Update'
+            WHEN 3 THEN 'Password Change'
             ELSE 'Password Reset'
           END
       - name: category_uid
@@ -404,7 +405,7 @@ gold:
       - name: actor.user.type
         expr: |
           CASE riskDetail
-            WHEN 'adminGeneratedTemporaryPassword' THEN 'Administrator'
+            WHEN 'adminGeneratedTemporaryPassword' THEN 'Admin'
             ELSE 'User'
           END
       # ------------ Cloud ------------

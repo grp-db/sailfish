@@ -346,7 +346,7 @@ gold:
       - name: status_id
         expr: CAST(1 AS INT)
       - name: status
-        literal: Success
+        literal: New
       # ------------ Action / Disposition ------------
       - name: action_id
         expr: |
@@ -367,7 +367,7 @@ gold:
           CAST(CASE
             WHEN action_id = 2 THEN 2
             WHEN action_id = 1 THEN 1
-            ELSE 10
+            ELSE 15
           END AS INT)
       - name: disposition
         expr: |
@@ -430,11 +430,7 @@ gold:
       - name: finding_info.analytic.name
         literal: AWS Network Firewall
       - name: finding_info.analytic.type
-        expr: |
-          CASE
-            WHEN event_revocation_check_status IS NOT NULL OR event_tls_error IS NOT NULL THEN 'Policy'
-            ELSE 'Rule'
-          END
+        literal: Rule
       - name: finding_info.analytic.type_id
         expr: CAST(1 AS INT)
       - name: finding_info.analytic.uid
