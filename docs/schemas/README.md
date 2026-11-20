@@ -1,16 +1,16 @@
 # OCSF Gold Table Schemas
 
-Single source of truth for all **25** OCSF 1.7.0 gold table schemas. The [OCSF DDL](../../notebooks/ddl/create_ocsf_tables.py) is kept in sync from these files via `vault/schema_lib.py`.
+Single source of truth for all **26** OCSF 1.7.0 gold table schemas. The [OCSF DDL](../../notebooks/ddl/create_ocsf_tables.py) is kept in sync from these files via `vault/schema_lib.py`.
 
 ## System Activity
 
 | Table | Class UID | Columns |
 |-------|-----------|---------|
-| [File Activity](file_activity.md) | `1001` | 35 |
-| [Kernel Extension Activity](kernel_extension_activity.md) | `1003` | 31 |
+| [File System Activity](file_activity.md) | `1001` | 35 |
+| [Kernel Extension Activity](kernel_extension_activity.md) | `1002` | 31 |
 | [Process Activity](process_activity.md) | `1007` | 37 |
 | [Scheduled Job Activity](scheduled_job_activity.md) | `1006` | 37 |
-| [Script Activity](script_activity.md) | `1008` | 32 |
+| [Script Activity](script_activity.md) | `1009` | 32 |
 
 ## Findings
 
@@ -51,3 +51,9 @@ Single source of truth for all **25** OCSF 1.7.0 gold table schemas. The [OCSF D
 | [API Activity](api_activity.md) | `6003` | 37 |
 | [Datastore Activity](datastore_activity.md) | `6005` | 41 |
 | [File Hosting Activity](file_hosting_activity.md) | `6006` | 33 |
+
+## Uncategorized
+
+| Table | Class UID | Columns |
+|-------|-----------|---------|
+| [Base Event](base_event.md) | `0` | 33 |

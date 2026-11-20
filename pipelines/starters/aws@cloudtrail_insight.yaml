@@ -145,10 +145,12 @@ gold:
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: type_name
         expr: "concat(class_name, ': ', activity_name)"
+      # Start = a new, unreviewed insight (1 New). End closes it (activity 3 Close) without any review, so it
+      # is neither New nor Resolved (reviewed and remediated): 99 Other with the source state
       - name: status_id
-        expr: CAST(1 AS INT)
+        expr: CAST(CASE WHEN insightDetails_state = 'End' THEN 99 ELSE 1 END AS INT)
       - name: status
-        literal: Success
+        expr: CASE WHEN insightDetails_state = 'End' THEN insightDetails_state ELSE 'New' END
       - name: message
         expr: |
           concat(

@@ -116,14 +116,15 @@ silver:
 # One entry per OCSF table. Add or remove tables as needed.
 # See https://schema.ocsf.io for class_uid / category_uid values.
 #
-# TIP: Ready-made field lists for all 22 OCSF event classes live in ocsf/.
+# TIP: Ready-made field lists for all 25 OCSF event classes (plus base_event) live in ocsf/.
 # Copy the fields block from the matching template instead of writing from scratch:
 #
 #   ocsf/network_activity/   → network_activity, dns_activity, http_activity, ssh_activity, …
 #   ocsf/identity_access_management/ → authentication, authorize_session, account_change, …
 #   ocsf/system_activity/    → process_activity, file_activity, script_activity, …
 #   ocsf/findings/           → vulnerability_finding, data_security_finding
-#   ocsf/application_activity/ → api_activity
+#   ocsf/application_activity/ → api_activity, datastore_activity, file_hosting_activity
+#   ocsf/uncategorized/      → base_event (catch-all; only when no class fits)
 #
 # Note: clusterBy is supported in SSS mode only. For SDP, run ALTER TABLE after
 # pipeline creation:

@@ -13,7 +13,7 @@ The **connection_info** top-level field holds protocol and direction details for
 | `protocol_name` | STRING | Protocol name (e.g. TCP, UDP, HTTP, HTTPS). |
 | `protocol_num` | INT | Protocol number (e.g. IANA protocol number). |
 | `protocol_ver` | STRING | Protocol version. |
-| `protocol_ver_id` | INT | Protocol (IP) version ID: 0=Unknown, 1=IPv4, 2=IPv6, 99=Other. |
+| `protocol_ver_id` | INT | Protocol (IP) version ID: 0=Unknown, 4=Internet Protocol version 4 (IPv4), 6=Internet Protocol version 6 (IPv6), 99=Other. |
 | `uid` | STRING | Connection unique identifier (e.g. Zeek conn_uid). |
 
 ## Spark DDL

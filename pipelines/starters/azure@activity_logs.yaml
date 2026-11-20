@@ -13,7 +13,7 @@
 # Azure Activity Logs → OCSF API Activity, Detection Finding
 # Format: Avro (e.g. Azure Event Hubs Avro capture); JSON payload in binary Body field
 # Covers: management-plane (control-plane) operations on Azure resources, similar to AWS CloudTrail.
-#   Routes Administrative and Policy events to api_activity (OCSF 3005).
+#   Routes Administrative and Policy events to api_activity (OCSF 6003).
 #   Routes Security (Microsoft Defender for Cloud alerts) to detection_finding (OCSF 2004).
 #   Operational categories (Recommendation, ResourceHealth, ServiceHealth, Autoscale, Alert)
 #   are not routed to gold — they remain available in the silver table.
@@ -232,11 +232,11 @@ gold:
             ELSE 'Other'
           END
       - name: category_uid
-        expr: CAST(3 AS INT)
+        expr: CAST(6 AS INT)
       - name: category_name
-        literal: Identity & Access Management
+        literal: Application Activity
       - name: class_uid
-        expr: CAST(3005 AS INT)
+        expr: CAST(6003 AS INT)
       - name: class_name
         literal: API Activity
       - name: severity_id
@@ -483,6 +483,7 @@ gold:
             ELSE 'Unknown'
           END
       # ---------------- Risk level ----------------
+      # risk_level_id: OCSF 0=Info, 1=Low .. 4=Critical; unknown severity -> NULL (OCSF has no Unknown risk level)
       - name: risk_level_id
         expr: |
           CAST(CASE
@@ -490,16 +491,16 @@ gold:
             WHEN severity_id = 4 THEN 3
             WHEN severity_id = 3 THEN 2
             WHEN severity_id = 2 THEN 1
-            ELSE 0
+            WHEN severity_id = 1 THEN 0
           END AS INT)
       - name: risk_level
         expr: |
           CASE risk_level_id
+            WHEN 0 THEN 'Info'
             WHEN 1 THEN 'Low'
             WHEN 2 THEN 'Medium'
             WHEN 3 THEN 'High'
             WHEN 4 THEN 'Critical'
-            ELSE 'Unknown'
           END
       # ---------------- Status / disposition ----------------
       - name: status_id
@@ -522,7 +523,7 @@ gold:
       - name: status_detail
         expr: COALESCE(properties_description, properties_message, resultDescription)
       - name: disposition_id
-        expr: CAST(10 AS INT)
+        expr: CAST(15 AS INT)
       - name: disposition
         literal: Detected
       - name: message

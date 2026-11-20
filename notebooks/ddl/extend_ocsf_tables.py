@@ -13,7 +13,7 @@ Supports three extension types (all defined in a single YAML file):
   extend_tables:    Add columns or update comments on specific tables
 
 YAML format reference:
-  .agents/skills/sailfish/references/customer-extensions.md
+  .agents/skills/sailfish/SKILL.md (Customer-Specific OCSF Columns) and ocsf/extensions/ocsf_extensions_example.yaml
   ocsf/extensions/<customer>/extensions.yaml
 
 Operations are idempotent:
@@ -78,7 +78,7 @@ def _update_comment(fq, fname, comment, table=None):
         print(f"  SKIP {table or fq}.{fname} comment update: {e}")
 
 _OCSF_BASE_TABLES = {
-    'account_change', 'api_activity', 'authentication', 'authorize_session',
+    'account_change', 'api_activity', 'authentication', 'authorize_session', 'base_event',
     'data_security_finding', 'datastore_activity', 'detection_finding',
     'dhcp_activity', 'dns_activity', 'email_activity', 'entity_management',
     'file_activity', 'file_hosting_activity', 'ftp_activity', 'group_management', 'http_activity',

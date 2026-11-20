@@ -51,9 +51,9 @@ gold:
       
       # Disposition
       # - name: disposition
-      #   expr: # 'Allowed', 'Blocked', 'Sinkholed'
+      #   expr: # 'Allowed', 'Blocked'
       # - name: disposition_id
-      #   expr: # 1=Allowed, 2=Blocked
+      #   expr: # 1=Allowed, 2=Blocked (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
       
       # Destination endpoint (DNS server)
       - name: dst_endpoint.ip
@@ -65,7 +65,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: action_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
 
       - name: activity
         expr: # TODO: Map to your source field
@@ -77,7 +77,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: disposition_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 15=Detected, 17=Logged, 19=Alert, 99=Other (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
 
       - name: enrichments
         expr: # TODO: Map to your source field (VARIANT/ARRAY)
@@ -101,7 +101,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: status_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Success, 2=Failure, 99=Other
 
       - name: traffic
         expr: # TODO: Map to your source field
@@ -147,13 +147,13 @@ gold:
       
       # Response code
       - name: rcode
-        expr: # 'NoError', 'NXDomain', 'ServFail'
+        expr: # 'NoError', 'NXDomain', 'ServError'
       - name: rcode_id
-        from: # 0=NoError, 3=NXDomain, 2=ServFail
+        from: # 0=NoError, 1=FormError, 2=ServError, 3=NXDomain, 4=NotImp, 5=Refused, 99=Other (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
       
       # Raw data — preserve original payload + file provenance for forensics
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
@@ -192,7 +192,7 @@ gold:
       
       # Type
       - name: type_name
-        expr: # CONCAT('DNS Activity: ', activity_name, ' [', query_type, ']')
+        expr: # "CONCAT('DNS Activity: ', activity_name)" (the type_uid caption; keep the double quotes)
       - name: type_uid
         expr: # CAST(class_uid * 100 + activity_id AS BIGINT)
       

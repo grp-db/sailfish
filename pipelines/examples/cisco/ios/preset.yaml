@@ -100,7 +100,7 @@ gold:
           CASE
             WHEN mnemonic = 'LOGOUT' THEN CAST(2 AS INT)
             WHEN UPPER(mnemonic) LIKE '%SUCCESS%' OR severity = '5' THEN CAST(1 AS INT)
-            WHEN UPPER(mnemonic) LIKE '%FAIL%' OR severity = '4' THEN CAST(2 AS INT)
+            WHEN UPPER(mnemonic) LIKE '%FAIL%' OR severity = '4' THEN CAST(1 AS INT)
             ELSE CAST(0 AS INT)
           END
       - name: type_uid
@@ -110,7 +110,7 @@ gold:
           CASE 
             WHEN mnemonic = 'LOGOUT' THEN 'Logoff'
             WHEN UPPER(mnemonic) LIKE '%SUCCESS%' OR severity = '5' THEN 'Logon'
-            WHEN UPPER(mnemonic) LIKE '%FAIL%' OR severity = '4' THEN 'Logoff'
+            WHEN UPPER(mnemonic) LIKE '%FAIL%' OR severity = '4' THEN 'Logon'
             ELSE 'Unknown'
           END
       - name: activity
@@ -118,7 +118,7 @@ gold:
           CASE 
             WHEN mnemonic = 'LOGOUT' THEN 'Logoff'
             WHEN UPPER(mnemonic) LIKE '%SUCCESS%' OR severity = '5' THEN 'Logon'
-            WHEN UPPER(mnemonic) LIKE '%FAIL%' OR severity = '4' THEN 'Logoff'
+            WHEN UPPER(mnemonic) LIKE '%FAIL%' OR severity = '4' THEN 'Logon'
             ELSE 'Unknown'
           END
       - name: action
@@ -196,15 +196,7 @@ gold:
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       - name: type_name
-        expr: |
-          CONCAT('Authentication: ', 
-            CASE 
-              WHEN mnemonic = 'LOGOUT' THEN 'Logoff'
-              WHEN UPPER(mnemonic) LIKE '%SUCCESS%' OR severity = '5' THEN 'Logon'
-              WHEN UPPER(mnemonic) LIKE '%FAIL%' OR severity = '4' THEN 'Logoff'
-              ELSE 'Unknown'
-            END
-          )
+        expr: "CONCAT('Authentication: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: message
         from: description
       - name: auth_protocol
@@ -433,20 +425,11 @@ gold:
             WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%DOWN%' THEN 'Close'
             ELSE 'Other'
           END
+      # Link up/down is a state change, not a control decision: no Allowed/Denied action or disposition
       - name: action
-        expr: |
-          CASE 
-            WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%UP%' THEN 'Allowed'
-            WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%DOWN%' THEN 'Blocked'
-            ELSE 'Other'
-          END
+        literal: Other
       - name: action_id
-        expr: |
-          CAST(CASE 
-            WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%UP%' THEN 1
-            WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%DOWN%' THEN 2
-            ELSE 99
-          END AS INT)
+        expr: CAST(99 AS INT)
       - name: status_id
         expr: CAST(99 AS INT)
       - name: status
@@ -456,19 +439,9 @@ gold:
       - name: status_detail
         from: description
       - name: disposition
-        expr: |
-          CASE 
-            WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%UP%' THEN 'Allowed'
-            WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%DOWN%' THEN 'Blocked'
-            ELSE 'Unknown'
-          END
+        literal: Unknown
       - name: disposition_id
-        expr: |
-          CAST(CASE 
-            WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%UP%' THEN 1
-            WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%DOWN%' THEN 2
-            ELSE 0
-          END AS INT)
+        expr: CAST(0 AS INT)
       - name: severity_id
         expr: |
           CASE 
@@ -502,14 +475,7 @@ gold:
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       - name: type_name
-        expr: |
-          CONCAT('Network Activity: ', 
-            CASE 
-              WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%UP%' THEN 'Open'
-              WHEN mnemonic = 'UPDOWN' AND UPPER(description) LIKE '%DOWN%' THEN 'Close'
-              ELSE 'Other'
-            END
-          )
+        expr: "CONCAT('Network Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: message
         from: description
       - name: metadata.version
@@ -578,7 +544,7 @@ gold:
       - name: action
         expr: |
           CASE 
-            WHEN mnemonic LIKE '%FAILURE%' THEN 'Failed'
+            WHEN mnemonic LIKE '%FAILURE%' THEN 'Unknown'
             ELSE 'Allowed'
           END
       - name: action_id
@@ -606,13 +572,13 @@ gold:
       - name: disposition
         expr: |
           CASE 
-            WHEN mnemonic LIKE '%FAILURE%' THEN 'Failed'
+            WHEN mnemonic LIKE '%FAILURE%' THEN 'Error'
             ELSE 'Allowed'
           END
       - name: disposition_id
         expr: |
           CAST(CASE 
-            WHEN mnemonic LIKE '%FAILURE%' THEN 4
+            WHEN mnemonic LIKE '%FAILURE%' THEN 27
             ELSE 1
           END AS INT)
       - name: severity_id

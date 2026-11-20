@@ -16,7 +16,7 @@
 -- MAGIC - `http_request.url` / `http_request.user_agent` / `http_response.code` (http_activity)
 -- MAGIC - `traffic.bytes_out` / `traffic.bytes_in` (network_activity)
 -- MAGIC - `connection_info.direction_id` — 1=Inbound, 2=Outbound, 3=Lateral
--- MAGIC - `action_id` — 1=Allowed, 2=Denied
+-- MAGIC - `action_id` — 1=Allowed, 2=Denied (full list: `docs/ocsf_ddl_fields/ocsf-ids.md`)
 
 -- COMMAND ----------
 

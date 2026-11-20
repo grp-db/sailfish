@@ -30,7 +30,7 @@ Each bundle deploys and operates independently — changes to one pipeline never
 - **Unity Catalog** — required for all modes
 - **DBR 16.0+ / Spark 4.1+** — required for SDP mode
 - **sailfish available in Databricks Workspace** — the bundle references source files by workspace path (see `repo_path` below); the repo must be accessible in the workspace via Repos or Workspace Files
-- **OCSF gold tables created** — run [`notebooks/ddl/create_ocsf_tables.py`](../notebooks/ddl/create_ocsf_tables.py) once per environment before deploying any pipeline. Bronze/silver schemas are not created automatically — either run `CREATE DATABASE IF NOT EXISTS` yourself, or enable `resources/db.yml` (see [Creating the vendor schema](#creating-the-vendor-schema-optional) below) to have the bundle create it on deploy.
+- **OCSF gold tables created** — run [`notebooks/ddl/create_ocsf_tables.py`](../notebooks/ddl/create_ocsf_tables.py) once per environment before deploying any pipeline (it drops and recreates every table; to add a new table such as `base_event` to an existing environment, follow [Upgrading an existing environment](../docs/best-practices.md#upgrading-an-existing-environment) instead). Bronze/silver schemas are not created automatically — either run `CREATE DATABASE IF NOT EXISTS` yourself, or enable `resources/db.yml` (see [Creating the vendor schema](#creating-the-vendor-schema-optional) below) to have the bundle create it on deploy.
 
 ---
 

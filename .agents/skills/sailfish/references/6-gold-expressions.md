@@ -8,7 +8,7 @@ Blueprint for OCSF gold mappings: standard CASE WHEN patterns for IDs/names and 
 
 Replace `<…_CONDITION>` with your source logic. Result types: INT for `*_id`, STRING for names.
 
-### action_id (0=Unknown, 1=Allowed, 2=Denied, 99=Other)
+### action_id (0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other)
 
 ```sql
 CAST(CASE
@@ -76,7 +76,7 @@ CASE
 END
 ```
 
-### disposition_id (0=Unknown, 1=Allowed, 2=Blocked, …)
+### disposition_id (0=Unknown, 1=Allowed, 2=Blocked, … 27=Error, 99=Other — full list in `ocsf-ids.md`)
 
 ```sql
 CAST(CASE
@@ -114,6 +114,7 @@ END AS INT)
 
 ```sql
 -- activity_name (STRING) — labels MUST match the class enum names in ocsf-ids.md
+--   (only 99 = Other may carry the source-specific activity instead of 'Other')
 CASE activity_id
   WHEN 1 THEN '<Name for 1>'
   WHEN 2 THEN '<Name for 2>'
@@ -311,6 +312,17 @@ See [references/8-preset-patterns.md](8-preset-patterns.md) §10 for DNS-specifi
 CAST(4003 * 100 + activity_id AS BIGINT)  -- DNS Activity: class_uid=4003
 ```
 
+`type_name` is the caption of that `type_uid` (`'DNS Activity: Query'`, and `'DNS Activity: Other'` for 99 even when
+`activity_name` carries the source's activity). Derive it — never repeat the activity CASE, which drifts:
+
+```sql
+CONCAT('DNS Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)
+```
+
+Gold fields compile into one `selectExpr`, and a field can only reference fields declared **above** it (Spark
+lateral column aliases), so declare `activity_id` and `activity_name` before `type_uid` and `type_name`.
+`vault/validate_preset.py` fails a preset that references a field declared below it.
+
 ---
 
 ## 5. Field Logic by Category
@@ -335,7 +347,7 @@ Quick reference — which templates to use for each OCSF category's common field
 | `severity` / `severity_id` | §1 severity templates or syslog 0–7 mapping |
 | `status` / `status_id` / `status_code` / `status_detail` | §1 status templates; class-specific logic → see presets |
 | `traffic.*` | Dotted fields; full shape: `docs/ocsf_ddl_fields/ocsf-traffic.md` |
-| `type_uid` / `type_name` | §4 type_uid; `CONCAT('DNS Activity: ', activity_name)` |
+| `type_uid` / `type_name` | §4 type_uid; `CONCAT('DNS Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
 | `unmapped` | §2 unmapped |
 
 ### Identity & Access Management (authentication, authorize_session)
@@ -353,7 +365,7 @@ Quick reference — which templates to use for each OCSF category's common field
 | `session.*` | Dotted or named_struct; `docs/ocsf_ddl_fields/ocsf-iam-common-structs.md` |
 | `severity` / `severity_id` | §1 severity templates |
 | `status` / `status_id` | §1 status templates |
-| `type_uid` / `type_name` | §4 type_uid; `CONCAT('Authentication: ', activity_name)` |
+| `type_uid` / `type_name` | §4 type_uid; `CONCAT('Authentication: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
 | `user` | §2 user or dotted |
 | `unmapped` | §2 unmapped |
 
@@ -370,5 +382,5 @@ Quick reference — which templates to use for each OCSF category's common field
 | `metadata` | Dotted or §2 metadata named_struct |
 | `severity` / `severity_id` | §1 severity templates |
 | `status` / `status_id` | §1 status templates |
-| `type_uid` / `type_name` | §4 type_uid; `CONCAT('Process Activity: ', activity_name)` |
+| `type_uid` / `type_name` | §4 type_uid; `CONCAT('Process Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
 | `unmapped` | §2 unmapped |

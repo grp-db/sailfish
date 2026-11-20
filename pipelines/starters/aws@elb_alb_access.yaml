@@ -256,13 +256,7 @@ gold:
             WHEN 'PATCH' THEN 9 WHEN '' THEN 0 ELSE 99
           END AS BIGINT)
       - name: type_name
-        expr: |
-          CONCAT('HTTP Activity: ', CASE UPPER(http_method)
-            WHEN 'CONNECT' THEN 'Connect' WHEN 'DELETE' THEN 'Delete' WHEN 'GET' THEN 'Get'
-            WHEN 'HEAD' THEN 'Head' WHEN 'OPTIONS' THEN 'Options' WHEN 'POST' THEN 'Post'
-            WHEN 'PUT' THEN 'Put' WHEN 'TRACE' THEN 'Trace' WHEN 'PATCH' THEN 'Patch'
-            WHEN '' THEN 'Unknown' ELSE 'Other'
-          END)
+        expr: "CONCAT('HTTP Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: activity
         expr: |
           CASE UPPER(http_method)

@@ -39,7 +39,7 @@ Pipelines (SDP) — no Python changes required.
 
 1. **Existing presets** in `pipelines/` — study similar data sources for patterns
 2. **Sample data** in `raw_logs/<source>/<source_type>/` — understand the raw format
-3. **OCSF templates** in `ocsf/` — ready-made field lists for all 25 event classes
+3. **OCSF templates** in `ocsf/` — ready-made field lists for all 25 event classes, plus `base_event` (class_uid 0, the catch-all for non-OCSF data)
 4. **Preset template** at `pipelines/templates/preset.yaml` — annotated starter template
 5. **Architecture doc** at `docs/sailfish_features/architecture.md` — layer schemas, data flow
 6. **Reference files** bundled with this skill (see below)
@@ -210,15 +210,15 @@ Every gold table requires:
 - Severity: `severity_id`, `severity`
 - Status: `status_id`, `status`, `status_code`
 - Timestamp: `time`, `timezone_offset`
-- Security control (`security_control` profile — universal across all 25 tables): `action`, `action_id`, `disposition`, `disposition_id`
+- Security control (`security_control` profile — universal across all 26 tables): `action`, `action_id`, `disposition`, `disposition_id`
 - Human-readable description: `message`
 - **Metadata block (9 standard — always include all 9):** `metadata.version`, `metadata.product.name`, `metadata.product.vendor_name`, `metadata.log_provider`, `metadata.log_name`, `metadata.log_format`, `metadata.log_version`, `metadata.processed_time`, `metadata.logged_time`
 - **Metadata (optional — only if source has a value to map):** `metadata.correlation_uid`, `metadata.event_code`, `metadata.log_level`, `metadata.log_source`, `metadata.modified_time`, `metadata.original_time`, `metadata.product.version`, `metadata.profiles`, `metadata.sequence`, `metadata.tags`, `metadata.tenant_uid`, `metadata.uid` — see refs 1 and 4 for expressions; `metadata.data_classifications` and `metadata.reporter` via ref 9
 - Data preservation: `raw_data`, `unmapped`
 
-**TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 25 OCSF event classes have ready-made templates.
+**TIP**: Copy the fields block from `ocsf/<category>/<table_name>.yaml` instead of writing from scratch — all 25 OCSF event classes (plus `base_event`) have ready-made templates.
 
-**Enum values** — the authoritative per-class lists for `activity_id`/`activity_name`, the shared ids (`action_id`, `status_id`, `severity_id`, `disposition_id`), and object-attribute ids such as `user.type_id` (0 Unknown / 1 User / 2 Admin / 3 System / 4 Service / 99 Other — also documented on the user struct in `ocsf-iam-common-structs.md`) live in `docs/ocsf_ddl_fields/ocsf-ids.md` (verified against OCSF 1.7.0). `activity_id` is **class-specific** — never carry a value across classes. Keep `type`/`type_id` (and other name/id pairs) in sync with the enum. (The notebook agent loads these via its `ocsf_docs_path` widget; the IDE agent reads them from the repo.)
+**Enum values** — the authoritative per-class lists for `activity_id`/`activity_name`, the shared ids (`action_id`, `status_id`, `severity_id`, `disposition_id`), and object-attribute ids such as `user.type_id` (0 Unknown / 1 User / 2 Admin / 3 System / 4 Service / 99 Other — also documented on the user struct in `ocsf-iam-common-structs.md`) live in `docs/ocsf_ddl_fields/ocsf-ids.md` (verified against OCSF 1.7.0). `activity_id` is **class-specific** — never carry a value across classes. Keep `type`/`type_id` (and other name/id pairs) in sync with the enum: a name paired with an id is the exact OCSF caption, and only 99 (Other) may carry a source-specific value; a source value that already is a caption maps to that id (`PATCH` → 9, `CAPTCHA` → 22, `RemoteInteractive` → 10). `type_name` is the `type_uid` caption: derive it as `CONCAT('<Class>: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` rather than repeating the activity CASE. Class-specific traps: finding `status_id` 1=New (not Success); `disposition_id` 15=Detected (10 is Exonerated). `vault/check_ocsf_enums.py` checks every enum and class identity in presets, templates, docs and skills against OCSF 1.7.0. (The notebook agent loads these via its `ocsf_docs_path` widget; the IDE agent reads them from the repo.)
 
 See [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) for the full OCSF table catalog, required fields, enum values, and common patterns.
 
@@ -256,7 +256,7 @@ See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full co
 | [references/2-bronze-patterns.md](references/2-bronze-patterns.md) | Timestamp patterns, multi-pass preTransform, lookup order of ops |
 | [references/3-silver-patterns.md](references/3-silver-patterns.md) | try_variant_get, REGEXP_EXTRACT, TRY_CAST rules, multiple transforms |
 | [references/4-gold-ocsf-mapping.md](references/4-gold-ocsf-mapping.md) | OCSF table catalog, required fields, enum values, endpoint patterns |
-| [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 25 OCSF tables |
+| [references/5-gold-tables.md](references/5-gold-tables.md) | Per-table field listings and struct schemas for all 26 OCSF tables |
 | [references/6-gold-expressions.md](references/6-gold-expressions.md) | Gold SQL expression templates: CASE WHEN for IDs/names, named_struct patterns, explode/_exploded, field tables by category |
 | [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/8-preset-patterns.md](references/8-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |
@@ -296,7 +296,7 @@ When building a preset for a customer with extensions:
      expr: try_variant_get(data, '$.costCenter', 'STRING')
    ```
 
-Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-notation works for any depth inside nested STRUCTs — Delta handles nested-column schema evolution natively. The `customer_extensions_path` widget in `notebooks/ddl/create_ocsf_tables.py` is for table creation — not for this skill. See `ocsf/extensions/ocsf_extensions_example.yaml` for the full annotated format.
+Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-notation works for any depth inside nested STRUCTs — Delta handles nested-column schema evolution natively. The `customer_extensions_path` widget in `notebooks/ddl/extend_ocsf_tables.py` applies the extensions to the tables — not for this skill. See `ocsf/extensions/ocsf_extensions_example.yaml` for the full annotated format.
 
 ---
 
@@ -324,7 +324,7 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-n
 
 0. **Check for a starter** — look in `pipelines/starters/` for `<vendor>@<source_type>.yaml`. If one exists, copy and customize it rather than building from scratch; starters are already layer-complete and skip most of Phase 1.
 1. **Understand the data** — inspect sample files in `raw_logs/` or vendor documentation. If a live bronze/landing table is reachable, enumerate the full VARIANT keyset with `schema_of_variant_agg(data)` (exhaustive — sampling misses rare keys); see ref 3.
-2. **Choose OCSF tables** — determine which gold tables fit the event types (ref 4)
+2. **Choose OCSF tables** — determine which gold tables fit the event types (ref 4); use `base_event` only when no class fits or the customer wants non-OCSF data landed there
 3. **Copy field lists** — use `ocsf/<category>/<table>.yaml` as a starting point (ref 5)
 4. **Study similar presets** — find existing presets in `pipelines/` for the same format (JSON/text)
 5. **Write autoloader + bronze** — configure ingest format and timestamp extraction (ref 2)
@@ -333,6 +333,7 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-n
 8. **Write gold** — map silver columns to OCSF using dot-path notation and SQL templates (refs 4, 6)
 9. **Add raw_data + unmapped** — preserve original payload and vendor-specific fields (ref 6)
 10. **Test with preset_explorer** — use `notebooks/explorer/preset_explorer.py` to iterate without deploying
+11. **Validate** — `python3 vault/validate_preset.py <preset>`, `python3 vault/check_preset_fields.py <preset>` and `python3 vault/check_ocsf_enums.py`; all must exit 0
 
 ---
 

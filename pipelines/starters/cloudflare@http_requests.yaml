@@ -184,8 +184,9 @@ gold:
             WHEN ClientRequestMethod = 'POST' THEN 6
             WHEN ClientRequestMethod = 'PUT' THEN 7
             WHEN ClientRequestMethod = 'TRACE' THEN 8
-            WHEN ClientRequestMethod = 'PATCH' THEN 99
-            ELSE 0
+            WHEN ClientRequestMethod = 'PATCH' THEN 9
+            WHEN ClientRequestMethod IS NULL THEN 0
+            ELSE 99
           END AS INT)
       - name: activity_name
         expr: |
@@ -227,8 +228,9 @@ gold:
           END
       - name: type_uid
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      # type_name is the type_uid caption ('HTTP Activity: Other' for 99); activity_name keeps the method
       - name: type_name
-        expr: "concat(class_name, ': ', activity_name)"
+        expr: "concat(class_name, ': ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       - name: message
@@ -278,7 +280,7 @@ gold:
         expr: |
           CASE
             WHEN SecurityAction = 'block' THEN 2
-            WHEN SecurityAction IN ('jschallenge', 'challenge', 'managed_challenge') THEN 14
+            WHEN SecurityAction IN ('jschallenge', 'challenge', 'managed_challenge') THEN 23
             WHEN SecurityAction IS NULL OR SecurityAction IN ('skip', 'allow') THEN 1
             ELSE 0
           END
@@ -286,7 +288,7 @@ gold:
         expr: |
           CASE
             WHEN disposition_id = 2 THEN 'Blocked'
-            WHEN disposition_id = 14 THEN 'Delayed'
+            WHEN disposition_id = 23 THEN 'Challenge'
             WHEN disposition_id = 1 THEN 'Allowed'
             ELSE 'Unknown'
           END
@@ -449,11 +451,12 @@ gold:
             WHEN severity_id = 2 THEN 'Low'
             ELSE 'Informational'
           END
+      # Cloudflare WAF attack scores run 1-99 and lower means more likely an attack (1-20 = attack)
       - name: confidence_id
         expr: |
           CAST(CASE
-            WHEN WAFAttackScore > 0 OR WAFSQLiAttackScore > 0
-              OR WAFXSSAttackScore > 0 OR WAFRCEAttackScore > 0 THEN 3
+            WHEN WAFAttackScore BETWEEN 1 AND 20 OR WAFSQLiAttackScore BETWEEN 1 AND 20
+              OR WAFXSSAttackScore BETWEEN 1 AND 20 OR WAFRCEAttackScore BETWEEN 1 AND 20 THEN 3
             ELSE 2
           END AS INT)
       - name: confidence
@@ -471,7 +474,7 @@ gold:
       - name: status_id
         expr: CAST(1 AS INT)
       - name: status
-        literal: Success
+        literal: New
       - name: message
         expr: |
           concat(
@@ -516,14 +519,14 @@ gold:
         expr: |
           CASE
             WHEN SecurityAction = 'block' THEN 2
-            WHEN SecurityAction IN ('challenge', 'managed_challenge') THEN 14
-            ELSE 10
+            WHEN SecurityAction IN ('challenge', 'managed_challenge') THEN 23
+            ELSE 15
           END
       - name: disposition
         expr: |
           CASE
             WHEN disposition_id = 2 THEN 'Blocked'
-            WHEN disposition_id = 14 THEN 'Delayed'
+            WHEN disposition_id = 23 THEN 'Challenge'
             ELSE 'Detected'
           END
       # ------------ Metadata ------------

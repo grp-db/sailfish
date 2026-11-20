@@ -380,9 +380,9 @@ gold:
       - name: actor.user.name
         expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 3 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 4 ELSE 0 END AS INT)
       - name: actor.user.type
-        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
+        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'Service' ELSE 'Unknown' END
       - name: actor.app_name
         from: initiatedBy_app_displayName
       - name: actor.app_uid
@@ -555,15 +555,15 @@ gold:
         expr: |
           CAST(CASE
             WHEN LOWER(target0_type) = 'user' THEN 1
-            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 3
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 4
             ELSE 0
           END AS INT)
       - name: user.type
         expr: |
           CASE
             WHEN LOWER(target0_type) = 'user' THEN 'User'
-            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 'System'
-            ELSE NULL
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 'Service'
+            ELSE 'Unknown'
           END
       # Actor (who performed the change)
       - name: actor.user.uid
@@ -571,9 +571,9 @@ gold:
       - name: actor.user.name
         expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 3 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 4 ELSE 0 END AS INT)
       - name: actor.user.type
-        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
+        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'Service' ELSE 'Unknown' END
       - name: actor.app_name
         from: initiatedBy_app_displayName
       - name: actor.app_uid
@@ -736,15 +736,15 @@ gold:
         expr: |
           CAST(CASE
             WHEN LOWER(target0_type) = 'user' THEN 1
-            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 3
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 4
             ELSE 0
           END AS INT)
       - name: user.type
         expr: |
           CASE
             WHEN LOWER(target0_type) = 'user' THEN 'User'
-            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 'System'
-            ELSE NULL
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 'Service'
+            ELSE 'Unknown'
           END
       # Actor (who assigned/revoked)
       - name: actor.user.uid
@@ -752,9 +752,9 @@ gold:
       - name: actor.user.name
         expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 3 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 4 ELSE 0 END AS INT)
       - name: actor.user.type
-        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
+        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'Service' ELSE 'Unknown' END
       - name: actor.app_name
         from: initiatedBy_app_displayName
       - name: actor.app_uid
@@ -931,8 +931,8 @@ gold:
       - name: entity.type_id
         expr: |
           CAST(CASE
-            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 4
-            WHEN LOWER(target0_type) = 'application' THEN 4
+            WHEN LOWER(target0_type) = 'serviceprincipal' THEN 99
+            WHEN LOWER(target0_type) = 'application' THEN 99
             ELSE 0
           END AS INT)
       # Actor (who performed the change)
@@ -941,9 +941,9 @@ gold:
       - name: actor.user.name
         expr: COALESCE(initiatedBy_user_userPrincipalName, initiatedBy_user_displayName)
       - name: actor.user.type_id
-        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 3 ELSE 0 END AS INT)
+        expr: CAST(CASE WHEN initiatedBy_user_id IS NOT NULL THEN 1 WHEN initiatedBy_app_appId IS NOT NULL THEN 4 ELSE 0 END AS INT)
       - name: actor.user.type
-        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'System' ELSE NULL END
+        expr: CASE WHEN initiatedBy_user_id IS NOT NULL THEN 'User' WHEN initiatedBy_app_appId IS NOT NULL THEN 'Service' ELSE 'Unknown' END
       - name: actor.app_name
         from: initiatedBy_app_displayName
       - name: actor.app_uid

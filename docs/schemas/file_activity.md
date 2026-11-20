@@ -1,7 +1,7 @@
-# File Activity
+# File System Activity
 
 - **Gold table:** `sailfish.ocsf.file_activity`
-- **OCSF class:** File Activity · class_uid `1001`
+- **OCSF class:** File System Activity · class_uid `1001`
 - **Category:** System Activity
 - **OCSF reference:** [https://schema.ocsf.io/1.7.0/classes/file_activity](https://schema.ocsf.io/1.7.0/classes/file_activity)
 
@@ -17,20 +17,20 @@
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   time TIMESTAMP COMMENT 'The file operation time (required field)',
   access_mask INT COMMENT 'The Windows access mask indicating requested file permissions (e.g., READ_DATA, WRITE_DATA, DELETE)',
-  action STRING COMMENT 'The action taken on the file operation (e.g., Allowed, Blocked, Quarantined)',
-  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
-  activity STRING COMMENT 'The file activity name (e.g., Create, Read, Write, Delete, Rename). Normalized value based on activity_id.',
-  activity_id INT COMMENT 'The file activity ID: 0=Unknown, 1=Create, 2=Read, 3=Write, 4=Rename, 5=Delete, 6=Mount, 7=Unmount, 8=Encrypt, 9=Decrypt, 10=Open, 11=Modify Permissions, 99=Other',
-  activity_name STRING COMMENT 'The file activity name (e.g., Create, Delete, Modify)',
+  action STRING COMMENT 'The action taken on the file operation (e.g., Allowed, Denied, Observed)',
+  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other',
+  activity STRING COMMENT 'The file activity name (e.g., Create, Read, Update, Delete, Rename). Normalized value based on activity_id.',
+  activity_id INT COMMENT 'The file activity ID: 0=Unknown, 1=Create, 2=Read, 3=Update, 4=Delete, 5=Rename, 6=Set Attributes, 7=Set Security, 8=Get Attributes, 9=Get Security, 10=Encrypt, 11=Decrypt, 12=Mount, 13=Unmount, 14=Open, 99=Other',
+  activity_name STRING COMMENT 'The file activity name (e.g., Create, Update, Delete)',
   actor STRUCT<app_name: STRING, app_uid: STRING, authorizations: ARRAY<STRUCT<decision: STRING>>, idp: STRUCT<domain: STRING, name: STRING, protocol_name: STRING, tenant_uid: STRING, uid: STRING>, process: STRUCT<cmd_line: STRING, cpid: STRING, name: STRING, pid: INT, session: STRUCT<created_time: TIMESTAMP, credential_uid: STRING, expiration_reason: STRING, expiration_time: TIMESTAMP, is_mfa: BOOLEAN, is_remote: BOOLEAN, is_vpn: BOOLEAN, issuer: STRING, terminal: STRING, uid: STRING, uid_alt: STRING, uuid: STRING>, uid: STRING, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>>, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>> COMMENT 'The actor (process or user) that performed the file operation',
   category_name STRING COMMENT 'The OCSF category name: System Activity',
   category_uid INT COMMENT 'The OCSF category unique identifier: 1 for System Activity',
-  class_name STRING COMMENT 'The OCSF class name: File Activity',
-  class_uid INT COMMENT 'The OCSF class unique identifier: 1001 for File Activity',
+  class_name STRING COMMENT 'The OCSF class name: File System Activity',
+  class_uid INT COMMENT 'The OCSF class unique identifier: 1001 for File System Activity',
   component STRING COMMENT 'The system component that generated the file event (e.g., kernel, filesystem driver)',
   device STRUCT<created_time: TIMESTAMP, desc: STRING, domain: STRING, groups: ARRAY<STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>>, hostname: STRING, ip: STRING, is_compliant: BOOLEAN, is_managed: BOOLEAN, is_personal: BOOLEAN, is_trusted: BOOLEAN, name: STRING, region: STRING, risk_level: STRING, risk_level_id: INT, risk_score: INT, subnet: STRING, type: STRING, type_id: INT, uid: STRING> COMMENT 'The device/host where the file operation occurred',
   disposition STRING COMMENT 'The disposition name (e.g., Allowed, Blocked, Quarantined). For DLP/security, indicates if file operation was allowed or prevented.',
-  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 4=Isolated, 5=Deleted, 99=Other',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 4=Isolated, 5=Deleted, 6=Dropped, 7=Custom Action, 8=Approved, 9=Restored, 10=Exonerated, 11=Corrected, 12=Partially Corrected, 13=Uncorrected, 14=Delayed, 15=Detected, 16=No Action, 17=Logged, 18=Tagged, 19=Alert, 20=Count, 21=Reset, 22=Captcha, 23=Challenge, 24=Access Revoked, 25=Rejected, 26=Unauthorized, 27=Error, 99=Other',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel (e.g., malicious file hashes), malware scanning results',
   file STRUCT<name: STRING, path: STRING> COMMENT 'The file details: filename, full path, extension, size, hashes (MD5/SHA1/SHA256)',
   file_diff STRING COMMENT 'The file content changes (diff) for file integrity monitoring',
@@ -46,7 +46,7 @@
   status_detail STRING COMMENT 'Additional details about the file operation status',
   status_id INT COMMENT 'The event status ID: 0=Unknown, 1=Success, 2=Failure, 99=Other',
   timezone_offset INT COMMENT 'The timezone offset in minutes from UTC',
-  type_name STRING COMMENT 'The event type name, formatted as "File Activity: <activity_name>"',
+  type_name STRING COMMENT 'The event type name, formatted as "File System Activity: <activity_name>"',
   type_uid BIGINT COMMENT 'The event type unique identifier, calculated as class_uid * 100 + activity_id',
   unmapped VARIANT COMMENT 'Vendor-specific file activity fields that do not map to OCSF schema attributes'
 ```

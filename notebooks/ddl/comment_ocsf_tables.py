@@ -36,7 +36,7 @@ print(f"Database: {_gold}")
 # COMMAND ----------
 
 _ALL_OCSF_TABLES = {
-    'account_change', 'api_activity', 'authentication', 'authorize_session',
+    'account_change', 'api_activity', 'authentication', 'authorize_session', 'base_event',
     'data_security_finding', 'datastore_activity', 'detection_finding',
     'dhcp_activity', 'dns_activity', 'email_activity', 'entity_management',
     'file_activity', 'file_hosting_activity', 'ftp_activity', 'group_management',
@@ -45,7 +45,7 @@ _ALL_OCSF_TABLES = {
     'user_access', 'vulnerability_finding',
 }
 
-# Comments for fields present in ALL 25 OCSF tables.
+# Comments for fields present in ALL 26 OCSF tables.
 # Dot-notation addresses nested STRUCT sub-fields (Delta supports ALTER COLUMN on these).
 _COMMON_COMMENTS = {
     # ── Universal root columns ──────────────────────────────────────────────
@@ -53,7 +53,7 @@ _COMMON_COMMENTS = {
     "time":             "The normalized event timestamp (required OCSF field).",
     "class_uid":        "The OCSF class unique identifier (e.g., 3002 for Authentication, 4001 for Network Activity).",
     "class_name":       "The OCSF class name corresponding to class_uid.",
-    "category_uid":     "The OCSF category unique identifier (1=System, 2=Findings, 3=IAM, 4=Network, 6=Application).",
+    "category_uid":     "The OCSF category unique identifier (0=Uncategorized, 1=System, 2=Findings, 3=IAM, 4=Network, 6=Application).",
     "category_name":    "The OCSF category name corresponding to category_uid.",
     "severity":         "The event severity name: Unknown, Informational, Low, Medium, High, Critical, Fatal.",
     "severity_id":      "The event severity ID: 0=Unknown, 1=Informational, 2=Low, 3=Medium, 4=High, 5=Critical, 6=Fatal, 99=Other.",
@@ -62,9 +62,9 @@ _COMMON_COMMENTS = {
     "status_code":      "The vendor-specific status or error code returned by the source system.",
     "status_detail":    "Additional details about the event status or outcome.",
     "action":           "The action taken by the system or policy (e.g., Allowed, Denied).",
-    "action_id":        "The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other.",
-    "disposition":      "The disposition name describing the outcome (e.g., Detected, Blocked, Allowed, Remediated).",
-    "disposition_id":   "The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 15=Detected, 99=Other.",
+    "action_id":        "The action ID: 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other.",
+    "disposition":      "The disposition name describing the outcome (e.g., Detected, Blocked, Allowed).",
+    "disposition_id":   "The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 4=Isolated, 5=Deleted, 6=Dropped, 7=Custom Action, 8=Approved, 9=Restored, 10=Exonerated, 11=Corrected, 12=Partially Corrected, 13=Uncorrected, 14=Delayed, 15=Detected, 16=No Action, 17=Logged, 18=Tagged, 19=Alert, 20=Count, 21=Reset, 22=Captcha, 23=Challenge, 24=Access Revoked, 25=Rejected, 26=Unauthorized, 27=Error, 99=Other.",
     "message":          "Human-readable description of the event.",
     "activity_name":    "The activity name describing what occurred, normalized from activity_id.",
     "activity_id":      "The activity type ID; values are OCSF class-specific (see schema.ocsf.io for the specific class).",
@@ -157,18 +157,18 @@ _COMMON_COMMENTS = {
     # ── Authentication fields ─────────────────────────────────────────────────
     "is_mfa":            "Indicates whether multi-factor authentication was used.",
     "is_remote":         "Indicates whether the authentication was from a remote location.",
-    "auth_protocol":     "The authentication protocol (e.g., NTLM, Kerberos, SAML, OAuth).",
-    "auth_protocol_id":  "The authentication protocol ID: 0=Unknown, 1=NTLM, 2=Kerberos, 3=Digest, 4=OpenID, 5=SAML, 6=OAuth, 7=SSO, 8=CHAP, 9=PAP, 10=RADIUS, 11=LDAP, 99=Other.",
-    "auth_type":         "The SSH authentication type name (e.g., Password, PublicKey, Keyboard-Interactive).",
-    "auth_type_id":      "The SSH authentication type ID: 0=Unknown, 1=Password, 2=PublicKey, 3=Keyboard-Interactive, 4=GSSAPI, 99=Other.",
+    "auth_protocol":     "The authentication protocol (e.g., NTLM, Kerberos, SAML, OAUTH 2.0).",
+    "auth_protocol_id":  "The authentication protocol ID: 0=Unknown, 1=NTLM, 2=Kerberos, 3=Digest, 4=OpenID, 5=SAML, 6=OAUTH 2.0, 7=PAP, 8=CHAP, 9=EAP, 10=RADIUS, 11=Basic Authentication, 12=LDAP, 99=Other.",
+    "auth_type":         "The SSH authentication type name (e.g., Password, Public Key, Keyboard Interactive).",
+    "auth_type_id":      "The SSH authentication type ID: 0=Unknown, 1=Certificate Based, 2=GSSAPI, 3=Host Based, 4=Keyboard Interactive, 5=Password, 6=Public Key, 99=Other.",
     "auth_factors":      "Authentication factors used (e.g., password, MFA token, biometric).",
-    "logon_type":        "The logon type name (e.g., Interactive, Network, Service).",
-    "logon_type_id":     "The Windows logon type ID: 0=Unknown, 2=Interactive, 3=Network, 4=Batch, 5=Service, 7=Unlock, 8=NetworkCleartext, 9=NewCredentials, 10=RemoteInteractive, 11=CachedInteractive, 99=Other.",
+    "logon_type":        "The logon type name (e.g., Interactive, Network, OS Service).",
+    "logon_type_id":     "The Windows logon type ID: 0=Unknown, 1=System, 2=Interactive, 3=Network, 4=Batch, 5=OS Service, 7=Unlock, 8=Network Cleartext, 9=New Credentials, 10=Remote Interactive, 11=Cached Interactive, 12=Cached Remote Interactive, 13=Cached Unlock, 99=Other.",
     # ── DNS fields ───────────────────────────────────────────────────────────
     "query":             "DNS query details: hostname (FQDN queried), type (A/AAAA/CNAME/MX/TXT/etc), class (usually IN), opcode.",
     "answers":           "DNS response answers: class, type (A/AAAA/CNAME/MX/TXT), rdata (resolved data), ttl.",
-    "rcode":             "DNS response code name (e.g., NoError, NXDomain, ServFail, Refused).",
-    "rcode_id":          "DNS response code ID: 0=NoError, 1=FormErr, 2=ServFail, 3=NXDomain, 4=NotImp, 5=Refused, 99=Other.",
+    "rcode":             "DNS response code name (e.g., NoError, NXDomain, Refused).",
+    "rcode_id":          "DNS response code ID: 0=NoError, 1=FormError, 2=ServError, 3=NXDomain, 4=NotImp, 5=Refused, 99=Other (full list: ocsf-ids.md).",
     # ── DHCP fields ──────────────────────────────────────────────────────────
     "is_renewal":        "Indicates whether this is a DHCP lease renewal (true) or new assignment (false).",
     "lease_dur":         "The DHCP lease duration in seconds.",
@@ -191,11 +191,11 @@ _COMMON_COMMENTS = {
     "component":         "The system component that generated the event (e.g., kernel, filesystem driver).",
     "exit_code":         "The process exit code (0=success, non-zero=error).",
     "requested_permissions": "The access rights or permissions requested for the process.",
-    "injection_type":    "The code injection technique used (e.g., DLL Injection, Process Hollowing, Thread Execution Hijacking).",
-    "injection_type_id": "The injection type ID: 0=Unknown, 1=CreateRemoteThread, 2=QueueUserAPC, 3=SetWindowsHookEx, 4=Process Hollowing, 5=AppInit DLLs, 99=Other.",
+    "injection_type":    "The code injection technique used (e.g., Remote Thread, Load Library, Queue APC).",
+    "injection_type_id": "The injection type ID: 0=Unknown, 1=Remote Thread, 2=Load Library, 3=Queue APC, 99=Other.",
     # ── Application Activity fields ───────────────────────────────────────────
-    "type":              "The datastore type name (e.g., Relational, Key-Value, Document).",
-    "type_id":           "The datastore type ID: 0=Unknown, 1=Relational, 2=Key-Value, 3=Document, 4=Graph, 5=Columnar, 6=Object Storage, 99=Other.",
+    "type":              "The datastore type name (e.g., Database, Databucket, Table).",
+    "type_id":           "The datastore type ID: 0=Unknown, 1=Database, 2=Databucket, 3=Table, 99=Other.",
     # ── Miscellaneous fields ──────────────────────────────────────────────────
     "job":               "The scheduled job details: name, command line, schedule times, run state, and run-as user.",
     "comment":           "A human-readable comment or description associated with the entity management action.",
@@ -218,6 +218,14 @@ _TABLE_OVERRIDES = {
         "status":    "The incident status name (e.g., New, In Progress, On Hold, Resolved, Closed).",
         "status_id": "The incident status ID: 0=Unknown, 1=New, 2=In Progress, 3=On Hold, 4=Resolved, 5=Closed, 99=Other.",
     },
+    # Same text as docs/schemas/base_event.md, so the backfill doesn't replace it with the generic comment.
+    "base_event": {
+        "activity_id":   "The Base Event activity ID: 0=Unknown, 99=Other (describe the activity in activity_name)",
+        "activity_name": "The activity name; for activity_id 99 (Other), the source-specific activity",
+        "type_name":     "The event type name: the type_uid caption, Base Event: Unknown (0) or Base Event: Other (99)",
+        "type_uid":      "The event type unique identifier, calculated as class_uid * 100 + activity_id (0=Unknown, 99=Other)",
+        "unmapped":      "Source fields that do not map to OCSF attributes; for non-OCSF data this typically holds the parsed payload",
+    },
 }
 
 # COMMAND ----------
@@ -227,9 +235,15 @@ def _q(s):
 
 errors = []
 
-print(f"Updating column comments across {len(_ALL_OCSF_TABLES)} tables...\n")
+# Tables not created yet (e.g. a class added after this environment was built) are skipped,
+# not reported as errors; create them first (see the create_ocsf_tables.py header).
+_existing = {r.tableName for r in spark.sql(f"SHOW TABLES IN `{_cat}`.`{_gold}`").collect()}
+_present = sorted(_ALL_OCSF_TABLES & _existing)
+if _ALL_OCSF_TABLES - _existing:
+    print(f"Skipping table(s) not created yet: {', '.join(sorted(_ALL_OCSF_TABLES - _existing))}\n")
+print(f"Updating column comments across {len(_present)} tables...\n")
 
-for tbl in sorted(_ALL_OCSF_TABLES):
+for tbl in _present:
     fq = f"`{_cat}`.`{_gold}`.{tbl}"
     print(f"── {tbl}")
     for fname, comment in {**_COMMON_COMMENTS, **_TABLE_OVERRIDES.get(tbl, {})}.items():
@@ -249,14 +263,14 @@ if errors:
     for t, f, e in errors:
         print(f"    {t}.{f}: {e}")
 else:
-    print(f"\n✅ Column comments updated on all {len(_ALL_OCSF_TABLES)} tables.")
+    print(f"\n✅ Column comments updated on all {len(_present)} tables.")
 
 # COMMAND ----------
 
 # MAGIC %md
 # MAGIC ## Table Descriptions
 # MAGIC
-# MAGIC Sets the OCSF 1.7 table-level description for each of the 25 OCSF gold tables.
+# MAGIC Sets the OCSF 1.7 table-level description for each of the 26 OCSF gold tables.
 
 # COMMAND ----------
 
@@ -376,6 +390,13 @@ _TABLE_COMMENTS = {
         "OCSF Application Activity (class 6006) — File Hosting Activity. "
         "Documents actions performed by file management applications and cloud file sharing services: uploads, downloads, deletes, copies, moves, and sharing/permission changes."
     ),
+
+    # ── Uncategorized (category_uid: 0) ───────────────────────────────────────
+
+    "base_event": (
+        "OCSF Uncategorized (class 0) — Base Event. "
+        "Generic catch-all for events that do not fit any other OCSF class, or that are deliberately landed outside the event classes (non-OCSF data): common OCSF envelope fields plus the source payload in unmapped."
+    ),
 }
 
 # COMMAND ----------
@@ -383,9 +404,13 @@ _TABLE_COMMENTS = {
 def _q(s):
     return str(s).replace("'", "''")
 
+_existing = {r.tableName for r in spark.sql(f"SHOW TABLES IN `{_cat}`.`{_gold}`").collect()}
 print("Setting table descriptions...\n")
 _tbl_errors = []
 for tbl, comment in sorted(_TABLE_COMMENTS.items()):
+    if tbl not in _existing:
+        print(f"  --  {tbl} (not created yet, skipped)")
+        continue
     fq = f"`{_cat}`.`{_gold}`.`{tbl}`"
     try:
         spark.sql(f"COMMENT ON TABLE {fq} IS '{_q(comment)}'")
@@ -399,4 +424,4 @@ if _tbl_errors:
     for t, e in _tbl_errors:
         print(f"    {t}: {e}")
 else:
-    print(f"\n✅ Table descriptions set on all {len(_TABLE_COMMENTS)} tables.")
+    print(f"\n✅ Table descriptions set on all {len(set(_TABLE_COMMENTS) & _existing)} tables.")

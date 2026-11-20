@@ -18,7 +18,7 @@ gold:
       - name: action
         expr: # 'Allowed', 'Denied'
       - name: action_id
-        expr: # 0=Unknown, 1=Allowed, 2=Denied, 99=Other
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
       - name: activity
         expr: # 'Logon', 'Logoff'
       - name: activity_id
@@ -34,9 +34,9 @@ gold:
       # - name: auth_factors
       #   expr: # Array of auth factors used
       - name: auth_protocol
-        expr: # 'NTLM', 'Kerberos', 'SAML', 'OAuth', etc.
+        expr: # 'NTLM', 'Kerberos', 'SAML', 'OAUTH 2.0', etc.
       - name: auth_protocol_id
-        expr: # 0=Unknown, 1=NTLM, 2=Kerberos, 5=SAML, 6=OAuth, 99=Other
+        expr: # 0=Unknown, 1=NTLM, 2=Kerberos, 3=Digest, 4=OpenID, 5=SAML, 6=OAUTH 2.0, 7=PAP, 8=CHAP, 9=EAP, 10=RADIUS, 11=Basic Authentication, 12=LDAP, 99=Other
       
       # Category & Class
       - name: category_name
@@ -51,7 +51,7 @@ gold:
       - name: disposition
         expr: # 'Allowed', 'Blocked'
       - name: disposition_id
-        expr: # 1=Allowed, 2=Blocked
+        expr: # 1=Allowed, 2=Blocked (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
       
       # Destination (target system)
       - name: dst_endpoint.ip
@@ -142,7 +142,7 @@ gold:
       
       # Raw data
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         expr: # CAST(to_json(named_struct(...)) AS VARIANT)

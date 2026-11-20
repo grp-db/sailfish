@@ -1,8 +1,8 @@
 # Customer OCSF DDL Extensions — example file.
 #
 # Copy this file to your private repo and edit it, or store it in a UC Volume.
-# Point the customer_extensions_path widget to the file path before running
-# notebooks/ddl/create_ocsf_tables.py.  Leave the widget blank to skip.
+# Point the customer_extensions_path widget of notebooks/ddl/extend_ocsf_tables.py at
+# the file, then run that notebook (after create_ocsf_tables.py has created the tables).
 #
 # Extensions run AFTER all base CREATE TABLE statements via ALTER TABLE ADD COLUMNS.
 # This means re-running the notebook is safe — already-existing columns are skipped.

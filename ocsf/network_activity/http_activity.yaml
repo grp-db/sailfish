@@ -15,7 +15,7 @@ gold:
     fields:
       # Required OCSF fields
       - name: activity_id
-        expr: # 1=Connect, 6=Traffic
+        expr: # 0=Unknown, 1=Connect, 2=Delete, 3=Get, 4=Head, 5=Options, 6=Post, 7=Put, 8=Trace, 9=Patch, 99=Other
       - name: activity_name
         expr: # Activity name
       # Category & Class
@@ -33,9 +33,9 @@ gold:
       - name: time
         from: # Event timestamp
       - name: type_uid
-        expr: # 400201=Connect, 400206=Traffic
+        expr: # 400201=Connect, 400203=Get, 400206=Post (class_uid * 100 + activity_id)
       - name: type_name
-        expr: # 'HTTP Activity: Connect/Traffic'
+        expr: # 'HTTP Activity: Get', 'HTTP Activity: Post', ...
       
       # HTTP request details
       - name: http_request.http_method
@@ -99,7 +99,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: action_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other
 
       - name: activity
         expr: # TODO: Map to your source field
@@ -111,7 +111,7 @@ gold:
         expr: # TODO: Map to your source field
 
       - name: disposition_id
-        expr: # TODO: Map to your source field
+        expr: # 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 15=Detected, 17=Logged, 19=Alert, 99=Other (full list: docs/ocsf_ddl_fields/ocsf-ids.md)
 
       - name: enrichments
         expr: # TODO: Map to your source field (VARIANT/ARRAY)
@@ -173,7 +173,7 @@ gold:
       - name: message
         expr: # Description
       - name: osint
-        expr: # OSINT indicators — CAST(NULL AS ARRAY<VARIANT>) if unused
+        expr: # OSINT indicators; if unused delete this line, or use a | block scalar with CAST(NULL AS ARRAY<STRUCT<tlp: STRING, labels: ARRAY<STRING>, confidence: STRING, confidence_id: INT, uid: STRING, name: STRING>>)
 
       - name: raw_data
         from: # Original event

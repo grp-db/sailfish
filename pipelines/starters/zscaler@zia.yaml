@@ -1388,8 +1388,8 @@ gold:
         expr: |
           CASE rcode_id
             WHEN 0 THEN 'NoError'
-            WHEN 1 THEN 'FormErr'
-            WHEN 2 THEN 'ServFail'
+            WHEN 1 THEN 'FormError'
+            WHEN 2 THEN 'ServError'
             WHEN 3 THEN 'NXDomain'
             WHEN 4 THEN 'NotImp'
             WHEN 5 THEN 'Refused'
@@ -1810,14 +1810,15 @@ gold:
             ELSE 'Informational'
           END
       # ------------ Status / Action / Disposition ------------
+      # Allowed for tunnel up and traffic samples; a tunnel going DOWN or erroring is no control decision
       - name: action_id
-        expr: CAST(1 AS INT)
+        expr: CAST(CASE WHEN activity_id IN (2, 4) THEN 0 ELSE 1 END AS INT)
       - name: action
-        literal: Allowed
+        expr: CASE WHEN activity_id IN (2, 4) THEN 'Unknown' ELSE 'Allowed' END
       - name: disposition_id
-        expr: CAST(1 AS INT)
+        expr: CAST(CASE WHEN activity_id IN (2, 4) THEN 0 ELSE 1 END AS INT)
       - name: disposition
-        literal: Allowed
+        expr: CASE WHEN activity_id IN (2, 4) THEN 'Unknown' ELSE 'Allowed' END
       - name: status_id
         expr: |
           CAST(CASE

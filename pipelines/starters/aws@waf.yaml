@@ -130,8 +130,9 @@ gold:
             WHEN httpRequest_httpMethod = 'POST'    THEN 6
             WHEN httpRequest_httpMethod = 'PUT'     THEN 7
             WHEN httpRequest_httpMethod = 'TRACE'   THEN 8
-            WHEN httpRequest_httpMethod = 'PATCH'   THEN 99
-            ELSE 0
+            WHEN httpRequest_httpMethod = 'PATCH'   THEN 9
+            WHEN httpRequest_httpMethod IS NULL     THEN 0
+            ELSE 99
           END AS INT)
       - name: activity_name
         expr: |
@@ -164,8 +165,9 @@ gold:
           END
       - name: type_uid
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      # type_name is the type_uid caption ('HTTP Activity: Other' for 99); activity_name keeps the method
       - name: type_name
-        expr: "concat(class_name, ': ', activity_name)"
+        expr: "concat(class_name, ': ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
       # ------------ Status ------------
       - name: status_id
         expr: |
@@ -207,7 +209,8 @@ gold:
           CAST(CASE
             WHEN action = 'ALLOW' THEN 1
             WHEN action = 'BLOCK' THEN 2
-            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 14
+            WHEN action = 'CAPTCHA' THEN 22
+            WHEN action = 'CHALLENGE' THEN 23
             ELSE 0
           END AS INT)
       - name: disposition
@@ -215,7 +218,8 @@ gold:
           CASE
             WHEN action = 'ALLOW' THEN 'Allowed'
             WHEN action = 'BLOCK' THEN 'Blocked'
-            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Delayed'
+            WHEN action = 'CAPTCHA' THEN 'Captcha'
+            WHEN action = 'CHALLENGE' THEN 'Challenge'
             ELSE 'Unknown'
           END
       - name: message
@@ -363,7 +367,7 @@ gold:
       - name: status_id
         expr: CAST(1 AS INT)
       - name: status
-        literal: Success
+        literal: New
       # ------------ Action / Disposition ------------
       - name: action_id
         expr: |
@@ -383,14 +387,16 @@ gold:
         expr: |
           CAST(CASE
             WHEN action = 'BLOCK' THEN 2
-            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 14
+            WHEN action = 'CAPTCHA' THEN 22
+            WHEN action = 'CHALLENGE' THEN 23
             ELSE 0
           END AS INT)
       - name: disposition
         expr: |
           CASE
             WHEN action = 'BLOCK' THEN 'Blocked'
-            WHEN action IN ('CAPTCHA', 'CHALLENGE') THEN 'Delayed'
+            WHEN action = 'CAPTCHA' THEN 'Captcha'
+            WHEN action = 'CHALLENGE' THEN 'Challenge'
             ELSE 'Unknown'
           END
       - name: message

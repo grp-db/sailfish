@@ -13,7 +13,7 @@
 -- MAGIC
 -- MAGIC **Key fields:**
 -- MAGIC - `severity_id` — 1=Informational, 2=Low, 3=Medium, 4=High, 5=Critical, 6=Fatal
--- MAGIC - `disposition_id` — 1=Allowed, 2=Blocked, 10=Detected, 99=Other
+-- MAGIC - `disposition_id` — 0=Unknown, 1=Allowed, 2=Blocked, 10=Exonerated, 15=Detected, 17=Logged, 19=Alert, 99=Other (full list: `docs/ocsf_ddl_fields/ocsf-ids.md`)
 -- MAGIC - `finding_info.title` — rule/detection name
 -- MAGIC - `finding_info.uid` — finding unique ID for deduplication
 -- MAGIC - `finding_info.attacks` — MITRE ATT&CK mapping array
@@ -52,7 +52,7 @@ SELECT
   metadata.log_provider                     AS log_provider
 FROM detection_finding
 WHERE time       >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
-  AND severity_id >= 4  -- High and above
+  AND severity_id IN (4, 5, 6)  -- High and above
   AND status_id NOT IN (3, 4)  -- Exclude Suppressed and Resolved
 QUALIFY ROW_NUMBER() OVER (PARTITION BY finding_info.uid ORDER BY time DESC) = 1
 ORDER BY severity_id DESC, time DESC
@@ -165,7 +165,7 @@ SELECT
 FROM vulnerability_finding
 LATERAL VIEW EXPLODE(vulnerabilities) v AS vuln
 WHERE time       >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
-  AND severity_id >= 4
+  AND severity_id IN (4, 5, 6)
   AND status_id NOT IN (4)  -- Exclude Resolved
 ORDER BY severity_id DESC, vuln.is_exploit_available DESC
 

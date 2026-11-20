@@ -1,7 +1,7 @@
 # Script Activity
 
 - **Gold table:** `sailfish.ocsf.script_activity`
-- **OCSF class:** Script Activity · class_uid `1008`
+- **OCSF class:** Script Activity · class_uid `1009`
 - **Category:** System Activity
 - **OCSF reference:** [https://schema.ocsf.io/1.7.0/classes/script_activity](https://schema.ocsf.io/1.7.0/classes/script_activity)
 
@@ -16,11 +16,11 @@
 ```sql
   dsl_id STRING COMMENT 'Unique ID generated and maintained by Databricks Security Lakehouse for data lineage from ingestion throughout all medallion layers.',
   time TIMESTAMP COMMENT 'The script execution event time (required field)',
-  action STRING COMMENT 'The action taken (e.g., Allowed, Blocked)',
-  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 99=Other',
-  activity STRING COMMENT 'The script activity name (e.g., Prepare, Execute, Inject). Normalized value based on activity_id.',
-  activity_id INT COMMENT 'The script activity ID: 0=Unknown, 1=Prepare, 2=Execute, 3=Inject, 99=Other',
-  activity_name STRING COMMENT 'The script activity name (e.g., Prepare, Execute)',
+  action STRING COMMENT 'The action taken (e.g., Allowed, Denied)',
+  action_id INT COMMENT 'The action ID: 0=Unknown, 1=Allowed, 2=Denied, 3=Observed, 4=Modified, 99=Other',
+  activity STRING COMMENT 'The script activity name (e.g., Execute). Normalized value based on activity_id.',
+  activity_id INT COMMENT 'The script activity ID: 0=Unknown, 1=Execute, 99=Other',
+  activity_name STRING COMMENT 'The script activity name (e.g., Execute)',
   actor STRUCT<app_name: STRING, app_uid: STRING, authorizations: ARRAY<STRUCT<decision: STRING>>, idp: STRUCT<domain: STRING, name: STRING, protocol_name: STRING, tenant_uid: STRING, uid: STRING>, process: STRUCT<cmd_line: STRING, cpid: STRING, name: STRING, pid: INT, session: STRUCT<created_time: TIMESTAMP, credential_uid: STRING, expiration_reason: STRING, expiration_time: TIMESTAMP, is_mfa: BOOLEAN, is_remote: BOOLEAN, is_vpn: BOOLEAN, issuer: STRING, terminal: STRING, uid: STRING, uid_alt: STRING, uuid: STRING>, uid: STRING, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>>, user: STRUCT<full_name: STRING, has_mfa: BOOLEAN, name: STRING, type: STRING, type_id: INT, uid: STRING>> COMMENT 'The process or user that executed the script',
   category_name STRING COMMENT 'The OCSF category name: System Activity',
   category_uid INT COMMENT 'The OCSF category unique identifier: 1 for System Activity',
@@ -28,7 +28,7 @@
   class_uid INT COMMENT 'The OCSF class unique identifier: 1009 for Script Activity',
   device STRUCT<created_time: TIMESTAMP, desc: STRING, domain: STRING, groups: ARRAY<STRUCT<name: STRING, privileges: STRING, type: STRING, uid: STRING>>, hostname: STRING, ip: STRING, is_compliant: BOOLEAN, is_managed: BOOLEAN, is_personal: BOOLEAN, is_trusted: BOOLEAN, name: STRING, region: STRING, risk_level: STRING, risk_level_id: INT, risk_score: INT, subnet: STRING, type: STRING, type_id: INT, uid: STRING> COMMENT 'The device/host where the script was executed',
   disposition STRING COMMENT 'The disposition name (e.g., Allowed, Blocked). For EDR/AMSI, indicates if script execution was permitted or blocked.',
-  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 99=Other',
+  disposition_id INT COMMENT 'The disposition ID: 0=Unknown, 1=Allowed, 2=Blocked, 3=Quarantined, 4=Isolated, 5=Deleted, 6=Dropped, 7=Custom Action, 8=Approved, 9=Restored, 10=Exonerated, 11=Corrected, 12=Partially Corrected, 13=Uncorrected, 14=Delayed, 15=Detected, 16=No Action, 17=Logged, 18=Tagged, 19=Alert, 20=Count, 21=Reset, 22=Captcha, 23=Challenge, 24=Access Revoked, 25=Rejected, 26=Unauthorized, 27=Error, 99=Other',
   enrichments ARRAY<STRUCT<data: VARIANT, desc: STRING, name: STRING, value: STRING>> COMMENT 'Additional enrichment data from threat intel or behavioral analysis',
   message STRING COMMENT 'Human-readable description of the script event',
   metadata STRUCT<correlation_uid: STRING, event_code: STRING, log_level: STRING, log_name: STRING, log_provider: STRING, log_format: STRING, log_version: STRING, logged_time: TIMESTAMP, modified_time: TIMESTAMP, original_time: STRING, processed_time: TIMESTAMP, product: STRUCT<name: STRING, vendor_name: STRING, version: STRING>, profiles: ARRAY<STRING>, log_source: STRING, sequence: INT, data_classifications: ARRAY<STRUCT<confidentiality: STRING, confidentiality_id: INT, category: STRING, category_id: INT, status: STRING, status_id: INT, uid: STRING, labels: ARRAY<VARIANT>>>, reporter: STRUCT<name: STRING, uid: STRING, org: STRUCT<name: STRING, uid: STRING, ou_name: STRING, ou_uid: STRING, type: STRING>>, tags: VARIANT, tenant_uid: STRING, uid: STRING, version: STRING> COMMENT 'Event metadata including product info, timestamps, and unique identifiers',

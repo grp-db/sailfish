@@ -9,9 +9,9 @@
 -- MAGIC **Tables covered:**
 -- MAGIC - `process_activity` (class_uid: 1007) — process launch, injection, termination
 -- MAGIC - `file_activity` (class_uid: 1001) — file create, modify, delete, rename, access
--- MAGIC - `script_activity` (class_uid: 1008) — PowerShell, bash, VBScript execution
+-- MAGIC - `script_activity` (class_uid: 1009) — PowerShell, bash, VBScript execution
 -- MAGIC - `scheduled_job_activity` (class_uid: 1006) — scheduled task / cron create/modify/run
--- MAGIC - `kernel_extension_activity` (class_uid: 1003) — driver and kernel module loads
+-- MAGIC - `kernel_extension_activity` (class_uid: 1002) — driver and kernel module loads
 -- MAGIC
 -- MAGIC **Key schema note:** System Activity tables use `device.*` for the affected host —
 -- MAGIC NOT `src_endpoint.*`. Use `device.hostname` and `device.ip`, not `src_endpoint.ip`.
@@ -262,7 +262,7 @@ SELECT
   metadata.log_provider                      AS edr_tool
 FROM file_activity
 WHERE time >= CURRENT_TIMESTAMP() - INTERVAL 24 HOURS     /* lookback window */
-  AND activity_id IN (2, 5)  -- Write or Rename
+  AND activity_id IN (3, 5)  -- Update (file write) or Rename — OCSF file_activity ids
 GROUP BY window(time, '5 minutes'), device.hostname, device.ip,
          actor.user.name, activity_id, activity_name, metadata.log_provider
 HAVING COUNT(*) >= 100

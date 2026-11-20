@@ -13,6 +13,12 @@ Checks:
   - silver transform names match their bronze input (naming convention)
   - gold entries each have: name, input, fields (explicit `gold: []` = bronze/silver-only, allowed)
   - gold input names reference a defined silver table
+  - a base_event (catch-all) gold entry whose input also feeds another gold entry
+    has a filter/postFilter, so rows mapped to a specific class aren't written twice
+  - no gold field is declared twice, and no gold field references a gold field declared
+    below it (gold compiles into one selectExpr; Spark lateral column aliases)
+  - every SQL expression / filter is well formed: balanced quotes and parentheses,
+    CASE..END and WHEN..THEN pairs, no empty CASE branch, no trailing comma before ')'
   - No un-replaced <placeholder> values remain
 
 Usage:
@@ -25,6 +31,7 @@ Usage:
 Exit code 0 if all presets pass, 1 if any errors are found.
 """
 
+import re
 import sys
 import yaml
 from pathlib import Path
@@ -84,6 +91,41 @@ def _coalesce_calls(expr) -> list:
         if m:
             out.append((bool(re.search(r"(?i)\bnot\s*$", s[:j])), m.group(1).strip()))
         i = k + 1
+
+
+def sql_shape_errors(expr) -> list[str]:
+    """Structural problems in one SQL expression (not a parser: catches edit slips before Spark does)."""
+    lines, inq = [], False
+    for line in str(expr).split("\n"):          # drop -- comments outside string literals
+        buf, k = "", 0
+        while k < len(line):
+            if line[k] == "'":
+                inq = not inq
+            if not inq and line.startswith("--", k):
+                break
+            buf += line[k]
+            k += 1
+        lines.append(buf)
+    if inq:
+        return ["unbalanced single quote"]
+    bare = re.sub(r"`[^`]*`", "``", re.sub(r"'(?:[^']|'')*'", "''", "\n".join(lines)))
+    out, depth = [], 0
+    for ch in bare:
+        depth += (ch == "(") - (ch == ")")
+        if depth < 0:
+            break
+    if depth:
+        out.append("unbalanced parentheses")
+    up = bare.upper()
+    for a, b in (("CASE", "END"), ("WHEN", "THEN")):
+        na, nb = len(re.findall(r"\b" + a + r"\b", up)), len(re.findall(r"\b" + b + r"\b", up))
+        if na != nb:
+            out.append(f"{na} {a} vs {nb} {b}")
+    if re.search(r"\bTHEN\s+(WHEN|ELSE|END)\b|\bELSE\s+END\b|\bCASE\s+END\b", up):
+        out.append("empty CASE branch")
+    if re.search(r",\s*\)", bare):
+        out.append("trailing comma before ')'")
+    return out
 
 
 def validate_preset(path: Path) -> list[str]:
@@ -314,6 +356,72 @@ def validate_preset(path: Path) -> list[str]:
                 f"  ✗  duplicate gold flow name '{flow_name}' — add a unique 'flow_name' field to disambiguate"
             )
         seen_flow_names.add(flow_name)
+
+    # base_event (class_uid 0) is the catch-all. When its input also feeds another gold
+    # entry, base_event must filter out the rows mapped there; otherwise each of those
+    # rows is written twice (once to the specific class, once to base_event).
+    gold_by_input: dict = {}
+    for g in gold:
+        if isinstance(g, dict) and g.get("input"):
+            gold_by_input.setdefault(str(g["input"]), []).append(g)
+    for g in gold:
+        if not isinstance(g, dict) or g.get("name") != "base_event" or not g.get("input"):
+            continue
+        others = [o for o in gold_by_input[str(g["input"])] if o is not g]
+        if others and not (g.get("filter") or g.get("postFilter")):
+            shared = ", ".join(sorted({str(o.get("flow_name") or o.get("name")) for o in others}))
+            errors.append(
+                f"  ✗  gold 'base_event': input '{g['input']}' also feeds {shared}, but base_event has "
+                f"no 'filter' or 'postFilter' — every row mapped there would also be written to "
+                f"base_event; add a filter that excludes those rows"
+            )
+
+    # Every SQL expression and filter must be well formed (Spark only reports these at pipeline start)
+    exprs = [(f"bronze.preTransform[{i}]", e) for i, grp in enumerate(pre_transform or [])
+             for e in (grp if isinstance(grp, list) else []) if e]
+    for t in transforms:
+        if isinstance(t, dict):
+            exprs += [(f"silver '{t.get('name')}' filter", t["filter"])] if t.get("filter") else []
+            exprs += [(f"silver '{t.get('name')}' field '{x.get('name')}'", x["expr"])
+                      for x in t.get("fields") or [] if isinstance(x, dict) and x.get("expr") is not None]
+    for g in gold:
+        if isinstance(g, dict):
+            label = g.get("flow_name") or g.get("name")
+            exprs += [(f"gold '{label}' {k}", g[k]) for k in ("filter", "postFilter") if g.get(k)]
+            exprs += [(f"gold '{label}' field '{x.get('name')}'", x["expr"])
+                      for x in g.get("fields") or [] if isinstance(x, dict) and x.get("expr") is not None]
+    for where, e in exprs:
+        for p in sql_shape_errors(e):
+            errors.append(f"  ✗  {where}: {p}")
+
+    # Gold fields compile into one selectExpr (src/dsl.py make_gold_table): a repeated output name
+    # breaks the write (or silently overwrites a struct leaf), and a field may only use another gold
+    # field — a Spark lateral column alias, e.g. type_uid using activity_id — defined ABOVE it. A name
+    # that is also a bronze/silver column resolves to that column instead, so it is not a lateral alias.
+    src_cols = {"time", "date", "source", "sourcetype", "dsl_id", "data", "value", "_metadata", "processed_time"}
+    for group in pre_transform or []:
+        for e in (group if isinstance(group, list) else []):
+            m = re.search(r"\bas\s+`?(\w+)`?\s*$", str(e), re.I)
+            src_cols.add(m.group(1) if m else str(e).strip())
+    for t in transforms:
+        if isinstance(t, dict):
+            src_cols |= {str(x.get("name")) for x in t.get("fields") or [] if isinstance(x, dict)}
+    for g in gold:
+        if not isinstance(g, dict):
+            continue
+        label = g.get("flow_name") or g.get("name")
+        top = [x for x in g.get("fields") or [] if isinstance(x, dict) and x.get("name")]
+        names = [str(x["name"]) for x in top]
+        for n in sorted({n for n in names if names.count(n) > 1}):
+            errors.append(f"  ✗  gold '{label}': field '{n}' is declared {names.count(n)} times")
+        flat = [x for x in top if "." not in str(x["name"])]
+        for i, x in enumerate(flat):
+            code = re.sub(r"'(?:[^']|'')*'", "''", str(x.get("expr") or ""))
+            later = next((str(y["name"]) for y in flat[i + 1:] if str(y["name"]) not in src_cols
+                          and re.search(r"(?<![\w.$`])" + re.escape(str(y["name"])) + r"(?!\w)", code)), None)
+            if later:
+                errors.append(f"  ✗  gold '{label}': '{x['name']}' uses '{later}', which is defined below it — "
+                              f"a gold field can only reference fields declared above it")
 
     return errors
 

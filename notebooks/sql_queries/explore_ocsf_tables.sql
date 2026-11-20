@@ -26,7 +26,7 @@ USE SCHEMA ocsf;
 -- MAGIC %md
 -- MAGIC ## 1. Which Tables Have Data?
 -- MAGIC
--- MAGIC Quick row count across all 25 OCSF gold tables. Zero-row tables either have no
+-- MAGIC Quick row count across all 26 OCSF gold tables. Zero-row tables either have no
 -- MAGIC pipeline writing to them yet, or the pipeline is broken.
 
 -- COMMAND ----------
@@ -57,6 +57,7 @@ SELECT ocsf_table, row_count, category FROM (
   UNION ALL SELECT 'api_activity',            COUNT(*), 'Application Activity'         FROM api_activity
   UNION ALL SELECT 'datastore_activity',      COUNT(*), 'Application Activity'         FROM datastore_activity
   UNION ALL SELECT 'file_hosting_activity',   COUNT(*), 'Application Activity'         FROM file_hosting_activity
+  UNION ALL SELECT 'base_event',              COUNT(*), 'Uncategorized'                FROM base_event
 )
 ORDER BY category, row_count DESC
 

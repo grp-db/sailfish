@@ -332,14 +332,16 @@ gold:
             WHEN RCode = 22 THEN 'BADTRUNC'
             WHEN RCode = 23 THEN 'BADCOOKIE'
             WHEN RCode BETWEEN 12 AND 15 THEN 'Unassigned'
-            WHEN RCode BETWEEN 24 AND 3840 THEN 'Unassigned'
+            WHEN RCode = 24 THEN 'Unassigned'
+            WHEN RCode = 25 THEN 'Reserved'
+            WHEN RCode BETWEEN 26 AND 3840 THEN 'Unassigned'
             WHEN RCode BETWEEN 3841 AND 4095 THEN 'Reserved'
             WHEN RCode BETWEEN 4096 AND 65534 THEN 'Unassigned'
             WHEN RCode = 65535 THEN 'Reserved'
             ELSE 'Other'
           END
       - name: rcode_id
-        from: RCode
+        expr: CAST(CASE WHEN RCode BETWEEN 0 AND 11 OR RCode BETWEEN 16 AND 25 THEN RCode ELSE 99 END AS INT)
       - name: severity
         literal: Informational
       - name: severity_id
@@ -356,8 +358,8 @@ gold:
         expr: |
           CASE
             WHEN RCode = 0 THEN 'Success'
-            WHEN RCode BETWEEN 1 AND 65534 THEN 'Failure'
-            ELSE 'Unknown'
+            WHEN RCode IS NULL THEN 'Unknown'
+            ELSE 'Failure'
           END
       - name: status_code
         expr: CAST(RCode AS STRING)
@@ -385,7 +387,9 @@ gold:
             WHEN RCode = 22 THEN 'Bad Truncation'
             WHEN RCode = 23 THEN 'Bad or Missing Server Cookie'
             WHEN RCode BETWEEN 12 AND 15 THEN 'Unassigned'
-            WHEN RCode BETWEEN 24 AND 3840 THEN 'Unassigned'
+            WHEN RCode = 24 THEN 'Unassigned'
+            WHEN RCode = 25 THEN 'Reserved'
+            WHEN RCode BETWEEN 26 AND 3840 THEN 'Unassigned'
             WHEN RCode BETWEEN 3841 AND 4095 THEN 'Reserved'
             WHEN RCode BETWEEN 4096 AND 65534 THEN 'Unassigned'
             WHEN RCode = 65535 THEN 'Reserved'
@@ -401,7 +405,7 @@ gold:
       - name: timezone_offset
         expr: CAST(NULL AS INT)
       - name: type_name
-        expr: "CONCAT('DNS Activity: ', activity_name, ' [', QueryTypeName, ']')"
+        expr: "CONCAT('DNS Activity: ', activity_name)"
       - name: type_uid
         expr: CAST(class_uid * 100 + activity_id AS BIGINT)
       - name: action
@@ -417,7 +421,7 @@ gold:
           CAST(CASE
             WHEN LOWER(ResolverDecision) = 'allow' THEN 1
             WHEN LOWER(ResolverDecision) = 'block' THEN 2
-            WHEN LOWER(ResolverDecision) = 'challenge' THEN 3
+            WHEN LOWER(ResolverDecision) = 'challenge' THEN 99
             ELSE 99
           END AS INT)
       - name: disposition
@@ -425,7 +429,7 @@ gold:
           CASE
             WHEN LOWER(ResolverDecision) = 'allow' THEN 'Allowed'
             WHEN LOWER(ResolverDecision) = 'block' THEN 'Blocked'
-            WHEN LOWER(ResolverDecision) = 'challenge' THEN 'Other'
+            WHEN LOWER(ResolverDecision) = 'challenge' THEN 'Challenge'
             ELSE 'Unknown'
           END
       - name: disposition_id
@@ -433,7 +437,7 @@ gold:
           CAST(CASE
             WHEN LOWER(ResolverDecision) = 'allow' THEN 1
             WHEN LOWER(ResolverDecision) = 'block' THEN 2
-            WHEN LOWER(ResolverDecision) = 'challenge' THEN 99
+            WHEN LOWER(ResolverDecision) = 'challenge' THEN 23
             ELSE 0
           END AS INT)
       - name: dst_endpoint.location.city

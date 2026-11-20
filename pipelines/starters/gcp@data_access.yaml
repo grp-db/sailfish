@@ -228,7 +228,7 @@ gold:
       - name: disposition_id
         from: action_id
       - name: disposition
-        from: action
+        expr: "CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END"
       # ------------ Message ------------
       - name: message
         expr: |
@@ -320,11 +320,11 @@ gold:
       - name: time
         from: time
       # ------------ Activity / class ------------
+      # List operations (storage.objects.list, storage.buckets.list) have no file_hosting activity: 99 Other
       - name: activity_id
         expr: |
           CAST(CASE
-            WHEN LOWER(protoPayload_methodName) RLIKE '\\.(get|list|read|describe|check|lookup|fetch|query|watch)$'
-              OR LOWER(protoPayload_methodName) LIKE 'list%'
+            WHEN LOWER(protoPayload_methodName) RLIKE '\\.(get|read|describe|check|lookup|fetch|query|watch)$'
               OR LOWER(protoPayload_methodName) LIKE 'get%' THEN 2
             WHEN LOWER(protoPayload_methodName) RLIKE '\\.(create|insert|write|add|generate)$'
               OR LOWER(protoPayload_methodName) LIKE 'create%' THEN 1
@@ -340,7 +340,7 @@ gold:
           CASE activity_id
             WHEN 1 THEN 'Upload'
             WHEN 2 THEN 'Download'
-            WHEN 3 THEN 'Update Access'
+            WHEN 3 THEN 'Update'
             WHEN 4 THEN 'Delete'
             ELSE 'Other'
           END
@@ -417,7 +417,7 @@ gold:
       - name: disposition_id
         from: action_id
       - name: disposition
-        from: action
+        expr: "CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END"
       # ------------ Message ------------
       - name: message
         expr: |
@@ -623,7 +623,7 @@ gold:
       - name: disposition_id
         from: action_id
       - name: disposition
-        from: action
+        expr: "CASE disposition_id WHEN 1 THEN 'Allowed' WHEN 2 THEN 'Blocked' ELSE 'Unknown' END"
       # ------------ Message ------------
       - name: message
         expr: |

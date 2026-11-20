@@ -37,7 +37,7 @@ SCHEMA  = "ocsf"
 # Leave True to preview; set to False only when you actually intend to stop/resume.
 dry_run = True
 
-# All 25 OCSF gold tables (must match notebooks/ddl/create_ocsf_tables.py /
+# All 26 OCSF gold tables (must match notebooks/ddl/create_ocsf_tables.py /
 # docs/schemas). A missing table means its pipeline is never stopped before a
 # maintenance window — the exact Delta conflict this notebook exists to prevent.
 GOLD_TABLES = [
@@ -45,6 +45,7 @@ GOLD_TABLES = [
     "api_activity",
     "authentication",
     "authorize_session",
+    "base_event",
     "data_security_finding",
     "datastore_activity",
     "detection_finding",

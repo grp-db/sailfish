@@ -73,10 +73,16 @@ UNIVERSAL_REQUIREMENTS = OUTPUT_FORMAT_REQUIREMENTS + GOLD_REQUIREMENTS
 # =============================================================================
 
 def _split_col_defs(col_block: str) -> list:
-    """Split a CREATE TABLE column block on commas at angle-bracket depth 0."""
-    defs, depth, current = [], 0, []
+    """Split a CREATE TABLE column block on commas at angle-bracket depth 0,
+    ignoring commas and brackets inside single-quoted COMMENT strings."""
+    defs, depth, current, inq = [], 0, [], False
     for ch in col_block:
-        if ch == '<':
+        if ch == "'":
+            inq = not inq
+            current.append(ch)
+        elif inq:
+            current.append(ch)
+        elif ch == '<':
             depth += 1
             current.append(ch)
         elif ch == '>':

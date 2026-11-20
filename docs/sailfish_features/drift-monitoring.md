@@ -23,7 +23,7 @@ Bronze is the earliest and most generic place to catch drift. Every bronze table
 |---|---|---|
 | **Bronze** | identical columns in every bronze table | file shape, content kind, top-level keys, null payload, time fallback, zero-row files, volume |
 | **Silver** | silver keeps `sourcetype` and bronze's `processed_time` | bronze→silver row ratio; per-column null rate, compared with each column's own baseline |
-| **Gold** | all 25 OCSF tables share the base columns (`activity_id`, `status_id`, `severity_id`, `class_uid`, `type_uid`, `observables`, `metadata`) | gold/bronze ratio; per-leaf null rate; unknown-enum rates; `type_uid` consistency; new `class_uid` / `log_version` per `log_name` |
+| **Gold** | all 26 OCSF tables (including `base_event`) share the base columns (`activity_id`, `status_id`, `severity_id`, `class_uid`, `type_uid`, `observables`, `metadata`) | gold/bronze ratio; per-leaf null rate; unknown-enum rates; `type_uid` consistency; new `class_uid` / `log_version` per `log_name` |
 
 Nothing is configured per preset. New pipelines are found automatically.
 

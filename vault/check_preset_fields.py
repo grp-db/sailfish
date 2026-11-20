@@ -9,7 +9,7 @@ field the preset writes exists in the target table).
 
 Usage:
     python3 vault/check_preset_fields.py pipelines/starters/gcp@data_access.yaml
-    python3 vault/check_preset_fields.py          # checks all starters
+    python3 vault/check_preset_fields.py          # checks every preset (starters + examples)
 """
 
 import re
@@ -35,10 +35,15 @@ def _strip_comment(s: str) -> str:
 
 
 def _split_top_level(text: str) -> List[str]:
-    """Split text by commas that are not inside angle brackets."""
-    depth, current, items = 0, '', []
+    """Split text by commas that are not inside angle brackets or single-quoted COMMENT strings."""
+    depth, current, items, inq = 0, '', [], False
     for ch in text:
-        if ch == '<':
+        if ch == "'":
+            inq = not inq
+            current += ch
+        elif inq:
+            current += ch
+        elif ch == '<':
             depth += 1
             current += ch
         elif ch == '>':
@@ -185,10 +190,13 @@ def check_preset(preset_path: Path) -> Dict[str, List[str]]:
 
 def main() -> int:
     if len(sys.argv) > 1:
-        arg = Path(sys.argv[1])
-        preset_files = [arg if arg.is_absolute() else BASE_DIR / arg]
+        preset_files = [Path(a) if Path(a).is_absolute() else BASE_DIR / a for a in sys.argv[1:]]
     else:
-        preset_files = sorted((BASE_DIR / 'pipelines' / 'starters').glob('*.yaml'))
+        # Every preset: starters (*@*.yaml) and examples/customers (preset.yaml); templates excluded.
+        preset_files = sorted(
+            p for p in (BASE_DIR / 'pipelines').rglob('*.yaml')
+            if 'templates' not in p.parts and (p.name == 'preset.yaml' or p.parent.name == 'starters')
+        )
 
     total_bad = 0
     presets_with_issues = 0
@@ -196,6 +204,8 @@ def main() -> int:
     for preset_path in preset_files:
         if not preset_path.exists():
             print(f'❌ Not found: {preset_path}')
+            presets_with_issues += 1
+            total_bad += 1
             continue
 
         print(f"\n{'='*60}")
