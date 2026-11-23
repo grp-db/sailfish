@@ -36,6 +36,9 @@ resources:
               silver_database:      "${var.silver_database}"
               checkpoints_location: "${var.sss_checkpoints_base}/${var.source}_${var.source_type}"
               continuous:           "False"
+              quarantine_catalog:   "${var.quarantine_catalog}"
+              quarantine_database:  "${var.quarantine_database}"
+              quarantine_table:     "${var.quarantine_table}"
 
         - task_key: gold
           description: "Map Silver data to OCSF-compliant Gold tables (authentication, account_change, group_management)."

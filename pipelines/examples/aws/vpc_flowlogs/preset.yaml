@@ -28,6 +28,11 @@
 #   aws@vpc_flowlogs:version@1.3 — silver junk guard: keep only rows whose first field (version) is
 #                                  numeric, dropping non-flow payloads (e.g. CloudWatch JSON envelopes
 #                                  mixed into a CSV feed) that bronze keeps for audit
+#   aws@vpc_flowlogs:version@1.4 — record contract + quarantine: rows failing the contract are written to
+#                                  the shared quarantine table (sailfish.data_ops.quarantine by default;
+#                                  whole row, for triage/replay) instead of being dropped; contract
+#                                  wrapped in coalesce(..., false) so a NULL result can never fall out
+#                                  of both tables
 # ─────────────────────────────────────────────────────────────────────────────────
 name: aws_vpc_flowlogs
 title: "AWS VPC Flow Logs"
@@ -65,24 +70,29 @@ silver:
   transform:
     - name: aws_vpc_flowlogs_silver
       clusterBy: [time]
-      # Junk guard — keep only real flow records; non-flow rows stay in bronze for audit.
+      # RECORD CONTRACT — what a valid VPC flow record looks like, judged by content (files often have
+      # no extension, and a landing path can carry other formats / log types). Rows that fail go to
+      # aws_vpc_flowlogs_quarantine below, never to silver/gold.
       #   1. version is numeric: $.version (headered feed) or positional _c0 (headerless feed, default
-      #      v2 order). Drops CloudWatch Logs JSON envelopes split by the CSV reader into _c0.._cN junk
-      #      (_c0 = '{"owner":…'), stray header lines (_c0 = 'version'), and other text logs.
-      #   2. headered CUSTOM formats may omit ${version}: keep a row with no version / no _c0 only if
+      #      v2 order). Fails for CloudWatch Logs JSON envelopes split by the CSV reader into _c0.._cN
+      #      junk (_c0 = '{"owner":…'), stray header lines (_c0 = 'version'), and other text logs.
+      #   2. headered CUSTOM formats may omit ${version}: a row with no version / no _c0 passes only if
       #      it carries a real VPC field name. A JSON file read with header:true gets junk header
-      #      names instead, so it is still dropped.
+      #      names instead, so it fails.
+      # coalesce(..., false): a NULL result must count as "fails", or the row would match neither this
+      # filter nor the quarantine's NOT(...) and silently disappear. Keep the two copies identical.
       # (Route CloudWatch-delivered flow logs through aws@cloudwatch_logs.)
       filter: >-
-        data is not null
-        AND (
-          COALESCE(try_variant_get(data, '$.version', 'STRING'), try_variant_get(data, "$['_c0']", 'STRING')) RLIKE '^[0-9]+$'
-          OR (try_variant_get(data, '$.version', 'STRING') IS NULL
-              AND try_variant_get(data, "$['_c0']", 'STRING') IS NULL
-              AND COALESCE(try_variant_get(data, '$.srcaddr', 'STRING'),
-                           try_variant_get(data, '$.interface-id', 'STRING'),
-                           try_variant_get(data, '$.log-status', 'STRING')) IS NOT NULL)
-        )
+        coalesce(
+          data is not null
+          AND (
+            COALESCE(try_variant_get(data, '$.version', 'STRING'), try_variant_get(data, "$['_c0']", 'STRING')) RLIKE '^[0-9]+$'
+            OR (try_variant_get(data, '$.version', 'STRING') IS NULL
+                AND try_variant_get(data, "$['_c0']", 'STRING') IS NULL
+                AND COALESCE(try_variant_get(data, '$.srcaddr', 'STRING'),
+                             try_variant_get(data, '$.interface-id', 'STRING'),
+                             try_variant_get(data, '$.log-status', 'STRING')) IS NOT NULL)
+          ), false)
       fields:
         # -------- v2 fields: COALESCE(named [headered feed], positional _cN [headerless feed]) --------
         - name: version
@@ -208,6 +218,26 @@ silver:
       utils:
         unreferencedColumns:
           preserve: true
+
+    # QUARANTINE — every bronze row that fails the record contract above goes to the ONE shared
+    # quarantine table (default sailfish.data_ops.quarantine; set quarantine_catalog / _database /
+    # _table in the bundle), whole: payload, _metadata, source, sourcetype, time, any other bronze
+    # column. Nothing here reaches gold. bundles/guardrails alerts on any rows. Triage:
+    #   SELECT file_path, count(*) FROM sailfish.data_ops.quarantine
+    #   WHERE preset = 'aws_vpc_flowlogs' GROUP BY 1
+    - name: aws_vpc_flowlogs_quarantine
+      quarantine: true
+      filter: >-
+        NOT coalesce(
+          data is not null
+          AND (
+            COALESCE(try_variant_get(data, '$.version', 'STRING'), try_variant_get(data, "$['_c0']", 'STRING')) RLIKE '^[0-9]+$'
+            OR (try_variant_get(data, '$.version', 'STRING') IS NULL
+                AND try_variant_get(data, "$['_c0']", 'STRING') IS NULL
+                AND COALESCE(try_variant_get(data, '$.srcaddr', 'STRING'),
+                             try_variant_get(data, '$.interface-id', 'STRING'),
+                             try_variant_get(data, '$.log-status', 'STRING')) IS NOT NULL)
+          ), false)
 
 gold:
   - name: network_activity
@@ -510,7 +540,7 @@ gold:
       - name: metadata.log_format
         literal: CSV
       - name: metadata.log_version
-        literal: "aws@vpc_flowlogs:version@1.3"
+        literal: "aws@vpc_flowlogs:version@1.4"
       - name: metadata.processed_time
         expr: CURRENT_TIMESTAMP()
       - name: metadata.logged_time

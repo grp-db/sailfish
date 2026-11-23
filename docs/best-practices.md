@@ -77,11 +77,28 @@ Every file must match exactly one glob (else files are dropped or double-ingeste
 - **Pre-split upstream** into per-sourcetype paths before ingest, then treat each as a normal prefix (1.1). Extra job + storage, but clean lineage and isolation. A pre-processing job does the split — **AWS Kinesis Data Firehose** (dynamic partitioning by log type), an **AWS Lambda** transform, a **Databricks Spark Structured Streaming** job, or a router like **Cribl** — writing each type to `.../raw/<source>/<sourcetype>/`.
 - **In-pipeline router** — one bronze ingests everything, then fan out in silver with multiple `transform` entries filtered on the discriminator. Fewer components, but one shared checkpoint and harder schema evolution. See the `zscaler@zia` and `microsoft@defender_xdr` starters (single bronze → filtered silver transforms; Defender routes on `event_category`).
 
-### 1.4 Record each source's file format and filename pattern
+### 1.4 When the landing zone can't be trusted (undeclared deliveries)
+
+Collectors and providers change things without notice (and reader options won't catch it: parser modes and file extensions make no difference, see [Schema Guardrails](sailfish_features/schema-guardrails.md#the-problem)): a VPC flow feed built for headerless CSV starts receiving CloudWatch Logs JSON envelopes; a second log type is dropped into a path meant for one; files arrive with **no extension**. Bronze stores the payload as VARIANT, so **nothing fails**. The wrong rows flow through silver and pollute the OCSF gold tables. Defend on three levels:
+
+1. **Ask for a delivery contract** (minimum: one per feed, in writing). It should cover:
+   - the file format and compression;
+   - the delivery method (direct S3 write, Firehose, CloudWatch subscription, Event Hub, Cribl, …);
+   - the log type / schema version per prefix;
+   - the filename pattern;
+   - and a commitment to give notice before any of these change.
+
+   It turns "the data looks weird" into "the provider broke the contract", which gets fixed.
+2. **One prefix per source × format × delivery method.** E.g. `.../raw/aws/vpc_flowlogs/s3_text/` vs `.../raw/aws/vpc_flowlogs/cloudwatch_firehose/`, each mapped to one preset (1.1). A mixed prefix is then a provider bug, not a parsing problem.
+3. **Enforce a record contract in every preset, and quarantine what fails** (4.4). Each preset positively identifies valid records of its log type by **content** (not filename), routes failures whole to `<name>_quarantine`, and alerts on any quarantined rows. This keeps silver and gold clean whatever arrives, and keeps the bad rows for triage or replay into the right pipeline. For JSON feeds the contract must require the log type's keys: a CSV line read by the JSON reader silently becomes `data = 2` (in every parser mode, verified), so `data IS NOT NULL` is not a contract. Guide: [Schema Guardrails](sailfish_features/schema-guardrails.md); reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
+
+Rejects from every preset land in one shared quarantine table (default `sailfish.data_ops.quarantine`). The guardrails bundle (`bundles/guardrails/`) creates it and alerts within the hour of a contract-failing row, naming the preset, feed, payload kind (e.g. `json_in_csv`) and a sample file. See [Alerting on quarantine](sailfish_features/schema-guardrails.md#alerting-on-quarantine).
+
+### 1.5 Record each source's file format and filename pattern
 
 Before writing a preset, capture two attributes per `source/sourcetype` — both feed the bronze config:
 
-- **File format** — `json` / `jsonl`, `csv` (header or headerless), `avro`, `parquet`, or `syslog` / plain text. The format sets the Auto Loader reader (`cloudFiles.format`) and the payload column (`data VARIANT` vs `value STRING`); map it to the bronze pattern in [§2](#2-identify-the-log-delivery-method).
+- **File format** — `json` / `jsonl`, `csv` (header or headerless), `avro`, `parquet`, or `syslog` / plain text. The format sets the Auto Loader reader (`cloudFiles.format`) and the payload column (`data VARIANT` vs `value STRING`); map it to the bronze pattern in [section 2](#2-identify-the-log-delivery-method).
 - **Filename nomenclature** — the naming pattern and compression of the raw files (e.g. `*_CloudTrail_*.json.gz`, `elb-access.<ts>.log.gz`). It drives two things: `pathGlobFilter` globs that separate mixed streams (1.3), and sortable (zero-padded / ISO-timestamped) names so directory listing resumes lexicographically instead of re-listing the whole prefix (1.2). Auto Loader records each file's name in `_metadata.file_name` for lineage.
 
 ---
@@ -197,10 +214,12 @@ The above gets logs in and organized; these keep the lakehouse trustworthy — t
 
 ### 4.4 Never silently lose data
 - Gold `filter`s drop non-matching rows with **no dead-letter**. Preserve the raw payload in bronze VARIANT and use the OCSF `unmapped` field, so you can re-map later without re-ingesting. ([unmapped](../.agents/skills/sailfish/references/8-preset-patterns.md))
+- **Quarantine, don't drop, at silver.** A silver contract `filter` alone silently discards non-matching rows. Pair it with a quarantine transform (`quarantine: true`, `NOT coalesce(<contract>, false)`) so every rejected row is kept whole and countable in the shared quarantine table. Wrap the contract in `coalesce(…, false)` in both, or NULL rows fall out of both tables. ([guide](sailfish_features/schema-guardrails.md))
 
 ### 4.5 Data quality & observability
 - **Alert on silent feeds** — a source that stops delivering is a blind spot that fails quietly. Monitor per-source event counts and freshness (max `time` / `processed_time`).
 - **Watch null rates** on critical fields (`time`, `src_endpoint.ip`, `activity_id`) — a spike means the vendor changed format and the parser went blind.
+- **Alert on quarantine** — any row in the shared quarantine table means upstream sent something a preset wasn't built for. The guardrails bundle (`bundles/guardrails/`) alerts on it with no per-preset setup ([guide](sailfish_features/schema-guardrails.md#alerting-on-quarantine)).
 
 ### 4.6 Enrichment
 - Add GeoIP / threat-intel / asset-identity context via **lookup joins** ([Lookup Joins](../.agents/skills/sailfish/references/7-lookup-joins.md)); populate the OCSF `observables`/`enrichments` arrays rather than ad-hoc columns.
@@ -232,7 +251,8 @@ Two phases: get the **landing zone** right first (outside Databricks), then buil
 ### Phase 1 — Landing zone (before Databricks)
 - [ ] **Segregate by source, one prefix per sourcetype** — `.../raw/<source>/<sourcetype>/`; split any mixed streams (1.1, 1.3).
 - [ ] **Date-partition each prefix** — `year/month/day`, or finer for high-volume sources (1.2).
-- [ ] **Record format & filename pattern** — format (`json`/`jsonl`, `csv`, `avro`, `parquet`, `syslog`) sets the bronze reader; filename nomenclature drives globbing and sortable listing (1.4).
+- [ ] **Agree a delivery contract** — format, delivery method, log type per prefix, filename pattern, and change notice; one prefix per source × format × delivery method (1.4).
+- [ ] **Record format & filename pattern** — format (`json`/`jsonl`, `csv`, `avro`, `parquet`, `syslog`) sets the bronze reader; filename nomenclature drives globbing and sortable listing (1.5).
 - [ ] **Identify each log type's delivery method** — it decides the bronze config; converge delivery-method variants into one gold set (2, 2.1).
 
 ### Phase 2 — Preset development in Databricks
@@ -243,6 +263,7 @@ Two phases: get the **landing zone** right first (outside Databricks), then buil
 - [ ] **Identity** — leave `eventId` unset unless truly unique per event (4.2).
 - [ ] **Bound the first load** — cap the backfill (`maxFilesPerTrigger`/`maxBytesPerTrigger`) so months of history don't swamp the stream on day one (4.1).
 - [ ] **Never lose data** — preserve the raw payload in bronze VARIANT + route unmatched fields to `unmapped` (4.4).
+- [ ] **Record contract + quarantine** — a silver `filter` that positively identifies this log type by content, plus a `quarantine: true` transform for everything else (to the shared quarantine table) (1.4, 4.4).
 - [ ] **Secrets** — vendor tokens/keys in Databricks secrets, never in presets, bundles, or notebooks (4.9).
-- [ ] **Operate** *(day 2)* — alert on feed freshness/volume and null rates on critical OCSF fields (`time`, `src_endpoint.ip`, `activity_id`) (4.5).
+- [ ] **Operate** *(day 2)* — alert on feed freshness/volume, null rates on critical OCSF fields (`time`, `src_endpoint.ip`, `activity_id`), and quarantine rows (the guardrails bundle covers the last) (4.5).
 - [ ] **Change safely** *(day 2)* — keep retention longer than worst-case downtime; don't rename input paths, flow names, or bundle pipeline keys; use the [checkpoint decision table](sailfish_features/checkpoint-management.md#choosing-a-checkpoint--reprocessing-approach) before any reprocess (4.7).

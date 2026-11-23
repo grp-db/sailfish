@@ -1,0 +1,70 @@
+# Sailfish schema guardrails — shared quarantine table + alert.
+#
+#   job   sailfish_guardrails_setup: notebooks/guardrails/quarantine_setup.py creates the shared
+#         quarantine table (if missing, from the engine's column list), rebuilds the <table>_alert view
+#         and deletes rows older than retention_days. Run it once BEFORE deploying a preset with a
+#         quarantine transform: pipelines append to an existing table. Then daily, for retention.
+#   alert sailfish_guardrails_quarantine: fires when any row failed a preset's record contract in the
+#         last lookback_hours. It queries the table directly at evaluation time, so it's always current.
+#         Notifies once per incident (retrigger_seconds: 0) and again when it clears (notify_on_ok).
+#
+# Pause state: the job follows each target's trigger_pause_status preset; the alert follows
+# alert_pause_status. Both are paused in dev/stg and live in prd.
+
+resources:
+  jobs:
+    sailfish_guardrails_setup:
+      name: "[${bundle.target}] Sailfish - Guardrails (quarantine setup & retention)"
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+
+      schedule:
+        quartz_cron_expression: ${var.setup_cron}
+        timezone_id: "UTC"
+
+      tasks:
+        - task_key: quarantine_setup
+          description: "Create/upgrade the shared quarantine table, rebuild the alert view, apply retention."
+          notebook_task:
+            notebook_path: "${var.repo_path}/notebooks/guardrails/quarantine_setup.py"
+            base_parameters:
+              quarantine_catalog:  "${var.quarantine_catalog}"
+              quarantine_database: "${var.quarantine_database}"
+              quarantine_table:    "${var.quarantine_table}"
+              lookback_hours:      "${var.lookback_hours}"
+              retention_days:      "${var.retention_days}"
+          # Serverless by default (no cluster spec).
+
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+
+  alerts:
+    sailfish_guardrails_quarantine:
+      display_name: "[${bundle.target}] Sailfish guardrails — rows failed a record contract (quarantined)"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.quarantine_catalog}.${var.quarantine_database}.${var.quarantine_table}_alert"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+        pause_status: ${var.alert_pause_status}
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish guardrails: quarantined rows"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"

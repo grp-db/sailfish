@@ -98,6 +98,17 @@ silver:
         unreferencedColumns:
           preserve: true
 
+    # ── Optional: record contract + quarantine (feeds you don't control) ──────
+    # 1. Give the transform above a contract that positively identifies THIS log type by content:
+    #      filter: coalesce(<contract>, false)
+    # 2. Add this transform: rows failing the contract go, whole, to the ONE shared quarantine table
+    #    (default sailfish.data_ops.quarantine; bundle vars quarantine_catalog / _database / _table)
+    #    and never reach gold. Only name + quarantine: true + filter. Leave it out to opt out.
+    #    Full pattern: references/10-schema-guardrails.md
+    # - name: <source>_<source_type>_quarantine
+    #   quarantine: true
+    #   filter: NOT coalesce(<contract>, false)   # same <contract> text as above (validator checks)
+
 gold:
   - name: <ocsf_table_name>            # e.g. network_activity, authentication, dns_activity
     input: <source>_<source_type>_silver
@@ -194,7 +205,9 @@ Always use `utils.unreferencedColumns.preserve: true` to pass unmapped columns t
 
 **Do NOT re-declare bronze columns in silver `fields:`** — `preserve: true` carries all bronze columns forward automatically. Listing `time`, `date`, `source`, `sourcetype`, `processed_time`, `_metadata`, `dsl_id`, `data`, or `value` in silver produces duplicate columns. Silver `fields:` should contain only columns that are *extracted or derived* from the bronze payload (e.g. parsed fields from `data`/`value`).
 
-See [references/3-silver-patterns.md](references/3-silver-patterns.md) for extraction patterns, type casting rules, REGEXP_EXTRACT gotchas, and multiple-transform routing.
+**Record contract + quarantine** — landing zones without a data contract deliver other formats and log types into the same path (often with no file extension), and VARIANT bronze absorbs them silently. Give the main silver transform a contract `filter` that positively identifies valid records of this log type by **content** (`coalesce(<contract>, false)`), and add a quarantine transform (`quarantine: true` + `NOT coalesce(<contract>, false)`, nothing else) so rejected rows go, whole, to the one shared quarantine table (default `sailfish.data_ops.quarantine`, like gold's shared tables), never reach gold, and are alerted on by `bundles/guardrails`. For JSON, the contract must require the log type's keys — a CSV line read by the JSON reader becomes `data = 2` in every parser mode, so `data IS NOT NULL` passes garbage. Full guide: [references/10-schema-guardrails.md](references/10-schema-guardrails.md); reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
+
+See [references/3-silver-patterns.md](references/3-silver-patterns.md) for extraction patterns, type casting rules, REGEXP_EXTRACT gotchas, and multiple-transform routing; record contracts / quarantine are in [references/10-schema-guardrails.md](references/10-schema-guardrails.md).
 
 ---
 
@@ -259,6 +272,7 @@ See [references/7-lookup-joins.md](references/7-lookup-joins.md) for the full co
 | [references/7-lookup-joins.md](references/7-lookup-joins.md) | Bronze/silver lookup joins, broadcast, postTransform |
 | [references/8-preset-patterns.md](references/8-preset-patterns.md) | Advanced patterns: multi-pass transforms, DNS answer scenarios (3 approaches), security gateway, unmapped, SQL functions |
 | [references/9-data-policy.md](references/9-data-policy.md) | `data_policy` patterns (inline postTransform vs. lookup table), gold OCSF mapping, field reference, enums |
+| [references/10-schema-guardrails.md](references/10-schema-guardrails.md) | Record contracts + quarantine for feeds you don't control: verified reader behavior on wrong formats, contracts per format (JSON, CSV header/headerless, Avro, syslog), sorting mixed feeds, triage/replay |
 
 ---
 
@@ -338,6 +352,7 @@ Columns are added via `ALTER TABLE ADD COLUMNS` after base table creation. Dot-n
 
 - **Identity block is required on every preset** — `name`, `title`, `description`, and `author` must all appear at the top of `preset.yaml`. Attribution (`author`) is not optional.
 - **`loadAsSingleVariant: true`** — JSON or CSV sources. Stores the entire record as VARIANT in `data`; silver uses `try_variant_get`. For CSV **with a header**, keys are the header column names — useful when the column set is user-configurable (e.g. AWS VPC Flow Logs v2–v10). For CSV **without a header** (`header: "false"`), keys are positional `_c0, _c1, …` — use this for fixed-order delimited *text* logs (e.g. AWS ALB access logs; silver reads `try_variant_get(data, "$['_c0']", ...)`); see ref 2. Never use for text/syslog you intend to regex from `value` — the `value` column won't exist.
+- **Contract + quarantine on feeds you don't control** — a silver contract `filter` alone silently drops rejects; pair it with a `quarantine: true` transform (rows go to the shared quarantine table), wrap the contract in `coalesce(…, false)` in both or NULL rows vanish from both tables, and for JSON require the log type's keys (never just `data IS NOT NULL`); see ref 10
 - **`"on"` must be quoted** in YAML — unquoted `on` is parsed as boolean `True`
 - **Double backslashes in regex** — YAML unquoted strings and `|` block scalars: `\\d`, `\\S`, `\\w`. Avoid double-quoted YAML strings for regex (requires `\\\\d`)
 - **`TRY_CAST` for string→type conversions** — returns NULL on failure; use plain `CAST` only for safe conversions (literals, int→string)

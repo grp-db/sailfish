@@ -676,6 +676,17 @@ def run_silver(config: dict, bronze_df: DataFrame, display_limit: int = 50,
             else:
                 df = bronze_df
 
+            if tr_conf.get("quarantine"):
+                # Record-contract rejects: in a pipeline these rows go to the shared quarantine table
+                # (sailfish.data_ops.quarantine by default), not a silver table, so gold can't read them.
+                print(f"  Quarantine (→ shared quarantine table). Filter: {tr_conf.get('filter')}")
+                qdf = df.filter(tr_conf["filter"]) if "filter" in tr_conf else df.limit(0)
+                q_count = qdf.count()
+                print(f"  Rejected rows: {q_count}" + ("  (none: every row passed the contract)" if q_count == 0 else ""))
+                if q_count:
+                    display(qdf.limit(display_limit))
+                continue
+
             if tr_conf.get("lookups"):
                 df = apply_lookups(df, tr_conf["lookups"])
 
