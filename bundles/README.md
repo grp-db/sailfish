@@ -183,6 +183,7 @@ databricks bundle summary  -t dev        # prints each dashboard's URL
 
 - **Workspace Deploy button:** it can't pass `--var`. Uncomment and fill in `warehouse_id` (and `gold_catalog` / `gold_database` if your gold tables aren't in `sailfish.ocsf`) under the target's `variables:` block in `bundles/dashboards/databricks.yml`.
 - **Data:** the dashboards show data as soon as your Sailfish pipelines have written gold rows. Widgets for OCSF classes you don't ingest stay empty.
+- **Refresh schedule:** `resources/refresh.yml` deploys a job, **Sailfish - OCSF Dashboards (refresh)**, that refreshes all six dashboards in parallel. Set the cadence with `refresh_cron` (Quartz syntax, default hourly at :15, `0 15 * * * ?`, so it runs 15 minutes after the pipelines' default hourly schedule) and `refresh_timezone` (default `UTC`). Examples: every 2 min `0 0/2 * * * ?`, every 10 min `0 0/10 * * * ?`, every Friday 17:00 `0 0 17 ? * FRI`. For continuous refresh, replace the job's `schedule:` block with `continuous: {}`. The job is paused in `dev`/`stg` and live in `prd` (each target's `trigger_pause_status`). Run it once by hand with `databricks bundle run sailfish_ocsf_dashboards_refresh -t <target>`. To deploy without the job, comment out `resources/refresh.yml` in `include:`.
 - **Importing one by hand** (no bundle): the queries use bare table names (`FROM authentication`), so after importing a `.lvdash.json`, set each dataset's catalog and schema to your gold location in the dashboard editor.
 
 ### Drift monitoring dashboard (`bundles/monitoring/`)
@@ -374,32 +375,32 @@ SDP pipelines run in triggered (batch) mode by default. To stream continuously, 
 
 ### Scheduling
 
-SDP pipelines can't carry a schedule themselves — the schedule lives on a small **job** that runs the pipeline via a `pipeline_task`. Add the job alongside the pipeline in `resources/sdp.yml` (a commented example ships in `bundles/templates/sdp.yml`):
+SDP pipelines can't carry a schedule themselves, so the schedule lives on a small **job** in `resources/schedule.yml` (template: `bundles/templates/schedule.yml`). Turn it on by uncommenting its line in `databricks.yml`:
 
 ```yaml
-resources:
-  pipelines:
-    <source>_<source_type>_sdp:
-      # ... existing pipeline config (keep continuous: false) ...
-
-  jobs:
-    <source>_<source_type>_sdp_schedule:
-      name: "[${bundle.target}] Sailfish - <SOURCE> <SOURCE_TYPE> (SDP schedule)"
-      trigger:
-        periodic:
-          interval: 2
-          unit: HOURS
-      tasks:
-        - task_key: run_pipeline
-          pipeline_task:
-            pipeline_id: ${resources.pipelines.<source>_<source_type>_sdp.id}
+include:
+  - resources/sdp.yml
+  - resources/schedule.yml
 ```
 
-- **Triggered pipelines only**: with `continuous: true` the pipeline runs nonstop and picks up files as they land, so don't add a schedule job — it's only for `continuous: false`.
-- **Fixed clock times**: replace `trigger` with `schedule: { quartz_cron_expression: "0 0 0/2 * * ?", timezone_id: "UTC" }`.
-- **Per-target behavior**: each target's `trigger_pause_status` preset applies — the schedule deploys paused in `dev`/`stg` and runs in `prd`.
-- **Overlapping runs**: jobs default to `max_concurrent_runs: 1`, so if an update outlasts the interval the next trigger is skipped rather than stacked.
-- **UI alternative**: the pipeline's **Schedule** button creates the same wrapper job, but it isn't tracked by the bundle.
+The job runs the pipeline with a `pipeline_task` on the cadence set by two variables (the OCSF dashboards have their own `refresh_cron` / `refresh_timezone`; see [Dashboards](#dashboards)):
+
+| Variable | Default | Examples |
+|---|---|---|
+| `schedule_cron` | `0 0 * * * ?` (hourly) | every 2 min `0 0/2 * * * ?`, every 10 min `0 0/10 * * * ?`, every Friday 17:00 `0 0 17 ? * FRI` |
+| `schedule_timezone` | `UTC` | `America/New_York` |
+
+```bash
+databricks bundle deploy -t prd --var schedule_cron="0 0/10 * * * ?"
+databricks bundle run <source>_<source_type>_schedule -t dev    # one-off run
+```
+
+- **Triggered pipelines only:** with `continuous: true` the pipeline runs nonstop and picks up files as they land, so leave `schedule.yml` out. It only applies with `continuous: false`.
+- **SSS:** swap the job's `pipeline_task` for the commented `run_job_task`, which runs the `<source>_<source_type>_sss` job.
+- **Per-target behavior:** each target's `trigger_pause_status` preset applies, so the job deploys paused in `dev`/`stg` and runs in `prd`.
+- **Overlapping runs:** `max_concurrent_runs: 1` with queueing off. If an update outlasts the interval, the triggers that fire meanwhile are skipped, not stacked.
+- **Dashboards:** the OCSF dashboard refresh defaults to :15 past the hour, so it runs after the hourly pipeline schedule has written gold. Keep that offset if you change either cadence.
+- **UI alternative:** the pipeline's **Schedule** button creates the same wrapper job, but the bundle doesn't track it.
 
 ### Email alerts (prd only)
 

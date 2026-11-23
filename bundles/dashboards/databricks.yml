@@ -15,6 +15,10 @@
 #   databricks bundle validate -t dev --var warehouse_id=<id>
 #   databricks bundle deploy   -t dev --var warehouse_id=<id>
 #
+# Refresh: resources/refresh.yml adds a job that refreshes all six dashboards on `refresh_cron`
+# (hourly at :15 by default; paused in dev/stg, live in prd). Change the cadence with e.g.
+#   --var refresh_cron="0 0/10 * * * ?"
+#
 # Viewers need SELECT on the gold tables (embed_credentials is off, so each viewer queries
 # with their own identity).
 
@@ -22,8 +26,11 @@ bundle:
   name: sailfish_ocsf_dashboards
   engine: direct
 
+# refresh.yml — optional. A scheduled job that refreshes all six dashboards (cadence set by
+# refresh_cron below). Comment the line out to deploy the dashboards without a refresh job.
 include:
   - resources/dashboards.yml
+  - resources/refresh.yml
 
 # This bundle lives at bundles/dashboards/ — two `..` segments up to the repo root.
 sync:
@@ -44,6 +51,19 @@ variables:
     description: "Schema (in gold_catalog) holding the OCSF gold tables."
     default: "ocsf"
 
+  # --- Refresh schedule (resources/refresh.yml) ---
+  refresh_cron:
+    description: >
+      Quartz cron for the dashboard refresh job. Hourly at :15 by default, offset from the
+      pipelines' default hourly schedule_cron (:00) so gold has new rows when the dashboards refresh. Examples:
+      every 2 min "0 0/2 * * * ?", every 10 min "0 0/10 * * * ?",
+      every Friday 17:00 "0 0 17 ? * FRI". See resources/refresh.yml for more.
+    default: "0 15 * * * ?"
+
+  refresh_timezone:
+    description: "Java timezone ID the refresh cron is evaluated in (e.g. UTC, America/New_York)."
+    default: "UTC"
+
 targets:
 
   dev:
@@ -57,6 +77,10 @@ targets:
     #   warehouse_id: ""                # required
     #   gold_catalog: ""                # optional (default sailfish)
     #   gold_database: ""               # optional (default ocsf)
+    #   refresh_cron: "0 15 * * * ?"    # optional (default hourly at :15)
+    #   refresh_timezone: "UTC"         # optional (default UTC)
+    presets:
+      trigger_pause_status: PAUSED     # refresh job paused
 
   stg:
     mode: production
@@ -68,6 +92,10 @@ targets:
     #   warehouse_id: ""                # required
     #   gold_catalog: ""                # optional (default sailfish)
     #   gold_database: ""               # optional (default ocsf)
+    #   refresh_cron: "0 15 * * * ?"    # optional (default hourly at :15)
+    #   refresh_timezone: "UTC"         # optional (default UTC)
+    presets:
+      trigger_pause_status: PAUSED     # refresh job paused
 
   prd:
     mode: production
@@ -79,3 +107,7 @@ targets:
     #   warehouse_id: ""                # required
     #   gold_catalog: ""                # optional (default sailfish)
     #   gold_database: ""               # optional (default ocsf)
+    #   refresh_cron: "0 15 * * * ?"    # optional (default hourly at :15)
+    #   refresh_timezone: "UTC"         # optional (default UTC)
+    presets:
+      trigger_pause_status: UNPAUSED   # refresh job live

@@ -54,6 +54,7 @@ bundle_templates = repo_root / "bundles" / "templates"
 shutil.copy(templates       / "preset.yaml",     preset_dir  / "preset.yaml")
 shutil.copy(bundle_templates / "databricks.yml", bundle_dir.parent / "databricks.yml")
 shutil.copy(bundle_templates / "sdp.yml",        bundle_dir  / "sdp.yml")
+shutil.copy(bundle_templates / "schedule.yml",   bundle_dir  / "schedule.yml")
 
 # COMMAND ----------
 
@@ -71,6 +72,7 @@ def replace_placeholders(path: Path) -> None:
 
 replace_placeholders(bundle_dir.parent / "databricks.yml")
 replace_placeholders(bundle_dir        / "sdp.yml")
+replace_placeholders(bundle_dir        / "schedule.yml")
 
 # COMMAND ----------
 
