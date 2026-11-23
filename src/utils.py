@@ -45,6 +45,35 @@ def get_qualified_table_name(level: str, name: str, spark: Optional[SparkSession
     return f"{base}`{name}`"
 
 
+# Shared quarantine table (record-contract rejects from every preset). Same conf-key style as the
+# medallion layers: dsl_lite.quarantine_catalog_name / dsl_lite.quarantine_database_name, plus
+# dsl_lite.quarantine_table_name for the table itself.
+DEFAULT_QUARANTINE_CATALOG = "sailfish"
+DEFAULT_QUARANTINE_DATABASE = "data_ops"
+DEFAULT_QUARANTINE_TABLE = "quarantine"
+__table_key_name__ = "dsl_lite.{}_table_name"
+
+
+def get_quarantine_table_name(spark: Optional[SparkSession] = None, catalog: Optional[str] = None,
+                              database: Optional[str] = None, table: Optional[str] = None) -> str:
+    """`catalog`.`database`.`table` of the shared quarantine table every `quarantine: true` silver
+    transform appends to. Each part: the argument, else Spark conf (dsl_lite.quarantine_catalog_name /
+    _database_name / _table_name), else the default (sailfish / data_ops / quarantine)."""
+    if not spark:
+        spark = SparkSession.getActiveSession()
+
+    def pick(value, key, default):
+        if value and str(value).strip():
+            return str(value).strip().strip("`")
+        conf = spark.conf.get(key, "") if spark else ""
+        return (conf or default).strip().strip("`")
+
+    cat = pick(catalog, __catalog_key_name__.format("quarantine"), DEFAULT_QUARANTINE_CATALOG)
+    db = pick(database, __database_key_name__.format("quarantine"), DEFAULT_QUARANTINE_DATABASE)
+    tbl = pick(table, __table_key_name__.format("quarantine"), DEFAULT_QUARANTINE_TABLE)
+    return f"`{cat}`.`{db}`.`{tbl}`"
+
+
 def sanitize_string_for_flow_name(s: str) -> str:
     """Sanitize a string to be used as a flow/function name.
     

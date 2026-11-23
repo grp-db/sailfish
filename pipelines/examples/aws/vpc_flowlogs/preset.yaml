@@ -29,9 +29,10 @@
 #                                  numeric, dropping non-flow payloads (e.g. CloudWatch JSON envelopes
 #                                  mixed into a CSV feed) that bronze keeps for audit
 #   aws@vpc_flowlogs:version@1.4 — record contract + quarantine: rows failing the contract are written to
-#                                  aws_vpc_flowlogs_quarantine (whole row, for triage/replay) instead of
-#                                  being dropped; contract wrapped in coalesce(..., false) so a NULL
-#                                  result can never fall out of both tables
+#                                  the shared quarantine table (sailfish.data_ops.quarantine by default;
+#                                  whole row, for triage/replay) instead of being dropped; contract
+#                                  wrapped in coalesce(..., false) so a NULL result can never fall out
+#                                  of both tables
 # ─────────────────────────────────────────────────────────────────────────────────
 name: aws_vpc_flowlogs
 title: "AWS VPC Flow Logs"
@@ -218,12 +219,14 @@ silver:
         unreferencedColumns:
           preserve: true
 
-    # QUARANTINE — every bronze row that fails the record contract above, kept whole (data, _metadata,
-    # source, sourcetype, time…) for triage and replay. Nothing here reaches gold. Alert on any rows:
-    # the guardrails bundle (bundles/guardrails) picks up every *_quarantine table, or
-    #   SELECT _metadata.file_path, count(*) FROM <silver>.aws_vpc_flowlogs_quarantine GROUP BY 1
+    # QUARANTINE — every bronze row that fails the record contract above goes to the ONE shared
+    # quarantine table (default sailfish.data_ops.quarantine; set quarantine_catalog / _database /
+    # _table in the bundle), whole: payload, _metadata, source, sourcetype, time, any other bronze
+    # column. Nothing here reaches gold. bundles/guardrails alerts on any rows. Triage:
+    #   SELECT file_path, count(*) FROM sailfish.data_ops.quarantine
+    #   WHERE preset = 'aws_vpc_flowlogs' GROUP BY 1
     - name: aws_vpc_flowlogs_quarantine
-      clusterBy: [time]
+      quarantine: true
       filter: >-
         NOT coalesce(
           data is not null
@@ -235,9 +238,6 @@ silver:
                              try_variant_get(data, '$.interface-id', 'STRING'),
                              try_variant_get(data, '$.log-status', 'STRING')) IS NOT NULL)
           ), false)
-      utils:
-        unreferencedColumns:
-          preserve: true
 
 gold:
   - name: network_activity

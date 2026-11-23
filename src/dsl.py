@@ -547,6 +547,106 @@ def _explode_variant_fallback(df: DataFrame, explode_col: str) -> DataFrame:
     return df
 
 
+# ── Shared quarantine table (record contract rejects) ─────────────────────────
+# A silver transform with `quarantine: true` doesn't create its own table: its rows (bronze rows that
+# fail the preset's record contract) are appended to ONE shared Delta table for the whole lakehouse,
+# the way gold flows append to the shared OCSF tables. Every preset writes the same fixed shape, so
+# bronze columns are normalized here. Its location: utils.get_quarantine_table_name (quarantine_catalog /
+# quarantine_database / quarantine_table). The table is created by notebooks/guardrails/quarantine_setup.py
+# from QUARANTINE_COLUMNS (single source of truth for its schema). See
+# docs/sailfish_features/schema-guardrails.md.
+
+QUARANTINE_COLUMNS = [
+    ("dsl_id", "STRING", "Sailfish row id from bronze"),
+    ("time", "TIMESTAMP", "Event time as parsed by bronze (may be NULL or wrong for a rejected row)"),
+    ("quarantined_time", "TIMESTAMP", "When the record contract rejected the row; alert window and retention key"),
+    ("processed_time", "TIMESTAMP", "When bronze ingested the row"),
+    ("preset", "STRING", "Preset (pipeline) whose contract rejected the row"),
+    ("transform", "STRING", "Name of the quarantine transform in that preset"),
+    ("source", "STRING", "Bronze source (vendor)"),
+    ("sourcetype", "STRING", "Bronze sourcetype (log type the preset expected)"),
+    ("file_path", "STRING", "Source file (Auto Loader _metadata.file_path), NULL for non-file sources"),
+    ("file_modification_time", "TIMESTAMP", "Source file modification time"),
+    ("data", "VARIANT", "Payload of JSON-family presets (bronze data), as the reader parsed it"),
+    ("value", "STRING", "Payload of text presets (bronze value)"),
+    ("metadata", "VARIANT", "Full Auto Loader _metadata"),
+    ("extra", "VARIANT", "Every other bronze column (e.g. _rescued_data, lookup columns), so the row stays whole"),
+]
+_QUARANTINE_FIXED = {"dsl_id", "time", "date", "processed_time", "source", "sourcetype", "data", "value", "_metadata"}
+
+
+def is_quarantine(tr_conf: Dict[str, Any]) -> bool:
+    """True for a silver transform that routes record-contract rejects to the shared quarantine table."""
+    return bool(tr_conf.get("quarantine"))
+
+
+def _sql_lit(s: str) -> str:
+    return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def quarantine_projection(df: DataFrame, preset_name: str, transform_name: str) -> DataFrame:
+    """Normalize bronze rows to the shared quarantine table's columns (QUARANTINE_COLUMNS, same order).
+    Works on batch and streaming DataFrames."""
+    types = {f.name: f.dataType for f in df.schema.fields}
+
+    def tname(c):
+        return types[c].typeName() if c in types else None
+
+    def q(c):
+        return "`" + c.replace("`", "``") + "`"
+
+    def cast_or_null(c, sql_type):
+        # try_cast: a rejected row is by definition not what the preset expected (e.g. a `time` that
+        # isn't a timestamp); a failing CAST under ANSI mode would stop the whole stream.
+        return f"try_cast({q(c)} AS {sql_type})" if c in types else f"CAST(NULL AS {sql_type})"
+
+    meta_fields = set(types["_metadata"].fieldNames()) if tname("_metadata") == "struct" else set()
+
+    if tname("data") == "variant":
+        data_expr = "`data`"
+    elif tname("data") in ("struct", "map", "array"):
+        data_expr = "to_variant_object(`data`)"
+    else:   # absent, or a scalar column named data: kept in `extra`
+        data_expr = "CAST(NULL AS VARIANT)"
+    keep_in_extra = [c for c in df.columns if c not in _QUARANTINE_FIXED]
+    if "data" in types and data_expr == "CAST(NULL AS VARIANT)":
+        keep_in_extra.append("data")
+    if "_metadata" in types and not meta_fields:
+        keep_in_extra.append("_metadata")
+    extra_expr = ("to_variant_object(named_struct(" + ", ".join(f"{_sql_lit(c)}, {q(c)}" for c in keep_in_extra) + "))"
+                  if keep_in_extra else "CAST(NULL AS VARIANT)")
+
+    exprs = [
+        f"{cast_or_null('dsl_id', 'STRING')} AS dsl_id",
+        f"{cast_or_null('time', 'TIMESTAMP')} AS time",
+        "current_timestamp() AS quarantined_time",
+        f"{cast_or_null('processed_time', 'TIMESTAMP')} AS processed_time",
+        f"{_sql_lit(preset_name)} AS preset",
+        f"{_sql_lit(transform_name)} AS transform",
+        f"{cast_or_null('source', 'STRING')} AS source",
+        f"{cast_or_null('sourcetype', 'STRING')} AS sourcetype",
+        ("regexp_replace(`_metadata`.file_path, '^dbfs:', '') AS file_path" if "file_path" in meta_fields
+         else "CAST(NULL AS STRING) AS file_path"),
+        ("try_cast(`_metadata`.file_modification_time AS TIMESTAMP) AS file_modification_time"
+         if "file_modification_time" in meta_fields else "CAST(NULL AS TIMESTAMP) AS file_modification_time"),
+        f"{data_expr} AS data",
+        f"{cast_or_null('value', 'STRING')} AS value",
+        ("to_variant_object(`_metadata`) AS metadata" if meta_fields else "CAST(NULL AS VARIANT) AS metadata"),
+        f"{extra_expr} AS extra",
+    ]
+    return df.selectExpr(*exprs)
+
+
+def make_quarantine_table(bronze_table_name: str, tr_conf: Dict[str, Any], preset_name: str) -> DataFrame:
+    """Streaming DataFrame of bronze rows that fail the record contract (the transform's `filter`,
+    `NOT coalesce(<contract>, false)`), in the shared quarantine table's shape."""
+    if "filter" not in tr_conf:
+        raise ValueError(f"quarantine transform '{tr_conf.get('name')}' needs a filter: NOT coalesce(<contract>, false)")
+    df = SparkSession.getActiveSession().readStream.option("skipChangeCommits", "true").table(bronze_table_name)
+    df = df.filter(tr_conf["filter"])
+    return quarantine_projection(df, preset_name, tr_conf.get("name") or preset_name)
+
+
 def make_gold_table(silver_table_name: str, tr_conf: Dict[str, Any]) -> DataFrame:
     reader = SparkSession.getActiveSession().readStream.option("skipChangeCommits", "true")
     # Optional starting position for the silver read. Only takes effect on a fresh

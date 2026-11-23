@@ -7,9 +7,11 @@ Checks:
   - autoloader has at least one input path
   - bronze.name is set and not a placeholder
   - bronze.preTransform contains a `time` column
-  - silver.transform entries each have a name and at least one field (or `preserve: true`, e.g. a quarantine)
-  - record contract + quarantine: a `<name>_quarantine` transform sets `preserve: true` and its filter is
-    exactly `NOT coalesce(<contract>, false)` for each sibling transform's `coalesce(<contract>, false)`
+  - silver.transform entries each have a name and at least one field (or `preserve: true`); a
+    `quarantine: true` transform has neither (it writes the shared quarantine table's fixed shape)
+  - record contract + quarantine: a `quarantine: true` transform's filter is exactly
+    `NOT coalesce(<contract>, false)` for each sibling transform's `coalesce(<contract>, false)`, and
+    no gold entry reads it
   - silver transform names match their bronze input (naming convention)
   - gold entries each have: name, input, fields (explicit `gold: []` = bronze/silver-only, allowed)
   - gold input names reference a defined silver table
@@ -21,7 +23,7 @@ Checks:
     CASE..END and WHEN..THEN pairs, no empty CASE branch, no trailing comma before ')'
   - No un-replaced <placeholder> values remain
 
-Also prints, without failing, which presets have no `<name>_quarantine` transform: they have no
+Also prints, without failing, which presets have no `quarantine: true` transform: they have no
 record contract, so nothing they reject is kept or alerted on (docs/sailfish_features/schema-guardrails.md).
 
 Usage:
@@ -60,6 +62,10 @@ def warn(msg: str) -> str:
 
 # Informational messages — printed, but do not fail the preset.
 NOTE_PREFIX = "  ℹ  "
+
+
+def _is_quarantine(t) -> bool:
+    return isinstance(t, dict) and bool(t.get("quarantine"))
 
 
 def _preserves(t: dict) -> bool:
@@ -282,11 +288,19 @@ def validate_preset(path: Path) -> list[str]:
             errors.append("  ✗  silver.transform entry missing 'name'")
         else:
             silver_table_names.add(t_name)
+        if _is_quarantine(t):
+            stray = [k for k in ("fields", "lookups", "postFilter") if t.get(k)] + \
+                    (["utils"] if t.get("utils") else [])
+            if stray:
+                errors.append(f"  ✗  silver.transform '{t_name}': a quarantine transform takes only name, filter "
+                              f"(and input); remove {', '.join(stray)}. Its rows go to the shared quarantine "
+                              f"table in a fixed shape")
+            continue
         fields = t.get("fields", [])
         if not fields:
             if _preserves(t):
                 errors.append(f"{NOTE_PREFIX}silver.transform '{t_name}': no fields — keeps the bronze columns as is "
-                              f"(preserve: true), e.g. a quarantine")
+                              f"(preserve: true)")
             else:
                 errors.append(f"  ✗  silver.transform '{t_name}': no fields and no utils.unreferencedColumns.preserve: "
                               f"true — the table would hold only dsl_id")
@@ -296,17 +310,19 @@ def validate_preset(path: Path) -> list[str]:
     # drifts drops rows from both tables (or sends them to both), with no error anywhere.
     own_contracts = {}   # silver transform -> its own contract (first non-negated coalesce(<x>, false))
     for t in transforms:
-        if isinstance(t, dict) and not str(t.get("name") or "").endswith("_quarantine"):
+        if isinstance(t, dict) and not _is_quarantine(t):
             positive = [x for negated, x in _coalesce_calls(t.get("filter")) if not negated]
             if positive:
                 own_contracts[t.get("name")] = positive[0]
+    quarantine_names = set()
     for t in transforms:
-        if not isinstance(t, dict) or not str(t.get("name") or "").endswith("_quarantine"):
+        if not _is_quarantine(t):
+            if isinstance(t, dict) and str(t.get("name") or "").endswith("_quarantine"):
+                errors.append(f"  ✗  silver.transform '{t.get('name')}': named like a quarantine but missing "
+                              f"`quarantine: true`, so it would be an ordinary silver table")
             continue
         q_name = t.get("name")
-        if not _preserves(t):
-            errors.append(f"  ✗  silver.transform '{q_name}': a quarantine must set "
-                          f"utils.unreferencedColumns.preserve: true (keeps every rejected row whole)")
+        quarantine_names.add(q_name)
         calls = _coalesce_calls(t.get("filter"))
         if not calls or not all(negated for negated, _ in calls):
             errors.append(f"  ✗  silver.transform '{q_name}': filter must be NOT coalesce(<contract>, false), "
@@ -342,6 +358,9 @@ def validate_preset(path: Path) -> list[str]:
             # Fully-qualified table (catalog.db.table) — the engine reads it directly
             # (make_gold_table/create_gold_table), so it need not match a silver transform.
             pass
+        elif input_table in quarantine_names:
+            errors.append(f"  ✗  gold '{g_name}': input '{input_table}' is a quarantine transform; its rows go "
+                          f"to the shared quarantine table and never reach gold")
         elif silver_table_names and input_table not in silver_table_names:
             errors.append(
                 f"  ✗  gold '{g_name}': input '{input_table}' not found in silver transforms "
@@ -430,7 +449,7 @@ def validate_preset(path: Path) -> list[str]:
 
 
 def has_quarantine(path: Path) -> bool:
-    """True when the preset has a silver `<name>_quarantine` transform (unparseable YAML counts as True:
+    """True when the preset has a silver `quarantine: true` transform (unparseable YAML counts as True:
     validate_preset already reports it)."""
     try:
         doc = yaml.safe_load(path.read_text()) or {}
@@ -438,8 +457,7 @@ def has_quarantine(path: Path) -> bool:
         return True
     silver = doc.get("silver") if isinstance(doc, dict) else None
     transforms = (silver or {}).get("transform") if isinstance(silver, dict) else None
-    return any(isinstance(t, dict) and str(t.get("name") or "").endswith("_quarantine")
-               for t in (transforms or []))
+    return any(_is_quarantine(t) for t in (transforms or []))
 
 
 def main(paths: list[Path]) -> int:
@@ -472,7 +490,7 @@ def main(paths: list[Path]) -> int:
     print(f"\n{'─' * 50}")
     if no_contract:
         print(f"Note: {len(no_contract)} of {total} preset(s) have no record contract + quarantine "
-              f"(a silver `<name>_quarantine` transform). Rows they reject aren't kept or alerted on; "
+              f"(a silver `quarantine: true` transform). Rows they reject aren't kept or alerted on; "
               f"add one for feeds you don't control (docs/sailfish_features/schema-guardrails.md):")
         for rel in no_contract:
             print(f"  - {rel}")

@@ -92,7 +92,7 @@ Collectors and providers change things without notice (and reader options won't 
 2. **One prefix per source × format × delivery method.** E.g. `.../raw/aws/vpc_flowlogs/s3_text/` vs `.../raw/aws/vpc_flowlogs/cloudwatch_firehose/`, each mapped to one preset (1.1). A mixed prefix is then a provider bug, not a parsing problem.
 3. **Enforce a record contract in every preset, and quarantine what fails** (4.4). Each preset positively identifies valid records of its log type by **content** (not filename), routes failures whole to `<name>_quarantine`, and alerts on any quarantined rows. This keeps silver and gold clean whatever arrives, and keeps the bad rows for triage or replay into the right pipeline. For JSON feeds the contract must require the log type's keys: a CSV line read by the JSON reader silently becomes `data = 2` (in every parser mode, verified), so `data IS NOT NULL` is not a contract. Guide: [Schema Guardrails](sailfish_features/schema-guardrails.md); reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
 
-Alert on quarantine with the guardrails bundle (`bundles/guardrails/`): one SQL alert across every `*_quarantine` table, firing within the hour of a contract-failing row and naming the table, feed, payload kind (e.g. `json_in_csv`) and a sample file. See [Alerting on quarantine](sailfish_features/schema-guardrails.md#alerting-on-quarantine).
+Rejects from every preset land in one shared quarantine table (default `sailfish.data_ops.quarantine`). The guardrails bundle (`bundles/guardrails/`) creates it and alerts within the hour of a contract-failing row, naming the preset, feed, payload kind (e.g. `json_in_csv`) and a sample file. See [Alerting on quarantine](sailfish_features/schema-guardrails.md#alerting-on-quarantine).
 
 ### 1.5 Record each source's file format and filename pattern
 
@@ -214,12 +214,12 @@ The above gets logs in and organized; these keep the lakehouse trustworthy — t
 
 ### 4.4 Never silently lose data
 - Gold `filter`s drop non-matching rows with **no dead-letter**. Preserve the raw payload in bronze VARIANT and use the OCSF `unmapped` field, so you can re-map later without re-ingesting. ([unmapped](../.agents/skills/sailfish/references/8-preset-patterns.md))
-- **Quarantine, don't drop, at silver.** A silver contract `filter` alone silently discards non-matching rows. Pair it with a `<name>_quarantine` transform (`NOT coalesce(<contract>, false)`, `preserve: true`) so every rejected row is kept whole and countable. Wrap the contract in `coalesce(…, false)` in both, or NULL rows fall out of both tables. ([guide](sailfish_features/schema-guardrails.md))
+- **Quarantine, don't drop, at silver.** A silver contract `filter` alone silently discards non-matching rows. Pair it with a quarantine transform (`quarantine: true`, `NOT coalesce(<contract>, false)`) so every rejected row is kept whole and countable in the shared quarantine table. Wrap the contract in `coalesce(…, false)` in both, or NULL rows fall out of both tables. ([guide](sailfish_features/schema-guardrails.md))
 
 ### 4.5 Data quality & observability
 - **Alert on silent feeds** — a source that stops delivering is a blind spot that fails quietly. Monitor per-source event counts and freshness (max `time` / `processed_time`).
 - **Watch null rates** on critical fields (`time`, `src_endpoint.ip`, `activity_id`) — a spike means the vendor changed format and the parser went blind.
-- **Alert on quarantine** — any rows in a `*_quarantine` table mean upstream sent something the preset wasn't built for. The guardrails bundle (`bundles/guardrails/`) alerts on every quarantine table with no per-preset setup ([guide](sailfish_features/schema-guardrails.md#alerting-on-quarantine)).
+- **Alert on quarantine** — any row in the shared quarantine table means upstream sent something a preset wasn't built for. The guardrails bundle (`bundles/guardrails/`) alerts on it with no per-preset setup ([guide](sailfish_features/schema-guardrails.md#alerting-on-quarantine)).
 
 ### 4.6 Enrichment
 - Add GeoIP / threat-intel / asset-identity context via **lookup joins** ([Lookup Joins](../.agents/skills/sailfish/references/7-lookup-joins.md)); populate the OCSF `observables`/`enrichments` arrays rather than ad-hoc columns.
@@ -263,7 +263,7 @@ Two phases: get the **landing zone** right first (outside Databricks), then buil
 - [ ] **Identity** — leave `eventId` unset unless truly unique per event (4.2).
 - [ ] **Bound the first load** — cap the backfill (`maxFilesPerTrigger`/`maxBytesPerTrigger`) so months of history don't swamp the stream on day one (4.1).
 - [ ] **Never lose data** — preserve the raw payload in bronze VARIANT + route unmatched fields to `unmapped` (4.4).
-- [ ] **Record contract + quarantine** — a silver `filter` that positively identifies this log type by content, plus a `<name>_quarantine` transform for everything else (1.4, 4.4).
+- [ ] **Record contract + quarantine** — a silver `filter` that positively identifies this log type by content, plus a `quarantine: true` transform for everything else (to the shared quarantine table) (1.4, 4.4).
 - [ ] **Secrets** — vendor tokens/keys in Databricks secrets, never in presets, bundles, or notebooks (4.9).
 - [ ] **Operate** *(day 2)* — alert on feed freshness/volume, null rates on critical OCSF fields (`time`, `src_endpoint.ip`, `activity_id`), and quarantine rows (the guardrails bundle covers the last) (4.5).
 - [ ] **Change safely** *(day 2)* — keep retention longer than worst-case downtime; don't rename input paths, flow names, or bundle pipeline keys; use the [checkpoint decision table](sailfish_features/checkpoint-management.md#choosing-a-checkpoint--reprocessing-approach) before any reprocess (4.7).

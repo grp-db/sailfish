@@ -1,21 +1,24 @@
 # Sailfish — Schema Guardrails Bundle (lakehouse-wide)
 #
-# Alerts when rows fail a preset's record contract and land in a <name>_quarantine table
-# (docs/sailfish_features/schema-guardrails.md). One per workspace, not one per pipeline:
-#   - a job that discovers every *_quarantine table and recreates the guardrails_* views
-#     (notebooks/guardrails/quarantine_views.py; reads system.information_schema only)
-#   - one SQL alert on those views, emailing alert_email
-# Nothing runs per table, so it costs the same with 5 presets or 500.
+# Presets with a record contract send the bronze rows that fail it to ONE shared quarantine table
+# (default sailfish.data_ops.quarantine), the way gold flows append to the shared OCSF tables
+# (docs/sailfish_features/schema-guardrails.md). One bundle per workspace deploys:
+#   - a job that creates / upgrades that table and its alert view, and applies retention
+#     (notebooks/guardrails/quarantine_setup.py; daily)
+#   - one SQL alert on the view, emailing alert_email
+# Nothing runs per preset, so it costs the same with 5 presets or 500.
 #
 # Quick start (or set the variables under the target below, needed for the workspace Deploy button):
 #   cd bundles/guardrails
 #   databricks bundle validate -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
 #   databricks bundle deploy   -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
-#   databricks bundle run sailfish_guardrails_views -t dev     # first run creates the views
+#   databricks bundle run sailfish_guardrails_setup -t dev     # creates the table: run before any preset
+#                                                              # with a quarantine transform is deployed
 #
-# The run identity (a service principal is recommended in prd) needs SELECT on the quarantine tables,
-# read on system.information_schema, and USE / CREATE on the ops schema. The alert runs as its owner
-# (the deploying identity), which needs SELECT on the views.
+# quarantine_catalog / quarantine_database / quarantine_table must match the same variables in the
+# pipeline bundles (their defaults do). Every pipeline with a quarantine transform needs USE CATALOG /
+# USE SCHEMA and MODIFY + SELECT on the table (the same grants gold's shared tables need). The alert
+# runs as its owner (the deploying identity), which needs SELECT on the <table>_alert view.
 
 bundle:
   name: sailfish_guardrails
@@ -24,40 +27,39 @@ bundle:
 include:
   - resources/guardrails.yml
 
-# This bundle lives at bundles/guardrails/ — two `..` segments up to the repo root.
+# This bundle lives at bundles/guardrails/ — two `..` segments up to the repo root. src/ is synced
+# because the setup notebook reads the table's columns from the engine (src/dsl.py QUARANTINE_COLUMNS).
 sync:
   paths:
     - .
     - ../../notebooks/guardrails
+    - ../../src
 
 variables:
   repo_path:
     description: "Workspace path where the bundle synced the repo files."
     default: "${workspace.file_path}"
 
-  catalogs:
-    description: "Comma-separated catalogs holding Sailfish silver / quarantine tables. Blank = every catalog the run identity can see."
-    default: ""
-
-  ops_catalog:
-    description: "Catalog for the guardrails views."
+  # --- Shared quarantine table (same names and defaults as the pipeline bundles) ---
+  quarantine_catalog:
+    description: "Catalog of the shared quarantine table."
     default: "sailfish"
 
-  ops_schema_name:
-    description: "Schema (in ops_catalog) for the guardrails views (created by the job if missing)."
-    default: "ops"
+  quarantine_database:
+    description: "Schema of the shared quarantine table (created by the job if missing)."
+    default: "data_ops"
 
-  exclude_table_regex:
-    description: "Skip quarantine tables whose catalog.schema.table matches (e.g. sandboxes). Blank = none."
-    default: ""
+  quarantine_table:
+    description: "Name of the shared quarantine table. Its alert view is <quarantine_table>_alert."
+    default: "quarantine"
 
   lookback_hours:
     description: "How far back the alert looks. It stays triggered while any quarantined row is this recent, and clears (with an OK email) once none is."
     default: "24"
 
-  min_tables:
-    description: "Fail the job when fewer quarantine tables are found (missing grants or a misspelled catalog would otherwise watch nothing). Set 0 if no preset has a record contract yet."
-    default: "1"
+  retention_days:
+    description: "Delete quarantined rows older than this many days. 0 keeps everything."
+    default: "30"
 
   warehouse_id:
     description: "SQL warehouse ID the alert runs on (serverless or pro)."
@@ -67,9 +69,9 @@ variables:
     description: "Email address (user or group) for the alert and for job failures."
     # no default: required — pass --var or set per target
 
-  views_cron:
-    description: "Quartz cron for the job that picks up new quarantine tables."
-    default: "0 0 * * * ?"      # top of every hour
+  setup_cron:
+    description: "Quartz cron for the setup & retention job."
+    default: "0 0 3 * * ?"      # daily 03:00 UTC
 
   alert_cron:
     description: "Quartz cron for alert evaluation."
@@ -88,15 +90,14 @@ targets:
       host: ""
       profile: DEFAULT
     presets:
-      trigger_pause_status: PAUSED      # job paused
+      trigger_pause_status: PAUSED      # job paused (run it by hand once)
     variables:
       # Uncomment and fill in (or pass --var). warehouse_id / alert_email are required.
       # warehouse_id: ""                # required
       # alert_email: ""                 # required
-      # catalogs: ""                    # catalogs to scan; blank = all visible
-      # ops_catalog: ""                 # optional (default sailfish)
-      # Per-user ops schema in dev, like the pipeline bundles:
-      ops_schema_name: "${workspace.current_user.short_name}"
+      # quarantine_catalog: ""          # optional (default sailfish)
+      # quarantine_database: ""         # optional (default data_ops)
+      # quarantine_table: ""            # optional (default quarantine)
       alert_pause_status: PAUSED
 
   stg:
@@ -107,14 +108,14 @@ targets:
     # run_as:
     #   service_principal_name: ""
     presets:
-      trigger_pause_status: PAUSED      # run on demand; set UNPAUSED to alert in stg
+      trigger_pause_status: PAUSED      # run on demand; set UNPAUSED for daily retention in stg
     variables:
       # Uncomment and fill in per environment (or pass --var). warehouse_id / alert_email are required.
       # warehouse_id: ""                # required
       # alert_email: ""                 # required
-      # catalogs: ""                    # catalogs to scan; blank = all visible
-      # ops_catalog: ""                 # optional (default sailfish)
-      # ops_schema_name: ""             # optional (default ops)
+      # quarantine_catalog: ""          # optional (default sailfish)
+      # quarantine_database: ""         # optional (default data_ops)
+      # quarantine_table: ""            # optional (default quarantine)
       alert_pause_status: PAUSED        # unpause together with the job
 
   prd:
@@ -123,13 +124,13 @@ targets:
       host: ""
       root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
     # run_as:
-    #   service_principal_name: ""      # recommended: needs SELECT on every quarantine table
+    #   service_principal_name: ""      # recommended
     presets:
       trigger_pause_status: UNPAUSED
     # Uncomment and fill in per environment (or pass --var). warehouse_id / alert_email are required.
     # variables:
     #   warehouse_id: ""                # required
     #   alert_email: ""                 # required
-    #   catalogs: ""                    # catalogs to scan; blank = all visible
-    #   ops_catalog: ""                 # optional (default sailfish)
-    #   ops_schema_name: ""             # optional (default ops)
+    #   quarantine_catalog: ""          # optional (default sailfish)
+    #   quarantine_database: ""         # optional (default data_ops)
+    #   quarantine_table: ""            # optional (default quarantine)

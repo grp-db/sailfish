@@ -27,15 +27,16 @@ File extensions don't filter either. The full behavior table, including what's v
 
 ## The guardrail
 
-Each preset carries its own **record contract**, enforced on the bronze → silver hop:
+Each preset carries its own **record contract**, enforced on the bronze → silver hop. Rows that fail it go to **one shared quarantine table** for the whole lakehouse, the same way every preset's gold flows append to the shared OCSF tables:
 
 ```
 landing zone ──► BRONZE   keeps everything, raw (the audit trail)
                    │
                    │  record contract (per preset, silver `filter`):
                    │  "does this row look like MY log type?"
-                   ├── yes ──► <name>_silver ──► gold (OCSF)   only clean rows
-                   └── no  ──► <name>_quarantine               rejects, kept whole, never reach gold
+                   ├── yes ──► <name>_silver ──► gold (OCSF)              only clean rows
+                   └── no  ──► sailfish.data_ops.quarantine (shared)      rejects from every preset,
+                                                                         kept whole, never reach gold
 ```
 
 ```yaml
@@ -48,16 +49,28 @@ silver:
         coalesce(<contract>, false)
       fields: [...]
       utils: { unreferencedColumns: { preserve: true } }
-    - name: aws_vpc_flowlogs_quarantine      # no fields: the whole bronze row is kept
-      clusterBy: [time]
+    - name: aws_vpc_flowlogs_quarantine      # writes to the shared quarantine table
+      quarantine: true                       # name + filter only: no fields, utils or clusterBy
       filter: >-
         NOT coalesce(<contract>, false)
-      utils: { unreferencedColumns: { preserve: true } }
 ```
 
 - **Content, not names:** the contract tests the payload (`data` / `value`), never the file name.
 - **Positive identification:** require what every genuine record of this log type has. Never just `data IS NOT NULL`, because a CSV line read as JSON is `data = 2`, which isn't NULL.
 - **`coalesce(…, false)` in both copies,** or rows where the contract evaluates to NULL fall out of both tables.
+- **`quarantine: true`** makes the transform append to the shared table instead of creating its own. The engine writes a fixed shape so every preset's rejects fit one table: `preset`, `transform`, `source`, `sourcetype`, `file_path`, the payload (`data` VARIANT or `value` STRING), the full `_metadata` (`metadata`), every other bronze column (`extra`), `time`, `processed_time` and `quarantined_time`. Gold can't read a quarantine transform (`vault/validate_preset.py` checks it).
+
+### Where the quarantine table lives
+
+Set it per pipeline bundle with three variables. Their defaults match the guardrails bundle's, so you only set them to move the table:
+
+| Bundle variable | Default | Spark conf (SDP) / widget (SSS) |
+|---|---|---|
+| `quarantine_catalog` | `sailfish` | `dsl_lite.quarantine_catalog_name` / `quarantine_catalog` |
+| `quarantine_database` | `data_ops` | `dsl_lite.quarantine_database_name` / `quarantine_database` |
+| `quarantine_table` | `quarantine` | `dsl_lite.quarantine_table_name` / `quarantine_table` |
+
+**Create the table before you deploy the first preset with a quarantine transform.** Pipelines append to an existing table, the same as with gold. Deploy `bundles/guardrails/` and run its setup job once (below), or run `notebooks/guardrails/quarantine_setup.py` by hand. Each pipeline's run identity needs `USE CATALOG` / `USE SCHEMA` and `MODIFY` + `SELECT` on the table, the same grants the gold tables need.
 
 Reference preset: [`pipelines/examples/aws/vpc_flowlogs/preset.yaml`](../../pipelines/examples/aws/vpc_flowlogs/preset.yaml).
 
@@ -76,33 +89,32 @@ Ready-to-paste contracts for each, how to **sort** a feed that legitimately carr
 
 ## Alerting on quarantine
 
-[`bundles/guardrails/`](../../bundles/guardrails/databricks.yml) deploys one SQL alert that fires when any row failed a record contract, across every `*_quarantine` table in the lakehouse. Deploy it once per workspace:
+[`bundles/guardrails/`](../../bundles/guardrails/databricks.yml) sets up the shared table and one SQL alert that fires when any row failed a record contract, from any preset. Deploy it once per workspace:
 
 ```bash
 cd bundles/guardrails
 databricks bundle deploy -t prd --var warehouse_id=<id> --var alert_email=secops@example.com
-databricks bundle run sailfish_guardrails_views -t prd    # first run creates the views
+databricks bundle run sailfish_guardrails_setup -t prd    # creates the table + alert view
 ```
 
-- **How it works:** an hourly job ([`notebooks/guardrails/quarantine_views.py`](../../notebooks/guardrails/quarantine_views.py)) finds every quarantine table through `system.information_schema` and recreates three views in the ops schema (default `sailfish.ops`). It reads no data and runs nothing per table, so it costs the same with 5 presets or 500. The alert's query reads the quarantine tables when it evaluates. They're normally empty, so that's cheap, and it means the alert is current even between job runs.
-- **What the email says:** one line per table, feed (`source` / `sourcetype`) and content kind, largest first: row count, first and last seen, and a sample file. Content kind tells you what arrived: `json_in_csv` is JSON read by a CSV preset; `variant_scalar` is text or CSV read by a JSON preset (the `data = 2` case).
-- **When it fires and clears:** it fires when any row in the last `lookback_hours` (default 24) failed a contract, emails once per incident, and emails again when it clears. In `dev` / `stg` the job and the alert deploy paused.
-- **Views** (in `<ops_catalog>.<ops_schema_name>`): `guardrails_alert_quarantine` (one row: `findings`, `detail`; what the alert reads), `guardrails_quarantine_recent` (every recent quarantined row with file, content kind and a payload sample: start triage here), and `guardrails_contract_coverage` (each `*_silver` table and whether a matching `*_quarantine` exists).
-- **Variables:** `warehouse_id` and `alert_email` are required. Optional: `catalogs` (blank = every catalog the job can see), `ops_catalog` / `ops_schema_name`, `exclude_table_regex`, `lookback_hours`, `min_tables` (default 1: the job fails if it finds no quarantine table, because a missing grant would otherwise look like "nothing quarantined"; set 0 until your first contract ships), `views_cron` / `alert_cron`.
-- **Permissions:** the job's run identity (a service principal in prd) needs read on `system.information_schema`, `SELECT` on the quarantine tables, and `USE` / `CREATE` on the ops schema.
-- **What it can't see:** files the bronze reader drops entirely never reach quarantine. This happens when a file doesn't match the bronze explode, e.g. a CloudTrail file with no `Records`. Watch bronze volume per feed for that, or ask the landing-zone team to monitor delivery. A preset without a record contract has no quarantine table, so check `guardrails_contract_coverage`.
+- **How it works:** a daily job ([`notebooks/guardrails/quarantine_setup.py`](../../notebooks/guardrails/quarantine_setup.py)) creates the table if missing, using the engine's own column list (`QUARANTINE_COLUMNS` in `src/dsl.py`), and adds any columns a newer engine expects. It also rebuilds the `<table>_alert` view and deletes rows older than `retention_days` (default 30). The alert queries that view, which reads the table directly, so the alert is always current. Nothing runs per preset, so it costs the same with 5 presets or 500.
+- **What the email says:** one line per preset, feed (`source` / `sourcetype`) and content kind, largest first: row count, first and last seen, and a sample file. Content kind tells you what arrived: `json_in_csv` is JSON read by a CSV preset; `variant_scalar` is text or CSV read by a JSON preset (the `data = 2` case).
+- **When it fires and clears:** it fires when any row was quarantined in the last `lookback_hours` (default 24), emails once per incident, and emails again when it clears. In `dev` / `stg` the job and the alert deploy paused.
+- **Variables:** `warehouse_id` and `alert_email` are required. Optional: `quarantine_catalog` / `quarantine_database` / `quarantine_table` (keep them equal to the pipeline bundles'), `lookback_hours`, `retention_days`, `setup_cron` / `alert_cron`.
+- **What it can't see:** files the bronze reader drops entirely never reach quarantine. This happens when a file doesn't match the bronze explode, e.g. a CloudTrail file with no `Records`. Watch bronze volume per feed for that, or ask the landing-zone team to monitor delivery. A preset without a record contract quarantines nothing; `vault/validate_preset.py` lists those presets after every run.
 
 ## Operating the quarantine
 
 - **Alert:** see [Alerting on quarantine](#alerting-on-quarantine).
-- **Triage:** group the quarantine by `_metadata.file_path` to see which files, and which upstream, sent what.
+- **Triage:** filter the shared table by `preset` (or `sourcetype`) and group by `file_path` to see which files, and which upstream, sent what.
 - **Replay from the files, not the rows:** the reader may have mis-parsed the record before it was quarantined. Move the listed files to the landing prefix of the preset that owns them, then fix the delivery upstream.
-- **Retention:** quarantine is an ordinary silver table; delete triaged rows past your retention window.
+- **Retention:** the setup job deletes rows older than `retention_days`. Delete triaged rows sooner with `DELETE … WHERE preset = '…'` if you like. Nothing downstream reads the table except the alert view.
+- **Reprocessing:** like gold, the shared table isn't owned by any one pipeline, so a pipeline's full refresh doesn't clear it, and re-reading old bronze quarantines those rows again with a new `quarantined_time`. Before a full refresh, delete that preset's rows (`DELETE FROM … WHERE preset = '<name>'`).
 
 Queries for each: [skill reference — Operating the quarantine](../../.agents/skills/sailfish/references/10-schema-guardrails.md#operating-the-quarantine).
 
 ## Three levels of defense
 
 1. **Delivery contract upstream:** format, delivery method, log type per prefix, filename pattern, and notice before changes. One landing prefix per source × format × delivery method ([Best Practices 1.4](../best-practices.md#14-when-the-landing-zone-cant-be-trusted-undeclared-deliveries)).
-2. **Record contract + quarantine per preset** (this guide): keeps silver and gold clean whatever arrives.
+2. **Record contract per preset + one shared quarantine** (this guide): keeps silver and gold clean whatever arrives.
 3. **Quarantine alert** (`bundles/guardrails/`): flags any contract-failing row across the lakehouse within the hour ([Alerting on quarantine](#alerting-on-quarantine)). Feed volume, freshness and delivery monitoring belong to whoever runs the landing zone and collection.

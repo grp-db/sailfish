@@ -11,13 +11,16 @@ landing zone ──► BRONZE   keeps everything, raw (the audit trail)
                    │
                    │  record contract (per preset, silver `filter`):
                    │  "does this row look like MY log type?"
-                   ├── yes ──► <name>_silver ──► gold (OCSF)   only clean rows
-                   └── no  ──► <name>_quarantine               rejects, kept whole, never reach gold
+                   ├── yes ──► <name>_silver ──► gold (OCSF)           only clean rows
+                   └── no  ──► sailfish.data_ops.quarantine (shared)   rejects from every preset,
+                                                                      kept whole, never reach gold
 ```
 
 Reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml` (headerless/headered CSV feed
-protected from CloudWatch JSON). The guardrails bundle (`bundles/guardrails`) discovers every
-`*_quarantine` table automatically and alerts on any rows (view `guardrails_alert_quarantine`).
+protected from CloudWatch JSON). The quarantine is **one shared table** for the whole lakehouse, like
+the gold OCSF tables: every preset's `quarantine: true` transform appends to it. Location: bundle
+variables `quarantine_catalog` / `quarantine_database` / `quarantine_table` (default
+`sailfish` / `data_ops` / `quarantine`). `bundles/guardrails` creates it and alerts on any rows.
 
 ---
 
@@ -65,14 +68,12 @@ silver:
         unreferencedColumns:
           preserve: true
 
-    # QUARANTINE — every row failing the contract, kept whole; nothing here reaches gold.
+    # QUARANTINE — every row failing the contract goes to the shared quarantine table, kept
+    # whole; nothing here reaches gold. Takes only name, quarantine: true, filter (and input).
     - name: <source>_<sourcetype>_quarantine
-      clusterBy: [time]
+      quarantine: true
       filter: >-
         NOT coalesce(<contract>, false)
-      utils:
-        unreferencedColumns:
-          preserve: true
 ```
 
 **Rules**
@@ -86,11 +87,18 @@ silver:
    shapes). You cannot enumerate every kind of junk upstream will send.
 4. **Never just `data IS NOT NULL`.** A CSV line read as JSON is `data = 2` — not NULL. For JSON,
    require the log type's keys; for CSV, require values in the right positions.
-5. **No `fields` in quarantine.** `preserve: true` keeps `data` / `value`, `_metadata` (file path),
-   `time`, `source`, `sourcetype`, `dsl_id` — everything needed to triage.
+5. **Quarantine is just `name` + `quarantine: true` + `filter`.** No `fields`, `utils`, `lookups`,
+   `postFilter` or `clusterBy` (the validator rejects them). The engine writes a fixed shape so every
+   preset's rejects fit one table: `preset`, `transform`, `source`, `sourcetype`, `file_path`,
+   `file_modification_time`, `data` (VARIANT) / `value` (STRING), `metadata` (full `_metadata`),
+   `extra` (every other bronze column), `dsl_id`, `time`, `processed_time`, `quarantined_time`
+   (columns: `QUARANTINE_COLUMNS` in `src/dsl.py`). Gold can't read it.
 6. **Strict enough to separate, loose enough to survive versions.** Require the 2–4 fields that
    define the log type, not every optional field; vendors add fields over time.
 7. **Contract changes are preset changes.** Bump `metadata.log_version` and add a changelog line.
+8. **The shared table must exist first.** Pipelines append to it like to gold: run
+   `bundles/guardrails`' setup job (or `notebooks/guardrails/quarantine_setup.py`) before deploying
+   the first preset with a quarantine transform. The pipeline's identity needs `MODIFY` + `SELECT`.
 
 ---
 
@@ -245,15 +253,13 @@ silver:
       filter: coalesce(<contract_b>, false) AND NOT coalesce(<contract_a>, false)
       fields: [...]
       utils: { unreferencedColumns: { preserve: true } }
-    - name: feed_quarantine             # no fields: the whole bronze row is kept
-      clusterBy: [time]
+    - name: feed_quarantine             # rows matching none: to the shared quarantine table
+      quarantine: true
       filter: NOT coalesce(<contract_a>, false) AND NOT coalesce(<contract_b>, false)
-      utils: { unreferencedColumns: { preserve: true } }
 ```
 
-Without `preserve: true` a transform with no `fields` keeps only `dsl_id`, so the quarantine would hold
-nothing to triage and the guardrails alert wouldn't find it. `vault/validate_preset.py` checks that the
-quarantine's contracts match the transforms' exactly.
+One quarantine transform per preset covers all its contracts. `vault/validate_preset.py` checks that
+its `NOT coalesce(...)` contracts match the transforms' exactly.
 
 Typical discriminators: CloudWatch `logGroup`; Azure `category`; Cribl `sourcetype`; syslog program
 or vendor tag. For many types, compare against a list (`IN (...)`) rather than chaining dozens of
@@ -275,26 +281,23 @@ mis-parsed rows fail it and land in quarantine. To actually **parse** both forma
 
 ## Operating the quarantine
 
-**Alert.** Deploy `bundles/guardrails` once per workspace: an hourly job finds every `*_quarantine`
-table (via `system.information_schema`; no per-table work) and recreates views in the ops schema,
-and one SQL alert fires on any quarantined row in the last `lookback_hours` (default 24). The email
-lists rows per table / feed / content kind (e.g. `json_in_csv`, `variant_scalar`) with a sample file.
-Triage from `<ops>.guardrails_quarantine_recent`. A one-off check for a single table:
+`<quarantine>` below is the shared table, `sailfish.data_ops.quarantine` by default.
+
+**Alert.** Deploy `bundles/guardrails` once per workspace. Its daily job creates the table (from
+`QUARANTINE_COLUMNS`), rebuilds the `<quarantine>_alert` view and applies retention. Its one SQL alert
+fires on any row quarantined in the last `lookback_hours` (default 24), with one email line per
+preset / feed / content kind (e.g. `json_in_csv`, `variant_scalar`) and a sample file.
+
+**Triage.** Filter by preset and group by source file to see what was sent and when:
 
 ```sql
-SELECT count(*) FROM <silver>.<name>_quarantine
-WHERE processed_time >= current_timestamp() - INTERVAL 1 HOUR
-```
-
-**Triage.** Group by source file to see what was sent and when:
-
-```sql
-SELECT _metadata.file_path,
-       count(*)                              AS rows,
-       min(processed_time)                   AS first_seen,
-       any_value(substr(to_json(data), 1, 200)) AS sample   -- text presets: substr(value, 1, 200)
-FROM <silver>.<name>_quarantine
-WHERE processed_time >= current_timestamp() - INTERVAL 1 DAY
+SELECT file_path,
+       count(*)                                  AS rows,
+       min(quarantined_time)                     AS first_seen,
+       any_value(coalesce(substr(to_json(data), 1, 200), substr(value, 1, 200))) AS sample
+FROM <quarantine>
+WHERE preset = '<preset name>'
+  AND quarantined_time >= current_timestamp() - INTERVAL 1 DAY
 GROUP BY 1
 ORDER BY rows DESC;
 ```
@@ -304,9 +307,11 @@ quarantined (a CSV line read as JSON is just `2`), so the quarantine row is evid
 Move or copy the listed files to the landing prefix of the preset that owns that format / log type,
 then fix the delivery upstream.
 
-**Retention.** Quarantine is a normal silver table; nothing downstream reads it except the guardrails
-views (which only look back `lookback_hours`). Delete triaged rows older than your retention window, e.g.
-`DELETE FROM <silver>.<name>_quarantine WHERE processed_time < current_timestamp() - INTERVAL 30 DAYS`.
+**Retention.** The guardrails job deletes rows older than `retention_days` (default 30). Delete a
+preset's triaged rows sooner with `DELETE FROM <quarantine> WHERE preset = '<preset name>'`.
+
+**Reprocessing.** Like gold, the table isn't owned by one pipeline: a full refresh doesn't clear it,
+and re-reading bronze quarantines the same rows again. Delete the preset's rows before a full refresh.
 
 ---
 
@@ -316,10 +321,10 @@ views (which only look back `lookback_hours`). Delete triaged rows older than yo
       positional values + field count for headerless CSV, a pattern for text).
 - [ ] Never only `data IS NOT NULL`.
 - [ ] `coalesce(<contract>, false)` in the silver filter and `NOT coalesce(<contract>, false)` in
-      `<name>_quarantine`; the two copies identical.
-- [ ] Quarantine has no `fields`, `preserve: true`, `clusterBy: [time]`.
+      the quarantine transform; the two copies identical.
+- [ ] Quarantine transform is `name` + `quarantine: true` + `filter` only.
 - [ ] Tested in `preset_explorer` with a real sample **and** a deliberately wrong one (another
       format, another log type) — the wrong one must land in quarantine, not silver.
 - [ ] `metadata.log_version` bumped; changelog line added.
-- [ ] Quarantine alert deployed (`bundles/guardrails`); the new table shows `has_quarantine = true`
-      in `<ops>.guardrails_contract_coverage` after the job's next run.
+- [ ] Shared quarantine table exists and the alert is deployed (`bundles/guardrails`); the pipeline's
+      identity has `MODIFY` + `SELECT` on it.

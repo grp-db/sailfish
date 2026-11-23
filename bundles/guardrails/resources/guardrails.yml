@@ -1,44 +1,41 @@
-# Sailfish schema guardrails — quarantine alert.
+# Sailfish schema guardrails — shared quarantine table + alert.
 #
-#   job   sailfish_guardrails_views: notebooks/guardrails/quarantine_views.py rediscovers every
-#         *_quarantine table (system.information_schema only, no data scanned) and recreates the
-#         guardrails_* views in <ops_catalog>.<ops_schema_name>. Run it once after the first deploy:
-#         the alert reads a view it creates.
+#   job   sailfish_guardrails_setup: notebooks/guardrails/quarantine_setup.py creates the shared
+#         quarantine table (if missing, from the engine's column list), rebuilds the <table>_alert view
+#         and deletes rows older than retention_days. Run it once BEFORE deploying a preset with a
+#         quarantine transform: pipelines append to an existing table. Then daily, for retention.
 #   alert sailfish_guardrails_quarantine: fires when any row failed a preset's record contract in the
-#         last lookback_hours. The query reads the quarantine tables at evaluation time (they're
-#         normally empty), so the alert is current even between job runs. It notifies once per
-#         incident (retrigger_seconds: 0) and again when it clears (notify_on_ok).
+#         last lookback_hours. It queries the table directly at evaluation time, so it's always current.
+#         Notifies once per incident (retrigger_seconds: 0) and again when it clears (notify_on_ok).
 #
 # Pause state: the job follows each target's trigger_pause_status preset; the alert follows
 # alert_pause_status. Both are paused in dev/stg and live in prd.
 
 resources:
   jobs:
-    sailfish_guardrails_views:
-      name: "[${bundle.target}] Sailfish - Guardrails (quarantine views)"
+    sailfish_guardrails_setup:
+      name: "[${bundle.target}] Sailfish - Guardrails (quarantine setup & retention)"
       max_concurrent_runs: 1
       queue:
         enabled: false
 
-      # Picks up new quarantine tables. Hourly is plenty: the views read live data when queried.
       schedule:
-        quartz_cron_expression: ${var.views_cron}
+        quartz_cron_expression: ${var.setup_cron}
         timezone_id: "UTC"
 
       tasks:
-        - task_key: quarantine_views
-          description: "Discover *_quarantine tables and recreate the guardrails views."
+        - task_key: quarantine_setup
+          description: "Create/upgrade the shared quarantine table, rebuild the alert view, apply retention."
           notebook_task:
-            notebook_path: "${var.repo_path}/notebooks/guardrails/quarantine_views.py"
+            notebook_path: "${var.repo_path}/notebooks/guardrails/quarantine_setup.py"
             base_parameters:
-              catalogs:            "${var.catalogs}"
-              ops_schema:          "${var.ops_catalog}.${var.ops_schema_name}"
-              exclude_table_regex: "${var.exclude_table_regex}"
+              quarantine_catalog:  "${var.quarantine_catalog}"
+              quarantine_database: "${var.quarantine_database}"
+              quarantine_table:    "${var.quarantine_table}"
               lookback_hours:      "${var.lookback_hours}"
-              min_tables:          "${var.min_tables}"
+              retention_days:      "${var.retention_days}"
           # Serverless by default (no cluster spec).
 
-      # A failed run means new quarantine tables aren't being picked up. Say so.
       email_notifications:
         on_failure:
           - ${var.alert_email}
@@ -51,7 +48,7 @@ resources:
     sailfish_guardrails_quarantine:
       display_name: "[${bundle.target}] Sailfish guardrails — rows failed a record contract (quarantined)"
       warehouse_id: ${var.warehouse_id}
-      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.guardrails_alert_quarantine"
+      query_text: "SELECT findings, detail FROM ${var.quarantine_catalog}.${var.quarantine_database}.${var.quarantine_table}_alert"
       schedule:
         quartz_cron_schedule: "${var.alert_cron}"
         timezone_id: "UTC"

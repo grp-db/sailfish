@@ -99,6 +99,19 @@ variables:
     description: "Gold (OCSF) schema."
     default: "ocsf"
 
+  # --- Shared quarantine table (record-contract rejects; see bundles/guardrails) ---
+  quarantine_catalog:
+    description: "Catalog of the shared quarantine table that silver transforms with `quarantine: true` append to."
+    default: "sailfish"
+
+  quarantine_database:
+    description: "Schema of the shared quarantine table."
+    default: "data_ops"
+
+  quarantine_table:
+    description: "Name of the shared quarantine table (one for every pipeline, like the gold OCSF tables)."
+    default: "quarantine"
+
   # --- SSS only ---
   sss_checkpoints_base:
     description: "Base Volume path for SSS checkpoints. Not used by SDP."
