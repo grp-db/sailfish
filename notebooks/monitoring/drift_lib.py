@@ -525,7 +525,7 @@ def build_views(ops: str, unloaded_exclude_re: str = "", T: dict = None) -> dict
         "%s [%s]: new metadata.log_version %s rows=%d (expected after a preset deploy)",
         "table_name, log_name, log_version, rows_")
 
-    # ── Quarantine: rows that failed a preset's record contract (*_quarantine silver tables) ──────
+    # ── Quarantine: rows that failed a preset's record contract (the shared quarantine table) ──────
     # Share of bronze: bronze rows of the same feed (source + sourcetype; a sourcetype alone isn't unique
     # across presets) on the same clock as the quarantine profile (processing time, from
     # sailfish_bronze_profile), so a backfill of old files can't show ~0% or >100%.
@@ -565,15 +565,17 @@ def build_views(ops: str, unloaded_exclude_re: str = "", T: dict = None) -> dict
 # ── Discovery ──────────────────────────────────────────────────────────────────
 def discover(spark, ops: str, catalogs=(), layers=("bronze", "silver", "gold"),
              bronze_re=r"_bronze$", silver_re=r"_silver$", exclude_re=None,
-             quarantine_re=r"_quarantine$") -> list:
+             quarantine_re=r"(^|_)quarantine$") -> list:
     """Sailfish tables by column signature (no hand-maintained list). Returns dicts with layer,
     cat, sch, tbl, fqn, name, cols (lower-case names) and columns [(name, full_data_type)]."""
     OPS_CATALOG, OPS_SCHEMA = split_ops(ops)
     CATALOGS, LAYERS = list(catalogs), set(layers)
     BRONZE_RE = re.compile(bronze_re or r"_bronze$", re.I)
     SILVER_RE = re.compile(silver_re or r"_silver$", re.I)
-    QUARANTINE_RE = re.compile(quarantine_re or r"_quarantine$", re.I)
-    # Quarantine tables are silver-layer tables: monitored whenever silver is (or "quarantine" is listed).
+    # Matches the shared quarantine table (default sailfish.data_ops.quarantine, written by every preset's
+    # `quarantine: true` transform) and any legacy / sandbox <name>_quarantine table.
+    QUARANTINE_RE = re.compile(quarantine_re or r"(^|_)quarantine$", re.I)
+    # Quarantine is monitored whenever silver is (or "quarantine" is listed).
     if "silver" in LAYERS:
         LAYERS.add("quarantine")
     EXCLUDE_RE = re.compile(exclude_re, re.I) if exclude_re else None
@@ -950,16 +952,25 @@ def make_gold_handler(t, columns, ops: str, app_fn):
 
 def make_quarantine_handler(t, ops: str, app_fn):
     """Rows a preset's record contract rejected: count them, and record what they look like
-    (content kind) and where they came from (a sample file), for triage."""
+    (content kind) and where they came from (a sample file), for triage. Handles the shared quarantine
+    table (both `data` and `value` columns, top-level `file_path`) and per-preset quarantine tables."""
     cols, name = t["cols"], t["name"]
     tname = sql_str(name)
     has_meta = "_metadata" in cols
-    if "data" in cols:
+    if "data" in cols and "value" in cols:   # shared quarantine table: JSON and text presets side by side
+        kind = f"CASE WHEN data IS NOT NULL THEN ({KIND_VARIANT}) WHEN value IS NOT NULL THEN ({KIND_TEXT}) ELSE 'null' END"
+    elif "data" in cols:
         kind = KIND_VARIANT
     elif "value" in cols:
         kind = KIND_TEXT
     else:
         kind = "'unknown'"
+    if has_meta:
+        file_path = "regexp_replace(_metadata.file_path, '^dbfs:', '')"
+    elif "file_path" in cols:
+        file_path = "CAST(file_path AS STRING)"
+    else:
+        file_path = "CAST(NULL AS STRING)"
     src_col = "CAST(source AS STRING)" if "source" in cols else "CAST(NULL AS STRING)"
 
     def handle(batch, batch_id):
@@ -971,8 +982,7 @@ def make_quarantine_handler(t, ops: str, app_fn):
             "CAST(sourcetype AS STRING) AS sourcetype",
             f"{src_col} AS source",
             f"({kind}) AS content_kind",
-            ("regexp_replace(_metadata.file_path, '^dbfs:', '') AS file_path" if has_meta
-             else "CAST(NULL AS STRING) AS file_path"))
+            f"{file_path} AS file_path")
         prof = (base.groupBy("ingest_hour", "source", "sourcetype", "content_kind")
                 .agg(F.count(F.lit(1)).alias("row_count"), F.max("file_path").alias("sample_file"))
                 .selectExpr("*", f"'{tname}' AS table_name"))

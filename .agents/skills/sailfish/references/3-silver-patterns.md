@@ -265,9 +265,10 @@ event types and you just need different OCSF classifications.
 Feeds you don't control get other formats and log types delivered into the same path, and VARIANT
 bronze absorbs them silently (a CSV line read by the JSON reader becomes `data = 2`, in every parser
 mode). Every such preset needs a **record contract** in the main silver `filter`
-(`coalesce(<contract>, false)`) and a `<name>_quarantine` transform (`NOT coalesce(<contract>, false)`,
-`preserve: true`, no `fields`). For JSON the contract requires the log type's keys, never just
-`data IS NOT NULL`.
+(`coalesce(<contract>, false)`) and a quarantine transform (`quarantine: true` +
+`NOT coalesce(<contract>, false)`, nothing else) whose rows go to the one shared quarantine table
+(default `sailfish.data_ops.quarantine`). For JSON the contract requires the log type's keys, never
+just `data IS NOT NULL`.
 
 Full pattern, verified reader behavior, ready-to-paste contracts per format (JSON, CSV with/without
 header, Avro, text/syslog), sorting a mixed feed, and operating the quarantine:

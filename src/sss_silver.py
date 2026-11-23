@@ -14,6 +14,9 @@ dbutils.widgets.text("silver_database", "", "2. Silver Database")
 dbutils.widgets.dropdown("continuous", "False", ["True", "False"], "3. Run Continuously")
 dbutils.widgets.text("preset_file", "", "4. Preset File")
 dbutils.widgets.text("checkpoints_location", "", "5. Checkpoints Location")
+dbutils.widgets.text("quarantine_catalog", "", "6. Quarantine Catalog (blank = sailfish)")
+dbutils.widgets.text("quarantine_database", "", "7. Quarantine Database (blank = data_ops)")
+dbutils.widgets.text("quarantine_table", "", "8. Quarantine Table (blank = quarantine)")
 
 # COMMAND ----------
 
@@ -35,8 +38,8 @@ if silver_database == "":
 
 from typing import Dict, Any
 
-from dsl import load_config_file, make_silver_table
-from utils import sanitize_string_for_flow_name
+from dsl import load_config_file, make_silver_table, is_quarantine, make_quarantine_table
+from utils import sanitize_string_for_flow_name, get_quarantine_table_name
 
 # COMMAND ----------
 
@@ -78,6 +81,17 @@ def create_silver_table(tr_conf: Dict[str, Any]):
             raise Exception(f"Silver table '{tr_name}' requires either a fully qualified 'input: catalog.database.table' path, or 'bronze_database' parameter must be provided.")
         bronze_input = bronze_table_name
     
+    if is_quarantine(tr_conf):
+        # Record-contract rejects: append to the ONE shared quarantine table (created by
+        # notebooks/guardrails/quarantine_setup.py), not a per-preset silver table. Gold can't read it.
+        qdf = make_quarantine_table(bronze_input, tr_conf, config_data["name"])
+        qwriter = qdf.writeStream \
+            .option("checkpointLocation", f"{checkpoints_location}/quarantine-{sanitize_string_for_flow_name(tr_name)}") \
+            .queryName(f"quarantine-{sanitize_string_for_flow_name(tr_name)}")
+        if not is_continuous:
+            qwriter = qwriter.trigger(availableNow=True)
+        return qwriter.toTable(get_quarantine_table_name(catalog=dbutils.widgets.get("quarantine_catalog"), database=dbutils.widgets.get("quarantine_database"), table=dbutils.widgets.get("quarantine_table")))
+
     df = make_silver_table(bronze_input, tr_conf)
     writer = df.writeStream \
         .option("checkpointLocation", f"{checkpoints_location}/silver-{sanitize_string_for_flow_name(tr_name)}") \

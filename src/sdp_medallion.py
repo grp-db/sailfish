@@ -14,8 +14,8 @@ from pyspark.sql.types import StringType
 from pyspark.sql import DataFrame, SparkSession, Column
 from typing import Optional, Dict, Any, List, Union
 
-from utils import get_qualified_table_name, sanitize_string_for_flow_name, get_ocsf_sink, substitute_secrets
-from dsl import load_config_file, read_bronze_stream, make_silver_table, make_gold_table, expand_inputs
+from utils import get_qualified_table_name, sanitize_string_for_flow_name, get_ocsf_sink, substitute_secrets, get_quarantine_table_name
+from dsl import load_config_file, read_bronze_stream, make_silver_table, make_gold_table, expand_inputs, is_quarantine, make_quarantine_table
 
 config_file = spark.conf.get("dsl_lite.config_file", "")
 config_data = load_config_file(config_file)
@@ -71,7 +71,25 @@ else:
 
 if not skip_silver:
     # silver layer
+    quarantine_sink = []   # created on first use: one shared Delta sink per pipeline
+
+    def create_quarantine_flow(tr_conf: Dict[str, Any]):
+        # Record-contract rejects go to the ONE shared quarantine table (like gold's shared OCSF
+        # tables), not to a per-preset silver table. Not added to silver_tables: gold can't read it.
+        tr_name = tr_conf.get("name") or config_data["name"]
+        if not quarantine_sink:
+            quarantine_sink.append("sailfish_quarantine")
+            sdp.create_sink(quarantine_sink[0], "delta", {"tableName": get_quarantine_table_name(spark)})
+        input_table = tr_conf.get("input")
+        bronze_input = input_table if input_table and '.' in input_table else bronze_table_name
+
+        @sdp.append_flow(name=f"quarantine_{sanitize_string_for_flow_name(tr_name)}", target=quarantine_sink[0])
+        def quarantine_flow():
+            return make_quarantine_table(bronze_input, tr_conf, config_data["name"])
+
     def create_silver_table(tr_conf: Dict[str, Any]):
+        if is_quarantine(tr_conf):
+            return create_quarantine_flow(tr_conf)
         tr_name = tr_conf.get("name") or config_data["name"]
         tbl_name = get_qualified_table_name("silver", tr_name, spark)
         silver_tables[tr_name] = tbl_name
@@ -98,6 +116,8 @@ else:
     # Map existing Silver tables from YAML config
     # When skipping silver, we map by silver table name (not input field - that's for bronze reference)
     for tr_conf in sl_conf.get('transform', []):
+        if is_quarantine(tr_conf):
+            continue
         tr_name = tr_conf.get("name") or config_data["name"]
         # Use get_qualified_table_name (backward compatible)
         silver_tables[tr_name] = get_qualified_table_name("silver", tr_name, spark)

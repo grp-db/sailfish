@@ -98,7 +98,7 @@ There are **13 checks**, each a view returning one row (`findings`, `detail`). T
 
 | View | Fires when | Baseline |
 |---|---|---|
-| `alert_quarantine_rows` | any rows landed in a `*_quarantine` table (failed the preset's [record contract](schema-guardrails.md)); detail shows rows, share of bronze, content kind and a sample file | current (24 h) |
+| `alert_quarantine_rows` | any rows landed in the shared quarantine table (`sailfish.data_ops.quarantine` by default) (failed the preset's [record contract](schema-guardrails.md)); detail shows rows, share of bronze, content kind and a sample file | current (24 h) |
 | `alert_bronze_new_file_shape` | a (dir, name, ext) shape appears that the table/sourcetype hasn't seen | 30 d |
 | `alert_bronze_new_content_kind` | a new content kind appears (e.g. `json_in_csv`) | 30 d |
 | `alert_bronze_new_keys` | new top-level keys in ≥ 10 rows (sampled counts are scaled back up by `key_sample_fraction`) | 30 d |
@@ -112,7 +112,7 @@ There are **13 checks**, each a view returning one row (`findings`, `detail`). T
 | `alert_gold_new_class_uid` | a `log_name` writes a new `class_uid` to a gold table (wrong target class) | 30 d |
 | `alert_gold_new_log_version` | a new `metadata.log_version` appears (informational: confirms a deploy) | 30 d |
 
-Quarantine tables (`*_quarantine`, a silver-layer table with `preserve: true`) are discovered automatically whenever silver is monitored. They're profiled for row count, content kind and sample file only, and left out of the volume check (a quarantine emptying out is good news, not a silent feed).
+The shared quarantine table ([Schema Guardrails](schema-guardrails.md); matched by name `quarantine`, or any legacy `*_quarantine` table) is discovered automatically whenever silver is monitored. It's profiled for row count, content kind and sample file only, and left out of the volume check (a quarantine emptying out is good news, not a silent feed). `bundles/guardrails/` already alerts on it on its own; this check is the same signal inside the drift monitor's Pollution group.
 
 "Never seen before" checks skip groups with no baseline, so a brand-new pipeline doesn't fire on its first day. Thresholds default to `THRESHOLDS` in `notebooks/monitoring/drift_lib.py`; override any of them without editing code through the bundle variable `thresholds` (JSON, e.g. `--var 'thresholds={"silence_hours": 12, "min_new_key_rows": 50}'`). Views are recreated each run, so a change takes effect on the next run.
 

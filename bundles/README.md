@@ -13,6 +13,9 @@ bundles/
     aws/vpc_flowlogs/
   customers/                 ← customer-private bundles
     <source>/<source_type>/
+  dashboards/                ← the six OCSF dashboards (one per workspace)
+  guardrails/                ← shared quarantine table + alert (one per workspace)
+  monitoring/                ← drift monitor, experimental (one per workspace)
   templates/                 ← starting scaffolds for new bundles
 ```
 
@@ -151,12 +154,13 @@ All paths below are under `bundles/examples/`.
 | `zeek/conn` | `zeek_conn_sdp` | `zeek_conn_sss` | network_activity |
 | `aws/vpc_flowlogs` | `aws_vpc_flowlogs_sdp` | `aws_vpc_flowlogs_sss` | network_activity |
 
-Two lakehouse-wide bundles sit outside `examples/`, one per workspace rather than one per pipeline:
+Three lakehouse-wide bundles sit outside `examples/`, one per workspace rather than one per pipeline:
 
 | Path | Deploys |
 |---|---|
-| `monitoring/` | drift monitor (SDP pipeline or SSS job), 4 grouped SQL alerts (pollution / parse quality / flow / info), and the drift monitoring dashboard ([guide](../docs/sailfish_features/drift-monitoring.md)) |
+| `monitoring/` | *(experimental)* drift monitor (SDP pipeline or SSS job), 4 grouped SQL alerts (pollution / parse quality / flow / info), and the drift monitoring dashboard ([guide](../docs/sailfish_features/drift-monitoring.md)) |
 | `dashboards/` | the six OCSF security dashboards from `notebooks/sql_dashboards/`, pointed at your gold tables by `gold_catalog` / `gold_database` (default `sailfish` / `ocsf`) |
+| `guardrails/` | the shared quarantine table (rows that failed any preset's record contract), one SQL alert on it, and a daily setup & retention job ([guide](#guardrails-quarantine-alert)) |
 
 ---
 
@@ -222,7 +226,34 @@ databricks bundle summary  -t dev                                   # prints the
 ### Finding and removing the dashboards
 
 - **Find:** `databricks bundle summary -t <target>` lists each dashboard with its URL. In the UI they're under **Dashboards**, named `Sailfish - …`; `dev` deployments carry a `[dev …]` prefix.
-- **Remove:** `databricks bundle destroy -t <target>` in that bundle's folder removes only that bundle's dashboards (and, for `bundles/monitoring`, its pipeline/job and alerts). Tables are never dropped.
+- **Remove:** `databricks bundle destroy -t <target>` in that bundle's folder removes only that bundle's dashboards and jobs (the refresh job for `bundles/dashboards`; the pipeline/job and alerts for `bundles/monitoring`). Tables are never dropped.
+
+---
+
+## Guardrails (quarantine alert)
+
+Presets with a [record contract](../docs/sailfish_features/schema-guardrails.md) send the rows that fail it (a silver transform with `quarantine: true`) to **one shared quarantine table**, the same way gold flows append to the shared OCSF tables. `bundles/guardrails/` creates that table and alerts when it receives rows. Deploy it once per workspace, **before** the first preset with a quarantine transform, because pipelines append to an existing table.
+
+| Variable | Required | Default | Set it to |
+|---|---|---|---|
+| `warehouse_id` | yes | none | the warehouse the alert runs on |
+| `alert_email` | yes | none | who gets the alert and job-failure emails |
+| `quarantine_catalog` / `quarantine_database` / `quarantine_table` | no | `sailfish` / `data_ops` / `quarantine` | where the shared table lives; keep equal to the pipeline bundles' variables of the same names |
+| `lookback_hours` | no | `24` | how recent a quarantined row must be to keep the alert triggered |
+| `retention_days` | no | `30` | delete quarantined rows older than this; `0` keeps everything |
+
+```bash
+cd bundles/guardrails
+databricks bundle validate -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+databricks bundle deploy   -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+databricks bundle run sailfish_guardrails_setup -t dev     # creates the table + alert view
+```
+
+- **What it deploys:** the job **Sailfish - Guardrails (quarantine setup & retention)**, daily at 03:00 UTC. It creates or upgrades the table from the engine's column list, rebuilds the `<table>_alert` view and applies retention. It also deploys the alert **Sailfish guardrails — rows failed a record contract (quarantined)**, evaluated at :10 past the hour against that view. Nothing runs per preset.
+- **Permissions:** each pipeline with a quarantine transform needs `USE CATALOG` / `USE SCHEMA` and `MODIFY` + `SELECT` on the table, like gold. The setup job needs `CREATE SCHEMA` / `CREATE TABLE` the first time.
+- **Paused targets:** in `dev` / `stg` the job and the alert deploy paused. Run the job once by hand, then unpause both together.
+- **Triage:** `SELECT * FROM sailfish.data_ops.quarantine WHERE preset = '<name>' ORDER BY quarantined_time DESC` shows every rejected row with its source file, payload and bronze metadata.
+- Full details, including what the alert can't see: [Alerting on quarantine](../docs/sailfish_features/schema-guardrails.md#alerting-on-quarantine).
 
 ---
 
@@ -242,6 +273,9 @@ Each bundle's `databricks.yml` defines the same set of variables. All root-level
 | `bronze_database` | varies | SDP + SSS | Bronze schema (e.g. `cisco`, `github`) |
 | `silver_database` | varies | SDP + SSS | Silver schema (e.g. `cisco`, `github`) |
 | `gold_database` | `"ocsf"` | SDP + SSS | Gold (OCSF) schema |
+| `quarantine_catalog` | `"sailfish"` | SDP + SSS | Catalog of the shared quarantine table that `quarantine: true` silver transforms append to ([Guardrails](#guardrails-quarantine-alert)) |
+| `quarantine_database` | `"data_ops"` | SDP + SSS | Schema of the shared quarantine table |
+| `quarantine_table` | `"quarantine"` | SDP + SSS | Name of the shared quarantine table. Keep all three equal to `bundles/guardrails`' |
 | `sss_checkpoints_base` | placeholder | SSS only | Base Volume path for streaming checkpoints |
 | `spark_version` | `"16.4.x-scala2.12"` | SSS only | DBR version for classic job clusters |
 | `node_type_id` | `"i3.xlarge"` | SSS only | AWS default — Azure: `Standard_D4ds_v5`, GCP: `n2-highmem-4` |
