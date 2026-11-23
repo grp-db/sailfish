@@ -1,0 +1,73 @@
+# Sailfish schema guardrails — quarantine alert.
+#
+#   job   sailfish_guardrails_views: notebooks/guardrails/quarantine_views.py rediscovers every
+#         *_quarantine table (system.information_schema only, no data scanned) and recreates the
+#         guardrails_* views in <ops_catalog>.<ops_schema_name>. Run it once after the first deploy:
+#         the alert reads a view it creates.
+#   alert sailfish_guardrails_quarantine: fires when any row failed a preset's record contract in the
+#         last lookback_hours. The query reads the quarantine tables at evaluation time (they're
+#         normally empty), so the alert is current even between job runs. It notifies once per
+#         incident (retrigger_seconds: 0) and again when it clears (notify_on_ok).
+#
+# Pause state: the job follows each target's trigger_pause_status preset; the alert follows
+# alert_pause_status. Both are paused in dev/stg and live in prd.
+
+resources:
+  jobs:
+    sailfish_guardrails_views:
+      name: "[${bundle.target}] Sailfish - Guardrails (quarantine views)"
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+
+      # Picks up new quarantine tables. Hourly is plenty: the views read live data when queried.
+      schedule:
+        quartz_cron_expression: ${var.views_cron}
+        timezone_id: "UTC"
+
+      tasks:
+        - task_key: quarantine_views
+          description: "Discover *_quarantine tables and recreate the guardrails views."
+          notebook_task:
+            notebook_path: "${var.repo_path}/notebooks/guardrails/quarantine_views.py"
+            base_parameters:
+              catalogs:            "${var.catalogs}"
+              ops_schema:          "${var.ops_catalog}.${var.ops_schema_name}"
+              exclude_table_regex: "${var.exclude_table_regex}"
+              lookback_hours:      "${var.lookback_hours}"
+              min_tables:          "${var.min_tables}"
+          # Serverless by default (no cluster spec).
+
+      # A failed run means new quarantine tables aren't being picked up. Say so.
+      email_notifications:
+        on_failure:
+          - ${var.alert_email}
+
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+
+  alerts:
+    sailfish_guardrails_quarantine:
+      display_name: "[${bundle.target}] Sailfish guardrails — rows failed a record contract (quarantined)"
+      warehouse_id: ${var.warehouse_id}
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.guardrails_alert_quarantine"
+      schedule:
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+        pause_status: ${var.alert_pause_status}
+      evaluation:
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish guardrails: quarantined rows"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"

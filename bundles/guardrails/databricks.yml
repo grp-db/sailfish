@@ -1,0 +1,135 @@
+# Sailfish — Schema Guardrails Bundle (lakehouse-wide)
+#
+# Alerts when rows fail a preset's record contract and land in a <name>_quarantine table
+# (docs/sailfish_features/schema-guardrails.md). One per workspace, not one per pipeline:
+#   - a job that discovers every *_quarantine table and recreates the guardrails_* views
+#     (notebooks/guardrails/quarantine_views.py; reads system.information_schema only)
+#   - one SQL alert on those views, emailing alert_email
+# Nothing runs per table, so it costs the same with 5 presets or 500.
+#
+# Quick start (or set the variables under the target below, needed for the workspace Deploy button):
+#   cd bundles/guardrails
+#   databricks bundle validate -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+#   databricks bundle deploy   -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+#   databricks bundle run sailfish_guardrails_views -t dev     # first run creates the views
+#
+# The run identity (a service principal is recommended in prd) needs SELECT on the quarantine tables,
+# read on system.information_schema, and USE / CREATE on the ops schema. The alert runs as its owner
+# (the deploying identity), which needs SELECT on the views.
+
+bundle:
+  name: sailfish_guardrails
+  engine: direct
+
+include:
+  - resources/guardrails.yml
+
+# This bundle lives at bundles/guardrails/ — two `..` segments up to the repo root.
+sync:
+  paths:
+    - .
+    - ../../notebooks/guardrails
+
+variables:
+  repo_path:
+    description: "Workspace path where the bundle synced the repo files."
+    default: "${workspace.file_path}"
+
+  catalogs:
+    description: "Comma-separated catalogs holding Sailfish silver / quarantine tables. Blank = every catalog the run identity can see."
+    default: ""
+
+  ops_catalog:
+    description: "Catalog for the guardrails views."
+    default: "sailfish"
+
+  ops_schema_name:
+    description: "Schema (in ops_catalog) for the guardrails views (created by the job if missing)."
+    default: "ops"
+
+  exclude_table_regex:
+    description: "Skip quarantine tables whose catalog.schema.table matches (e.g. sandboxes). Blank = none."
+    default: ""
+
+  lookback_hours:
+    description: "How far back the alert looks. It stays triggered while any quarantined row is this recent, and clears (with an OK email) once none is."
+    default: "24"
+
+  min_tables:
+    description: "Fail the job when fewer quarantine tables are found (missing grants or a misspelled catalog would otherwise watch nothing). Set 0 if no preset has a record contract yet."
+    default: "1"
+
+  warehouse_id:
+    description: "SQL warehouse ID the alert runs on (serverless or pro)."
+    # no default: required — pass --var or set per target
+
+  alert_email:
+    description: "Email address (user or group) for the alert and for job failures."
+    # no default: required — pass --var or set per target
+
+  views_cron:
+    description: "Quartz cron for the job that picks up new quarantine tables."
+    default: "0 0 * * * ?"      # top of every hour
+
+  alert_cron:
+    description: "Quartz cron for alert evaluation."
+    default: "0 10 * * * ?"     # 10 past every hour
+
+  alert_pause_status:
+    description: "PAUSED / UNPAUSED for the alert schedule. Keep it in step with the job."
+    default: "UNPAUSED"
+
+targets:
+
+  dev:
+    default: true
+    mode: development
+    workspace:
+      host: ""
+      profile: DEFAULT
+    presets:
+      trigger_pause_status: PAUSED      # job paused
+    variables:
+      # Uncomment and fill in (or pass --var). warehouse_id / alert_email are required.
+      # warehouse_id: ""                # required
+      # alert_email: ""                 # required
+      # catalogs: ""                    # catalogs to scan; blank = all visible
+      # ops_catalog: ""                 # optional (default sailfish)
+      # Per-user ops schema in dev, like the pipeline bundles:
+      ops_schema_name: "${workspace.current_user.short_name}"
+      alert_pause_status: PAUSED
+
+  stg:
+    mode: production
+    workspace:
+      host: ""
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # run_as:
+    #   service_principal_name: ""
+    presets:
+      trigger_pause_status: PAUSED      # run on demand; set UNPAUSED to alert in stg
+    variables:
+      # Uncomment and fill in per environment (or pass --var). warehouse_id / alert_email are required.
+      # warehouse_id: ""                # required
+      # alert_email: ""                 # required
+      # catalogs: ""                    # catalogs to scan; blank = all visible
+      # ops_catalog: ""                 # optional (default sailfish)
+      # ops_schema_name: ""             # optional (default ops)
+      alert_pause_status: PAUSED        # unpause together with the job
+
+  prd:
+    mode: production
+    workspace:
+      host: ""
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # run_as:
+    #   service_principal_name: ""      # recommended: needs SELECT on every quarantine table
+    presets:
+      trigger_pause_status: UNPAUSED
+    # Uncomment and fill in per environment (or pass --var). warehouse_id / alert_email are required.
+    # variables:
+    #   warehouse_id: ""                # required
+    #   alert_email: ""                 # required
+    #   catalogs: ""                    # catalogs to scan; blank = all visible
+    #   ops_catalog: ""                 # optional (default sailfish)
+    #   ops_schema_name: ""             # optional (default ops)

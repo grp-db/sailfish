@@ -260,6 +260,21 @@ event types and you just need different OCSF classifications.
 
 ---
 
+## Record Contracts and Quarantine (mixed deliveries)
+
+Feeds you don't control get other formats and log types delivered into the same path, and VARIANT
+bronze absorbs them silently (a CSV line read by the JSON reader becomes `data = 2`, in every parser
+mode). Every such preset needs a **record contract** in the main silver `filter`
+(`coalesce(<contract>, false)`) and a `<name>_quarantine` transform (`NOT coalesce(<contract>, false)`,
+`preserve: true`, no `fields`). For JSON the contract requires the log type's keys, never just
+`data IS NOT NULL`.
+
+Full pattern, verified reader behavior, ready-to-paste contracts per format (JSON, CSV with/without
+header, Avro, text/syslog), sorting a mixed feed, and operating the quarantine:
+**[10-schema-guardrails.md](10-schema-guardrails.md)**.
+
+---
+
 ## Preserving Unreferenced Columns
 
 ```yaml

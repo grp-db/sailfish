@@ -7,7 +7,9 @@ Checks:
   - autoloader has at least one input path
   - bronze.name is set and not a placeholder
   - bronze.preTransform contains a `time` column
-  - silver.transform entries each have a name and at least one field
+  - silver.transform entries each have a name and at least one field (or `preserve: true`, e.g. a quarantine)
+  - record contract + quarantine: a `<name>_quarantine` transform sets `preserve: true` and its filter is
+    exactly `NOT coalesce(<contract>, false)` for each sibling transform's `coalesce(<contract>, false)`
   - silver transform names match their bronze input (naming convention)
   - gold entries each have: name, input, fields (explicit `gold: []` = bronze/silver-only, allowed)
   - gold input names reference a defined silver table
@@ -18,6 +20,9 @@ Checks:
   - every SQL expression / filter is well formed: balanced quotes and parentheses,
     CASE..END and WHEN..THEN pairs, no empty CASE branch, no trailing comma before ')'
   - No un-replaced <placeholder> values remain
+
+Also prints, without failing, which presets have no `<name>_quarantine` transform: they have no
+record contract, so nothing they reject is kept or alerted on (docs/sailfish_features/schema-guardrails.md).
 
 Usage:
     # Validate a single preset:
@@ -55,6 +60,40 @@ def warn(msg: str) -> str:
 
 # Informational messages — printed, but do not fail the preset.
 NOTE_PREFIX = "  ℹ  "
+
+
+def _preserves(t: dict) -> bool:
+    return bool(((t.get("utils") or {}).get("unreferencedColumns") or {}).get("preserve"))
+
+
+def _coalesce_calls(expr) -> list:
+    """Top-level `coalesce(<x>, false)` calls in a filter, as [(negated, x)], whitespace-normalized.
+    Calls nested inside another call's arguments (e.g. a COALESCE inside the contract) are skipped."""
+    import re
+    s = re.sub(r"\s+", " ", str(expr or "")).strip()
+    low, out, i = s.lower(), [], 0
+    while True:
+        j = low.find("coalesce(", i)
+        if j < 0:
+            return out
+        depth, quote, k = 0, None, len(s)
+        for k in range(j + len("coalesce"), len(s)):
+            ch = s[k]
+            if quote:
+                if ch == quote:
+                    quote = None
+            elif ch in "'\"":
+                quote = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+        m = re.match(r"(?s)^(.*),\s*false\s*$", s[j + len("coalesce("):k], re.I)
+        if m:
+            out.append((bool(re.search(r"(?i)\bnot\s*$", s[:j])), m.group(1).strip()))
+        i = k + 1
 
 
 def sql_shape_errors(expr) -> list[str]:
@@ -245,7 +284,37 @@ def validate_preset(path: Path) -> list[str]:
             silver_table_names.add(t_name)
         fields = t.get("fields", [])
         if not fields:
-            errors.append(f"  ⚠  silver.transform '{t_name}': no fields defined (is preserve unreferencedColumns sufficient?)")
+            if _preserves(t):
+                errors.append(f"{NOTE_PREFIX}silver.transform '{t_name}': no fields — keeps the bronze columns as is "
+                              f"(preserve: true), e.g. a quarantine")
+            else:
+                errors.append(f"  ✗  silver.transform '{t_name}': no fields and no utils.unreferencedColumns.preserve: "
+                              f"true — the table would hold only dsl_id")
+
+    # ── record contract + quarantine ─────────────────────────────────────────
+    # The quarantine must reject exactly what the silver contracts accept: a hand-copied contract that
+    # drifts drops rows from both tables (or sends them to both), with no error anywhere.
+    own_contracts = {}   # silver transform -> its own contract (first non-negated coalesce(<x>, false))
+    for t in transforms:
+        if isinstance(t, dict) and not str(t.get("name") or "").endswith("_quarantine"):
+            positive = [x for negated, x in _coalesce_calls(t.get("filter")) if not negated]
+            if positive:
+                own_contracts[t.get("name")] = positive[0]
+    for t in transforms:
+        if not isinstance(t, dict) or not str(t.get("name") or "").endswith("_quarantine"):
+            continue
+        q_name = t.get("name")
+        if not _preserves(t):
+            errors.append(f"  ✗  silver.transform '{q_name}': a quarantine must set "
+                          f"utils.unreferencedColumns.preserve: true (keeps every rejected row whole)")
+        calls = _coalesce_calls(t.get("filter"))
+        if not calls or not all(negated for negated, _ in calls):
+            errors.append(f"  ✗  silver.transform '{q_name}': filter must be NOT coalesce(<contract>, false), "
+                          f"one per contract joined with AND")
+        elif {x for _, x in calls} != set(own_contracts.values()):
+            errors.append(f"  ✗  silver.transform '{q_name}': its NOT coalesce(...) contracts must match the "
+                          f"coalesce(<contract>, false) filters of the other silver transforms exactly "
+                          f"(defined: {', '.join(sorted(own_contracts)) or 'none'})")
 
     # ── gold ─────────────────────────────────────────────────────────────────
     # An explicit `gold: []` opts out of gold (bronze/silver-only presets, e.g. transport
@@ -360,9 +429,23 @@ def validate_preset(path: Path) -> list[str]:
     return errors
 
 
+def has_quarantine(path: Path) -> bool:
+    """True when the preset has a silver `<name>_quarantine` transform (unparseable YAML counts as True:
+    validate_preset already reports it)."""
+    try:
+        doc = yaml.safe_load(path.read_text()) or {}
+    except Exception:
+        return True
+    silver = doc.get("silver") if isinstance(doc, dict) else None
+    transforms = (silver or {}).get("transform") if isinstance(silver, dict) else None
+    return any(isinstance(t, dict) and str(t.get("name") or "").endswith("_quarantine")
+               for t in (transforms or []))
+
+
 def main(paths: list[Path]) -> int:
     total = 0
     failed = 0
+    no_contract = []
 
     for path in paths:
         total += 1
@@ -374,6 +457,8 @@ def main(paths: list[Path]) -> int:
         except ValueError:
             rel = path
         errors = validate_preset(path)
+        if not has_quarantine(path):
+            no_contract.append(rel)
         if any(not e.startswith(NOTE_PREFIX) for e in errors):
             failed += 1
             print(f"\n❌  {rel}")
@@ -385,6 +470,12 @@ def main(paths: list[Path]) -> int:
                 print(e)
 
     print(f"\n{'─' * 50}")
+    if no_contract:
+        print(f"Note: {len(no_contract)} of {total} preset(s) have no record contract + quarantine "
+              f"(a silver `<name>_quarantine` transform). Rows they reject aren't kept or alerted on; "
+              f"add one for feeds you don't control (docs/sailfish_features/schema-guardrails.md):")
+        for rel in no_contract:
+            print(f"  - {rel}")
     print(f"Checked {total} preset(s) — {total - failed} passed, {failed} failed.")
     return 1 if failed else 0
 

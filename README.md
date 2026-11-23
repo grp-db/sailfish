@@ -20,6 +20,8 @@
 > **⚙️ Customizing a deployment? → [Advanced Configuration guide](docs/sailfish_features/advanced-configuration.md)** — skipping layers, per-table catalog/database routing, fully qualified table paths, SSS job setup, and schema maintenance.
 >
 > **🔁 Resetting or reprocessing a pipeline? → [Checkpoint Management guide](docs/sailfish_features/checkpoint-management.md)** — resets, broken-stream recovery, pipeline moves/splits, and reprocessing history without losing data or duplicating gold rows.
+>
+> **🥅 Keeping data pollution out of silver and gold? → [Schema Guardrails guide](docs/sailfish_features/schema-guardrails.md)** — per-preset record contracts and quarantine tables that stop other formats, other log types, and mis-parsed rows (from feeds with no data contract) at the bronze → silver hop, ready-made contracts for JSON, CSV, Avro, and syslog, and one lakehouse-wide SQL alert on quarantined rows.
 
 ---
 
@@ -64,6 +66,7 @@ sailfish/
 │   ├── examples/     #   reference bundles
 │   ├── customers/    #   customer-private bundles
 │   ├── dashboards/   #   the six OCSF dashboards
+│   ├── guardrails/   #   quarantine alert (record-contract failures, lakehouse-wide)
 │   └── templates/    #   scaffold for new bundles
 ├── notebooks/        # Databricks notebooks
 │   ├── ddl/          #   OCSF gold table creation + customer DDL extensions
@@ -72,6 +75,7 @@ sailfish/
 │   ├── genie/        #   Genie Agent preset mapping & authoring (no coding agent)
 │   ├── profiler/     #   schema diff, data profile, OCSF coverage
 │   ├── delta_lake/   #   Delta Lake maintenance utilities (ALTER TABLE, DDL backfill)
+│   ├── guardrails/   #   quarantine views behind the guardrails alert
 │   ├── sql_queries/  #   OCSF detection & hunting queries (auth, network, IAM, findings, threat)
 │   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes
 ├── ocsf/             # OCSF field templates (25 event classes + base_event + extensions)

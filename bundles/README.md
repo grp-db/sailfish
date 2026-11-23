@@ -13,6 +13,8 @@ bundles/
     aws/vpc_flowlogs/
   customers/                 ← customer-private bundles
     <source>/<source_type>/
+  dashboards/                ← the six OCSF dashboards (one per workspace)
+  guardrails/                ← quarantine alert (one per workspace)
   templates/                 ← starting scaffolds for new bundles
 ```
 
@@ -151,11 +153,12 @@ All paths below are under `bundles/examples/`.
 | `zeek/conn` | `zeek_conn_sdp` | `zeek_conn_sss` | network_activity |
 | `aws/vpc_flowlogs` | `aws_vpc_flowlogs_sdp` | `aws_vpc_flowlogs_sss` | network_activity |
 
-One lakehouse-wide bundle sits outside `examples/`, one per workspace rather than one per pipeline:
+Two lakehouse-wide bundles sit outside `examples/`, one per workspace rather than one per pipeline:
 
 | Path | Deploys |
 |---|---|
 | `dashboards/` | the six OCSF security dashboards from `notebooks/sql_dashboards/`, pointed at your gold tables by `gold_catalog` / `gold_database` (default `sailfish` / `ocsf`) |
+| `guardrails/` | one SQL alert on rows that failed a preset's record contract, across every `*_quarantine` table, plus the hourly job that keeps its views current ([guide](#guardrails-quarantine-alert)) |
 
 ---
 
@@ -192,6 +195,33 @@ The bundle deploys the six dashboards plus one job, **Sailfish - OCSF Dashboards
 
 - **Find:** `databricks bundle summary -t <target>` lists each dashboard with its URL. In the UI they're under **Dashboards**, named `Sailfish - …`; `dev` deployments carry a `[dev …]` prefix.
 - **Remove:** `databricks bundle destroy -t <target>` in that bundle's folder removes the dashboards and the refresh job. Tables are never dropped.
+
+---
+
+## Guardrails (quarantine alert)
+
+Presets with a [record contract](../docs/sailfish_features/schema-guardrails.md) send rows that fail it to a `<name>_quarantine` table instead of silver and gold. `bundles/guardrails/` alerts when any of those tables receives rows. It's one alert for the whole lakehouse, and it picks up new quarantine tables automatically.
+
+| Variable | Required | Default | Set it to |
+|---|---|---|---|
+| `warehouse_id` | yes | none | the warehouse the alert runs on |
+| `alert_email` | yes | none | who gets the alert and job-failure emails |
+| `catalogs` | no | all visible | catalogs holding your Sailfish silver / quarantine tables |
+| `ops_catalog` / `ops_schema_name` | no | `sailfish` / `ops` (per user in `dev`) | where the `guardrails_*` views live |
+| `lookback_hours` | no | `24` | how recent a quarantined row must be to keep the alert triggered |
+| `min_tables` | no | `1` | the job fails if it finds fewer quarantine tables (catches missing grants); `0` until your first contract ships |
+
+```bash
+cd bundles/guardrails
+databricks bundle validate -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+databricks bundle deploy   -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+databricks bundle run sailfish_guardrails_views -t dev     # first run creates the views the alert reads
+```
+
+- **What it deploys:** the job **Sailfish - Guardrails (quarantine views)**, hourly, and the alert **Sailfish guardrails — rows failed a record contract (quarantined)**, evaluated at :10 past the hour. The job reads only `system.information_schema` and recreates three views; the alert's query reads the quarantine tables, which are normally empty. Nothing runs per table.
+- **Paused targets:** in `dev` / `stg` the job and the alert deploy paused. Unpause both together.
+- **Triage:** `SELECT * FROM <ops>.guardrails_quarantine_recent` lists every recent rejected row with its source file, content kind and a payload sample. `guardrails_contract_coverage` shows which `*_silver` tables have no quarantine yet.
+- Full details, including what the alert can't see: [Alerting on quarantine](../docs/sailfish_features/schema-guardrails.md#alerting-on-quarantine).
 
 ---
 
