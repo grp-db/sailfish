@@ -294,19 +294,6 @@
       ]
     },
     {
-      "name": "3c66a141",
-      "displayName": "auth-by-hour",
-      "queryLines": [
-        "SELECT\n",
-        "    HOUR(time) as hour_of_day,\n",
-        "    COUNT(*) as total_events,\n",
-        "    COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failure_count\n",
-        "  FROM authentication\n",
-        " WHERE time >= add_months(current_date(), -24) GROUP BY HOUR(time)\n",
-        "  ORDER BY hour_of_day"
-      ]
-    },
-    {
       "name": "0498dc8e",
       "displayName": "auth-detail",
       "queryLines": [
@@ -487,7 +474,7 @@
     },
     {
       "name": "c56ac500",
-      "displayName": "account-changes-by-type",
+      "displayName": "top-change-actors",
       "queryLines": [
         "SELECT COALESCE(actor_name, 'Unknown') as actor_name, COUNT(*) as change_count\n",
         "FROM (\n",
@@ -593,7 +580,7 @@
     },
     {
       "name": "525e5758",
-      "displayName": "ssh-top-src-ips",
+      "displayName": "ssh-activity-by-status-hourly",
       "queryLines": [
         "SELECT\n",
         "  DATE_TRUNC('HOUR', time) as event_hour,\n",
@@ -804,20 +791,6 @@
             }
           }
         }
-      ]
-    },
-    {
-      "name": "e07b7e6b",
-      "displayName": "severity-values",
-      "queryLines": [
-        "SELECT DISTINCT severity FROM authentication WHERE severity IS NOT NULL ORDER BY severity"
-      ]
-    },
-    {
-      "name": "5dd9411b",
-      "displayName": "status-values",
-      "queryLines": [
-        "SELECT DISTINCT status FROM authentication WHERE status IS NOT NULL ORDER BY status"
       ]
     },
     {

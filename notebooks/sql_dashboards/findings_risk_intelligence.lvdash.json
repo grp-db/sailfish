@@ -295,49 +295,6 @@
       ]
     },
     {
-      "name": "vuln-sev",
-      "displayName": "Vulnerability by Severity",
-      "queryLines": [
-        "\n",
-        "SELECT severity, COUNT(*) as cnt\n",
-        "FROM vulnerability_finding\n",
-        "WHERE time BETWEEN :tr_start AND :tr_end\n",
-        "GROUP BY 1 ORDER BY cnt DESC"
-      ],
-      "parameters": [
-        {
-          "displayName": "From",
-          "keyword": "tr_start",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now-1d"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "displayName": "To",
-          "keyword": "tr_end",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now/d"
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "vuln-status",
       "displayName": "Vulnerability by Status",
       "queryLines": [
@@ -1826,19 +1783,6 @@
                   ],
                   "disaggregated": false
                 }
-              },
-              {
-                "name": "qry-vf-filter-sev-vuln-sev",
-                "query": {
-                  "datasetName": "vuln-sev",
-                  "fields": [
-                    {
-                      "name": "severity",
-                      "expression": "`severity`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
               }
             ],
             "spec": {
@@ -1860,11 +1804,6 @@
                     "fieldName": "severity",
                     "displayName": "Severity",
                     "queryName": "qry-vf-filter-sev-3ee2c012"
-                  },
-                  {
-                    "fieldName": "severity",
-                    "displayName": "Severity",
-                    "queryName": "qry-vf-filter-sev-vuln-sev"
                   }
                 ]
               },
@@ -2302,19 +2241,6 @@
                   ],
                   "disaggregated": false
                 }
-              },
-              {
-                "name": "qry-vul-srch-severity-vuln-sev",
-                "query": {
-                  "datasetName": "vuln-sev",
-                  "fields": [
-                    {
-                      "name": "severity",
-                      "expression": "`severity`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
               }
             ],
             "spec": {
@@ -2336,11 +2262,6 @@
                     "fieldName": "severity",
                     "displayName": "Severity",
                     "queryName": "qry-vul-srch-severity-3ee2c012"
-                  },
-                  {
-                    "fieldName": "severity",
-                    "displayName": "Severity",
-                    "queryName": "qry-vul-srch-severity-vuln-sev"
                   }
                 ]
               },
@@ -2549,19 +2470,6 @@
                 }
               },
               {
-                "name": "tr_start_vuln-sev",
-                "query": {
-                  "datasetName": "vuln-sev",
-                  "parameters": [
-                    {
-                      "name": "tr_start",
-                      "keyword": "tr_start"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
                 "name": "tr_start_3ee2c012",
                 "query": {
                   "datasetName": "3ee2c012",
@@ -2621,10 +2529,6 @@
                   {
                     "parameterName": "tr_start",
                     "queryName": "tr_start_vuln-detail"
-                  },
-                  {
-                    "parameterName": "tr_start",
-                    "queryName": "tr_start_vuln-sev"
                   },
                   {
                     "parameterName": "tr_start",
@@ -2710,19 +2614,6 @@
                 }
               },
               {
-                "name": "tr_end_vuln-sev",
-                "query": {
-                  "datasetName": "vuln-sev",
-                  "parameters": [
-                    {
-                      "name": "tr_end",
-                      "keyword": "tr_end"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
                 "name": "tr_end_3ee2c012",
                 "query": {
                   "datasetName": "3ee2c012",
@@ -2782,10 +2673,6 @@
                   {
                     "parameterName": "tr_end",
                     "queryName": "tr_end_vuln-detail"
-                  },
-                  {
-                    "parameterName": "tr_end",
-                    "queryName": "tr_end_vuln-sev"
                   },
                   {
                     "parameterName": "tr_end",

@@ -615,94 +615,6 @@
       ]
     },
     {
-      "name": "http_methods",
-      "displayName": "HTTP Method Distribution",
-      "queryLines": [
-        "SELECT   COALESCE(http_request.http_method, 'Unknown') as http_method,   COUNT(*) as request_count FROM http_activity\n",
-        " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY http_request.http_method ORDER BY request_count DESC LIMIT 8"
-      ],
-      "parameters": [
-        {
-          "displayName": "From",
-          "keyword": "tr_start",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now-1d"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "displayName": "To",
-          "keyword": "tr_end",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now/d"
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "http_top_user_agents",
-      "displayName": "Top User Agents",
-      "queryLines": [
-        "SELECT\n",
-        "  COALESCE(http_request.url, 'Unknown') as url,\n",
-        "  COUNT(*) as total_requests,\n",
-        "  COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,\n",
-        "  ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3) as error_rate\n",
-        "FROM http_activity\n",
-        "WHERE time BETWEEN :tr_start AND :tr_end\n",
-        "  AND http_request.url IS NOT NULL\n",
-        "  AND http_response.code >= 400\n",
-        "GROUP BY http_request.url ORDER BY error_count DESC LIMIT 15"
-      ],
-      "parameters": [
-        {
-          "displayName": "From",
-          "keyword": "tr_start",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now-1d"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "displayName": "To",
-          "keyword": "tr_end",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now/d"
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "http_top_src",
       "displayName": "Top Source IPs by Requests",
       "queryLines": [
@@ -879,90 +791,6 @@
       "displayName": "IP Assignment History",
       "queryLines": [
         "\n SELECT\n   COALESCE(src_endpoint.hostname, '')                                       AS hostname,\n   COALESCE(src_endpoint.ip, '')                                             AS assigned_ip,\n   COALESCE(src_endpoint.mac, '')                                            AS mac_address,\n   time                                                                       AS lease_start,\n   CASE WHEN lease_dur IS NOT NULL\n        THEN TIMESTAMPADD(SECOND, CAST(lease_dur AS BIGINT), time)\n        ELSE NULL END                                                         AS lease_end,\n   CASE WHEN is_renewal = true THEN 'Renewal' ELSE 'New Lease' END           AS lease_type,\n   COALESCE(CAST(lease_dur AS STRING), '')                                   AS lease_dur_secs,\n   COALESCE(severity, '')                                                     AS severity,\n   activity_name\n FROM dhcp_activity\n WHERE time BETWEEN :tr_start AND :tr_end\n ORDER BY time DESC LIMIT 500\n"
-      ],
-      "parameters": [
-        {
-          "displayName": "From",
-          "keyword": "tr_start",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now-1d"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "displayName": "To",
-          "keyword": "tr_end",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now/d"
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "a5fb83f3",
-      "displayName": "http-method-dist",
-      "queryLines": [
-        "SELECT COALESCE(http_request.http_method, 'Unknown') as http_method, COUNT(*) as request_count\n",
-        "FROM http_activity\n",
-        "WHERE time BETWEEN :tr_start AND :tr_end\n",
-        "GROUP BY http_method ORDER BY request_count DESC LIMIT 8"
-      ],
-      "parameters": [
-        {
-          "displayName": "From",
-          "keyword": "tr_start",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now-1d"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "displayName": "To",
-          "keyword": "tr_end",
-          "dataType": "DATE",
-          "defaultSelection": {
-            "values": {
-              "dataType": "DATE",
-              "values": [
-                {
-                  "value": "now/d"
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "75c471be",
-      "displayName": "http-status-dist",
-      "queryLines": [
-        "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as request_count\n",
-        "FROM http_activity\n",
-        "WHERE time BETWEEN :tr_start AND :tr_end\n",
-        "GROUP BY status ORDER BY request_count DESC LIMIT 8"
       ],
       "parameters": [
         {
@@ -5527,19 +5355,6 @@
             "name": "from-http-activity",
             "queries": [
               {
-                "name": "tr_start_http_top_user_agents",
-                "query": {
-                  "datasetName": "http_top_user_agents",
-                  "parameters": [
-                    {
-                      "name": "tr_start",
-                      "keyword": "tr_start"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
                 "name": "tr_start_http_detail",
                 "query": {
                   "datasetName": "http_detail",
@@ -5579,19 +5394,6 @@
                 }
               },
               {
-                "name": "tr_start_http_methods",
-                "query": {
-                  "datasetName": "http_methods",
-                  "parameters": [
-                    {
-                      "name": "tr_start",
-                      "keyword": "tr_start"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
                 "name": "tr_start_http_trend",
                 "query": {
                   "datasetName": "http_trend",
@@ -5608,32 +5410,6 @@
                 "name": "tr_start_http_summary",
                 "query": {
                   "datasetName": "http_summary",
-                  "parameters": [
-                    {
-                      "name": "tr_start",
-                      "keyword": "tr_start"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "tr_start_a5fb83f3",
-                "query": {
-                  "datasetName": "a5fb83f3",
-                  "parameters": [
-                    {
-                      "name": "tr_start",
-                      "keyword": "tr_start"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "tr_start_75c471be",
-                "query": {
-                  "datasetName": "75c471be",
                   "parameters": [
                     {
                       "name": "tr_start",
@@ -5703,10 +5479,6 @@
                 "fields": [
                   {
                     "parameterName": "tr_start",
-                    "queryName": "tr_start_http_top_user_agents"
-                  },
-                  {
-                    "parameterName": "tr_start",
                     "queryName": "tr_start_http_detail"
                   },
                   {
@@ -5719,23 +5491,11 @@
                   },
                   {
                     "parameterName": "tr_start",
-                    "queryName": "tr_start_http_methods"
-                  },
-                  {
-                    "parameterName": "tr_start",
                     "queryName": "tr_start_http_trend"
                   },
                   {
                     "parameterName": "tr_start",
                     "queryName": "tr_start_http_summary"
-                  },
-                  {
-                    "parameterName": "tr_start",
-                    "queryName": "tr_start_a5fb83f3"
-                  },
-                  {
-                    "parameterName": "tr_start",
-                    "queryName": "tr_start_75c471be"
                   }
                 ]
               },
@@ -5756,19 +5516,6 @@
           "widget": {
             "name": "to-http-activity",
             "queries": [
-              {
-                "name": "tr_end_http_top_user_agents",
-                "query": {
-                  "datasetName": "http_top_user_agents",
-                  "parameters": [
-                    {
-                      "name": "tr_end",
-                      "keyword": "tr_end"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
               {
                 "name": "tr_end_http_detail",
                 "query": {
@@ -5809,19 +5556,6 @@
                 }
               },
               {
-                "name": "tr_end_http_methods",
-                "query": {
-                  "datasetName": "http_methods",
-                  "parameters": [
-                    {
-                      "name": "tr_end",
-                      "keyword": "tr_end"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
                 "name": "tr_end_http_trend",
                 "query": {
                   "datasetName": "http_trend",
@@ -5838,32 +5572,6 @@
                 "name": "tr_end_http_summary",
                 "query": {
                   "datasetName": "http_summary",
-                  "parameters": [
-                    {
-                      "name": "tr_end",
-                      "keyword": "tr_end"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "tr_end_a5fb83f3",
-                "query": {
-                  "datasetName": "a5fb83f3",
-                  "parameters": [
-                    {
-                      "name": "tr_end",
-                      "keyword": "tr_end"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
-                "name": "tr_end_75c471be",
-                "query": {
-                  "datasetName": "75c471be",
                   "parameters": [
                     {
                       "name": "tr_end",
@@ -5933,10 +5641,6 @@
                 "fields": [
                   {
                     "parameterName": "tr_end",
-                    "queryName": "tr_end_http_top_user_agents"
-                  },
-                  {
-                    "parameterName": "tr_end",
                     "queryName": "tr_end_http_detail"
                   },
                   {
@@ -5949,23 +5653,11 @@
                   },
                   {
                     "parameterName": "tr_end",
-                    "queryName": "tr_end_http_methods"
-                  },
-                  {
-                    "parameterName": "tr_end",
                     "queryName": "tr_end_http_trend"
                   },
                   {
                     "parameterName": "tr_end",
                     "queryName": "tr_end_http_summary"
-                  },
-                  {
-                    "parameterName": "tr_end",
-                    "queryName": "tr_end_a5fb83f3"
-                  },
-                  {
-                    "parameterName": "tr_end",
-                    "queryName": "tr_end_75c471be"
                   }
                 ]
               },
