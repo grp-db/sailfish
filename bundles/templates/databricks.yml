@@ -11,6 +11,8 @@
 #   databricks bundle validate -t dev
 #   databricks bundle deploy -t dev
 #   databricks bundle run <source>_<source_type>_sdp -t dev
+#
+# Schedule: include resources/schedule.yml below and set schedule_cron (default hourly).
 
 bundle:
   name: dsl_lite_<source>_<source_type>
@@ -29,10 +31,14 @@ bundle:
 #   schema (bronze_catalog/bronze_database) on deploy, instead of running
 #   `CREATE DATABASE IF NOT EXISTS` manually. Requires bronze_catalog to be set
 #   to a real Unity Catalog catalog (not left blank).
+# Option 4: schedule.yml — optional. A job that runs the pipeline on a schedule
+#   (cadence set by schedule_cron below). Only for triggered runs: skip it if the
+#   pipeline is continuous. Defaults to SDP; for SSS swap the task inside it.
 include:
   - resources/sdp.yml
   # - resources/sss.yml
   # - resources/db.yml
+  # - resources/schedule.yml
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── File sync ──────────────────────────────────────────────────────────────────
@@ -105,6 +111,18 @@ variables:
   node_type_id:
     description: "Worker instance type. AWS: i3.xlarge | Azure: Standard_D4ds_v5 | GCP: n2-highmem-4"
     default: "i3.xlarge"
+
+  # --- Pipeline schedule (resources/schedule.yml) ---
+  schedule_cron:
+    description: >
+      Quartz cron for the pipeline schedule job. Hourly by default. Examples:
+      every 2 min "0 0/2 * * * ?", every 10 min "0 0/10 * * * ?",
+      every Friday 17:00 "0 0 17 ? * FRI". See resources/schedule.yml for more.
+    default: "0 0 * * * ?"
+
+  schedule_timezone:
+    description: "Java timezone ID the schedule cron is evaluated in (e.g. UTC, America/New_York)."
+    default: "UTC"
 
 targets:
 

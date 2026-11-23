@@ -4,9 +4,9 @@
       "name": "net_summary",
       "displayName": "Network Summary",
       "queryLines": [
-        "WITH _curr AS (SELECT   COUNT(*) as total_connections,   COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,   COALESCE(ROUND(SUM(CASE WHEN action_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as deny_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out,   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips FROM `sailfish`.`ocsf`.network_activity\n",
+        "WITH _curr AS (SELECT   COUNT(*) as total_connections,   COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,   COALESCE(ROUND(SUM(CASE WHEN action_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as deny_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out,   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips FROM network_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
-        "_prev AS (SELECT   COUNT(*) as total_connections,   COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,   COALESCE(ROUND(SUM(CASE WHEN action_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as deny_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out,   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips FROM `sailfish`.`ocsf`.network_activity\n",
+        "_prev AS (SELECT   COUNT(*) as total_connections,   COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count,   COALESCE(ROUND(SUM(CASE WHEN action_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as deny_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out,   COUNT(DISTINCT src_endpoint.ip) as unique_src_ips FROM network_activity\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_connections`, _curr.`denied_count`, _curr.`deny_rate`, _curr.`total_bytes_out`, _curr.`unique_src_ips`, _prev.`total_connections` as `prev_total_connections`, _prev.`denied_count` as `prev_denied_count`, _prev.`deny_rate` as `prev_deny_rate`, _prev.`total_bytes_out` as `prev_total_bytes_out`, _prev.`unique_src_ips` as `prev_unique_src_ips`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -48,7 +48,7 @@
       "name": "net_trend",
       "displayName": "Network Trend",
       "queryLines": [
-        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE WHEN action_id = 1 THEN 'Allowed' WHEN action_id = 2 THEN 'Denied' ELSE 'Other' END as action_label,   COUNT(*) as event_count FROM `sailfish`.`ocsf`.network_activity\n",
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE WHEN action_id = 1 THEN 'Allowed' WHEN action_id = 2 THEN 'Denied' ELSE 'Other' END as action_label,   COUNT(*) as event_count FROM network_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), CASE WHEN action_id = 1 THEN 'Allowed' WHEN action_id = 2 THEN 'Denied' ELSE 'Other' END ORDER BY event_hour LIMIT 50000"
       ],
       "parameters": [
@@ -88,7 +88,7 @@
       "name": "net_top_src",
       "displayName": "Top Source IPs",
       "queryLines": [
-        "SELECT   COALESCE(src_endpoint.ip, 'Unknown') as src_ip,   COALESCE(SUM(traffic.bytes_out), 0) as bytes_out,   COUNT(*) as connection_count FROM `sailfish`.`ocsf`.network_activity\n",
+        "SELECT   COALESCE(src_endpoint.ip, 'Unknown') as src_ip,   COALESCE(SUM(traffic.bytes_out), 0) as bytes_out,   COUNT(*) as connection_count FROM network_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY src_endpoint.ip ORDER BY bytes_out DESC LIMIT 10"
       ],
       "parameters": [
@@ -132,7 +132,7 @@
         "  COALESCE(dst_endpoint.ip, 'Unknown') as dst_ip,\n",
         "  COUNT(*) as connection_count,\n",
         "  COALESCE(SUM(CASE WHEN action_id = 2 THEN 1 ELSE 0 END), 0) as denied_count\n",
-        "FROM `sailfish`.`ocsf`.network_activity\n",
+        "FROM network_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end AND dst_endpoint.ip IS NOT NULL\n",
         "GROUP BY dst_endpoint.ip ORDER BY connection_count DESC LIMIT 10"
       ],
@@ -173,7 +173,7 @@
       "name": "net_protocol",
       "displayName": "Protocol Distribution",
       "queryLines": [
-        "SELECT   COALESCE(connection_info.protocol_name, 'Unknown') as protocol,   COUNT(*) as event_count FROM `sailfish`.`ocsf`.network_activity\n",
+        "SELECT   COALESCE(connection_info.protocol_name, 'Unknown') as protocol,   COUNT(*) as event_count FROM network_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY connection_info.protocol_name ORDER BY event_count DESC LIMIT 8"
       ],
       "parameters": [
@@ -213,7 +213,7 @@
       "name": "net_detail",
       "displayName": "Network Events Detail",
       "queryLines": [
-        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(dst_endpoint.ip, '') as dst_ip,   COALESCE(CAST(dst_endpoint.port AS STRING), '') as dst_port,   COALESCE(connection_info.protocol_name, '') as protocol,   COALESCE(action, '') as action,   COALESCE(CAST(traffic.bytes_out AS BIGINT), 0) as bytes_out,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM `sailfish`.`ocsf`.network_activity\n",
+        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(dst_endpoint.ip, '') as dst_ip,   COALESCE(CAST(dst_endpoint.port AS STRING), '') as dst_port,   COALESCE(connection_info.protocol_name, '') as protocol,   COALESCE(action, '') as action,   COALESCE(CAST(traffic.bytes_out AS BIGINT), 0) as bytes_out,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM network_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
       ],
       "parameters": [
@@ -264,7 +264,7 @@
         "      ROUND(SUM(CASE WHEN rcode_id = 3 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 4),\n",
         "      0\n",
         "    )                                                                           AS nxdomain_rate\n",
-        "  FROM `sailfish`.`ocsf`.dns_activity\n",
+        "  FROM dns_activity\n",
         "  WHERE time BETWEEN :tr_start AND :tr_end\n",
         "),\n",
         "_prev AS (\n",
@@ -277,7 +277,7 @@
         "      ROUND(SUM(CASE WHEN rcode_id = 3 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 4),\n",
         "      0\n",
         "    )                                                                           AS nxdomain_rate\n",
-        "  FROM `sailfish`.`ocsf`.dns_activity\n",
+        "  FROM dns_activity\n",
         "  WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start\n",
         ")\n",
         "SELECT\n",
@@ -327,7 +327,7 @@
       "name": "dns_trend",
       "displayName": "DNS Trend",
       "queryLines": [
-        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE WHEN rcode_id = 3 THEN 'NXDOMAIN' WHEN rcode_id = 0 THEN 'NOERROR' ELSE 'Other' END as rcode_label,   COUNT(*) as query_count FROM `sailfish`.`ocsf`.dns_activity\n",
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE WHEN rcode_id = 3 THEN 'NXDOMAIN' WHEN rcode_id = 0 THEN 'NOERROR' ELSE 'Other' END as rcode_label,   COUNT(*) as query_count FROM dns_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), CASE WHEN rcode_id = 3 THEN 'NXDOMAIN' WHEN rcode_id = 0 THEN 'NOERROR' ELSE 'Other' END ORDER BY event_hour LIMIT 50000"
       ],
       "parameters": [
@@ -373,7 +373,7 @@
         "  COUNT(DISTINCT query.hostname) as unique_domains,\n",
         "  COALESCE(SUM(CASE WHEN rcode_id = 3 THEN 1 ELSE 0 END), 0) as nxdomain_count,\n",
         "  ROUND(SUM(CASE WHEN rcode_id = 3 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3) as nxdomain_rate\n",
-        "FROM `sailfish`.`ocsf`.dns_activity\n",
+        "FROM dns_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY src_endpoint.ip ORDER BY nxdomain_count DESC LIMIT 10"
       ],
@@ -414,7 +414,7 @@
       "name": "dns_query_type",
       "displayName": "DNS Query Type Distribution",
       "queryLines": [
-        "SELECT   COALESCE(query.type, 'Unknown') as query_type,   COUNT(*) as query_count FROM `sailfish`.`ocsf`.dns_activity\n",
+        "SELECT   COALESCE(query.type, 'Unknown') as query_type,   COUNT(*) as query_count FROM dns_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY query.type ORDER BY query_count DESC LIMIT 8"
       ],
       "parameters": [
@@ -454,7 +454,7 @@
       "name": "dns_detail",
       "displayName": "DNS Events Detail",
       "queryLines": [
-        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(query.hostname, '') as domain,   COALESCE(query.type, '') as query_type,   COALESCE(rcode, '') as rcode,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM `sailfish`.`ocsf`.dns_activity\n",
+        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(query.hostname, '') as domain,   COALESCE(query.type, '') as query_type,   COALESCE(rcode, '') as rcode,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM dns_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
       ],
       "parameters": [
@@ -494,9 +494,9 @@
       "name": "http_summary",
       "displayName": "HTTP Summary",
       "queryLines": [
-        "WITH _curr AS (SELECT   COUNT(*) as total_requests,   COUNT(DISTINCT src_endpoint.ip) as unique_clients,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,   COALESCE(ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as error_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out FROM `sailfish`.`ocsf`.http_activity\n",
+        "WITH _curr AS (SELECT   COUNT(*) as total_requests,   COUNT(DISTINCT src_endpoint.ip) as unique_clients,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,   COALESCE(ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as error_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out FROM http_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
-        "_prev AS (SELECT   COUNT(*) as total_requests,   COUNT(DISTINCT src_endpoint.ip) as unique_clients,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,   COALESCE(ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as error_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out FROM `sailfish`.`ocsf`.http_activity\n",
+        "_prev AS (SELECT   COUNT(*) as total_requests,   COUNT(DISTINCT src_endpoint.ip) as unique_clients,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,   COALESCE(ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as error_rate,   COALESCE(SUM(traffic.bytes_out), 0) as total_bytes_out FROM http_activity\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_requests`, _curr.`unique_clients`, _curr.`error_count`, _curr.`error_rate`, _curr.`total_bytes_out`, _prev.`total_requests` as `prev_total_requests`, _prev.`unique_clients` as `prev_unique_clients`, _prev.`error_count` as `prev_error_count`, _prev.`error_rate` as `prev_error_rate`, _prev.`total_bytes_out` as `prev_total_bytes_out`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -538,7 +538,7 @@
       "name": "http_trend",
       "displayName": "HTTP Trend",
       "queryLines": [
-        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE     WHEN http_response.code BETWEEN 200 AND 299 THEN '2xx Success'     WHEN http_response.code BETWEEN 300 AND 399 THEN '3xx Redirect'     WHEN http_response.code BETWEEN 400 AND 499 THEN '4xx Error'     WHEN http_response.code BETWEEN 500 AND 599 THEN '5xx Error'     ELSE 'Unknown'   END as status_class,   COUNT(*) as request_count FROM `sailfish`.`ocsf`.http_activity\n",
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   CASE     WHEN http_response.code BETWEEN 200 AND 299 THEN '2xx Success'     WHEN http_response.code BETWEEN 300 AND 399 THEN '3xx Redirect'     WHEN http_response.code BETWEEN 400 AND 499 THEN '4xx Error'     WHEN http_response.code BETWEEN 500 AND 599 THEN '5xx Error'     ELSE 'Unknown'   END as status_class,   COUNT(*) as request_count FROM http_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), status_class ORDER BY event_hour LIMIT 50000"
       ],
       "parameters": [
@@ -578,7 +578,7 @@
       "name": "http_response_codes",
       "displayName": "HTTP Response Code Distribution",
       "queryLines": [
-        "SELECT   CASE     WHEN http_response.code BETWEEN 200 AND 299 THEN '2xx Success'     WHEN http_response.code BETWEEN 300 AND 399 THEN '3xx Redirect'     WHEN http_response.code BETWEEN 400 AND 499 THEN '4xx Client Error'     WHEN http_response.code BETWEEN 500 AND 599 THEN '5xx Server Error'     ELSE 'Unknown'   END as response_class,   COUNT(*) as request_count FROM `sailfish`.`ocsf`.http_activity\n",
+        "SELECT   CASE     WHEN http_response.code BETWEEN 200 AND 299 THEN '2xx Success'     WHEN http_response.code BETWEEN 300 AND 399 THEN '3xx Redirect'     WHEN http_response.code BETWEEN 400 AND 499 THEN '4xx Client Error'     WHEN http_response.code BETWEEN 500 AND 599 THEN '5xx Server Error'     ELSE 'Unknown'   END as response_class,   COUNT(*) as request_count FROM http_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY response_class ORDER BY request_count DESC"
       ],
       "parameters": [
@@ -618,7 +618,7 @@
       "name": "http_methods",
       "displayName": "HTTP Method Distribution",
       "queryLines": [
-        "SELECT   COALESCE(http_request.http_method, 'Unknown') as http_method,   COUNT(*) as request_count FROM `sailfish`.`ocsf`.http_activity\n",
+        "SELECT   COALESCE(http_request.http_method, 'Unknown') as http_method,   COUNT(*) as request_count FROM http_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY http_request.http_method ORDER BY request_count DESC LIMIT 8"
       ],
       "parameters": [
@@ -663,7 +663,7 @@
         "  COUNT(*) as total_requests,\n",
         "  COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count,\n",
         "  ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3) as error_rate\n",
-        "FROM `sailfish`.`ocsf`.http_activity\n",
+        "FROM http_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND http_request.url IS NOT NULL\n",
         "  AND http_response.code >= 400\n",
@@ -706,7 +706,7 @@
       "name": "http_top_src",
       "displayName": "Top Source IPs by Requests",
       "queryLines": [
-        "SELECT   COALESCE(src_endpoint.ip, 'Unknown') as src_ip,   COUNT(*) as request_count,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count FROM `sailfish`.`ocsf`.http_activity\n",
+        "SELECT   COALESCE(src_endpoint.ip, 'Unknown') as src_ip,   COUNT(*) as request_count,   COALESCE(SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END), 0) as error_count FROM http_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end GROUP BY src_endpoint.ip ORDER BY request_count DESC LIMIT 10"
       ],
       "parameters": [
@@ -746,7 +746,7 @@
       "name": "http_detail",
       "displayName": "HTTP Events Detail",
       "queryLines": [
-        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(dst_endpoint.ip, '') as dst_ip,   COALESCE(http_request.http_method, '') as method,   COALESCE(http_request.url, '') as url,   COALESCE(CAST(http_response.code AS STRING), '') as response_code,   COALESCE(http_request.user_agent, '') as user_agent,   COALESCE(severity, '') as severity FROM `sailfish`.`ocsf`.http_activity\n",
+        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(dst_endpoint.ip, '') as dst_ip,   COALESCE(http_request.http_method, '') as method,   COALESCE(http_request.url, '') as url,   COALESCE(CAST(http_response.code AS STRING), '') as response_code,   COALESCE(http_request.user_agent, '') as user_agent,   COALESCE(severity, '') as severity FROM http_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
       ],
       "parameters": [
@@ -786,9 +786,9 @@
       "name": "dhcp_summary",
       "displayName": "DHCP Summary",
       "queryLines": [
-        "WITH _curr AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN is_renewal = true THEN 1 ELSE 0 END), 0) as renewals,   COALESCE(SUM(CASE WHEN is_renewal = false OR is_renewal IS NULL THEN 1 ELSE 0 END), 0) as new_leases,   COUNT(DISTINCT src_endpoint.ip) as unique_ips,   COUNT(DISTINCT src_endpoint.mac) as unique_macs FROM `sailfish`.`ocsf`.dhcp_activity\n",
+        "WITH _curr AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN is_renewal = true THEN 1 ELSE 0 END), 0) as renewals,   COALESCE(SUM(CASE WHEN is_renewal = false OR is_renewal IS NULL THEN 1 ELSE 0 END), 0) as new_leases,   COUNT(DISTINCT src_endpoint.ip) as unique_ips,   COUNT(DISTINCT src_endpoint.mac) as unique_macs FROM dhcp_activity\n",
         " WHERE time BETWEEN :tr_start AND :tr_end),\n",
-        "_prev AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN is_renewal = true THEN 1 ELSE 0 END), 0) as renewals,   COALESCE(SUM(CASE WHEN is_renewal = false OR is_renewal IS NULL THEN 1 ELSE 0 END), 0) as new_leases,   COUNT(DISTINCT src_endpoint.ip) as unique_ips,   COUNT(DISTINCT src_endpoint.mac) as unique_macs FROM `sailfish`.`ocsf`.dhcp_activity\n",
+        "_prev AS (SELECT   COUNT(*) as total_events,   COALESCE(SUM(CASE WHEN is_renewal = true THEN 1 ELSE 0 END), 0) as renewals,   COALESCE(SUM(CASE WHEN is_renewal = false OR is_renewal IS NULL THEN 1 ELSE 0 END), 0) as new_leases,   COUNT(DISTINCT src_endpoint.ip) as unique_ips,   COUNT(DISTINCT src_endpoint.mac) as unique_macs FROM dhcp_activity\n",
         " WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n",
         "SELECT _curr.`total_events`, _curr.`renewals`, _curr.`new_leases`, _curr.`unique_ips`, _curr.`unique_macs`, _prev.`total_events` as `prev_total_events`, _prev.`renewals` as `prev_renewals`, _prev.`new_leases` as `prev_new_leases`, _prev.`unique_ips` as `prev_unique_ips`, _prev.`unique_macs` as `prev_unique_macs`\n",
         "FROM _curr CROSS JOIN _prev"
@@ -835,7 +835,7 @@
         "  DATE_TRUNC('HOUR', time)                                                 AS event_hour,\n",
         "  CASE WHEN is_renewal = true THEN 'Renewal' ELSE 'New Lease' END          AS lease_type,\n",
         "  COUNT(*)                                                                  AS event_count\n",
-        "FROM `sailfish`.`ocsf`.dhcp_activity\n",
+        "FROM dhcp_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY DATE_TRUNC('HOUR', time),\n",
         "         CASE WHEN is_renewal = true THEN 'Renewal' ELSE 'New Lease' END\n",
@@ -878,7 +878,7 @@
       "name": "dhcp_detail",
       "displayName": "IP Assignment History",
       "queryLines": [
-        "\n SELECT\n   COALESCE(src_endpoint.hostname, '')                                       AS hostname,\n   COALESCE(src_endpoint.ip, '')                                             AS assigned_ip,\n   COALESCE(src_endpoint.mac, '')                                            AS mac_address,\n   time                                                                       AS lease_start,\n   CASE WHEN lease_dur IS NOT NULL\n        THEN TIMESTAMPADD(SECOND, CAST(lease_dur AS BIGINT), time)\n        ELSE NULL END                                                         AS lease_end,\n   CASE WHEN is_renewal = true THEN 'Renewal' ELSE 'New Lease' END           AS lease_type,\n   COALESCE(CAST(lease_dur AS STRING), '')                                   AS lease_dur_secs,\n   COALESCE(severity, '')                                                     AS severity,\n   activity_name\n FROM `sailfish`.`ocsf`.dhcp_activity\n WHERE time BETWEEN :tr_start AND :tr_end\n ORDER BY time DESC LIMIT 500\n"
+        "\n SELECT\n   COALESCE(src_endpoint.hostname, '')                                       AS hostname,\n   COALESCE(src_endpoint.ip, '')                                             AS assigned_ip,\n   COALESCE(src_endpoint.mac, '')                                            AS mac_address,\n   time                                                                       AS lease_start,\n   CASE WHEN lease_dur IS NOT NULL\n        THEN TIMESTAMPADD(SECOND, CAST(lease_dur AS BIGINT), time)\n        ELSE NULL END                                                         AS lease_end,\n   CASE WHEN is_renewal = true THEN 'Renewal' ELSE 'New Lease' END           AS lease_type,\n   COALESCE(CAST(lease_dur AS STRING), '')                                   AS lease_dur_secs,\n   COALESCE(severity, '')                                                     AS severity,\n   activity_name\n FROM dhcp_activity\n WHERE time BETWEEN :tr_start AND :tr_end\n ORDER BY time DESC LIMIT 500\n"
       ],
       "parameters": [
         {
@@ -918,7 +918,7 @@
       "displayName": "http-method-dist",
       "queryLines": [
         "SELECT COALESCE(http_request.http_method, 'Unknown') as http_method, COUNT(*) as request_count\n",
-        "FROM `sailfish`.`ocsf`.http_activity\n",
+        "FROM http_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY http_method ORDER BY request_count DESC LIMIT 8"
       ],
@@ -960,7 +960,7 @@
       "displayName": "http-status-dist",
       "queryLines": [
         "SELECT COALESCE(status, 'Unknown') as status, COUNT(*) as request_count\n",
-        "FROM `sailfish`.`ocsf`.http_activity\n",
+        "FROM http_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY status ORDER BY request_count DESC LIMIT 8"
       ],
@@ -1008,7 +1008,7 @@
         "  COALESCE(SUM(CASE WHEN rcode_id = 0 THEN 1 ELSE 0 END), 0) as noerror_count,\n",
         "  MIN(time) as first_seen,\n",
         "  MAX(time) as last_seen\n",
-        "FROM `sailfish`.`ocsf`.dns_activity\n",
+        "FROM dns_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND query.hostname IS NOT NULL\n",
         "GROUP BY query.hostname\n",
@@ -1057,7 +1057,7 @@
         "  COALESCE(src_endpoint.ip, 'Unknown')                                    AS src_ip,\n",
         "  SUM(CASE WHEN query.type = 'TXT' THEN 1 ELSE 0 END)                     AS txt_query_count,\n",
         "  COUNT(DISTINCT CASE WHEN query.type = 'TXT' THEN query.hostname END)    AS unique_txt_domains\n",
-        "FROM `sailfish`.`ocsf`.dns_activity\n",
+        "FROM dns_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY src_endpoint.ip\n",
         "HAVING SUM(CASE WHEN query.type = 'TXT' THEN 1 ELSE 0 END) >= 1\n",
@@ -1108,7 +1108,7 @@
         "  SIZE(SPLIT(REGEXP_REPLACE(query.hostname, '\\\\.$', ''), '\\\\.'))      AS label_count,\n",
         "  COALESCE(query.type, 'Unknown')                                          AS query_type,\n",
         "  rcode\n",
-        "FROM `sailfish`.`ocsf`.dns_activity\n",
+        "FROM dns_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND query.hostname IS NOT NULL\n",
         "  AND LENGTH(REGEXP_REPLACE(query.hostname, '\\\\.$', '')) > 50\n",
@@ -1160,7 +1160,7 @@
         "  COUNT(DISTINCT query.hostname)                                           AS unique_subdomains,\n",
         "  MIN(time)                                                                AS first_seen,\n",
         "  MAX(time)                                                                AS last_seen\n",
-        "FROM `sailfish`.`ocsf`.dns_activity\n",
+        "FROM dns_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND query.hostname IS NOT NULL\n",
         "GROUP BY src_endpoint.ip,\n",
@@ -1212,7 +1212,7 @@
         "  COUNT(*)                                                                  AS request_count,\n",
         "  COUNT(DISTINCT src_endpoint.ip)                                           AS unique_src_ips,\n",
         "  SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END)               AS error_count\n",
-        "FROM `sailfish`.`ocsf`.http_activity\n",
+        "FROM http_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND UPPER(COALESCE(http_request.http_method, '')) NOT IN ('GET','POST','HEAD','OPTIONS')\n",
         "GROUP BY http_request.http_method\n",
@@ -1261,7 +1261,7 @@
         "  COUNT(*)                                                                 AS request_count,\n",
         "  COUNT(DISTINCT src_endpoint.ip)                                          AS unique_src_ips,\n",
         "  SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END)              AS error_count\n",
-        "FROM `sailfish`.`ocsf`.http_activity\n",
+        "FROM http_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND http_request.user_agent IS NOT NULL\n",
         "GROUP BY http_request.user_agent\n",
@@ -1311,7 +1311,7 @@
         "  SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END)              AS error_count,\n",
         "  ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END)\n",
         "        / NULLIF(COUNT(*), 0), 3)                                          AS error_rate\n",
-        "FROM `sailfish`.`ocsf`.http_activity\n",
+        "FROM http_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY COALESCE(dst_endpoint.hostname, dst_endpoint.ip, 'Unknown')\n",
         "HAVING SUM(CASE WHEN http_response.code >= 400 THEN 1 ELSE 0 END) > 0\n",
@@ -1362,7 +1362,7 @@
         "  COUNT(*)                                                                  AS total_requests,\n",
         "  ROUND(SUM(CASE WHEN http_response.code >= 400 THEN 1.0 ELSE 0 END)\n",
         "        / NULLIF(COUNT(*), 0), 3)                                          AS error_rate\n",
-        "FROM `sailfish`.`ocsf`.http_activity\n",
+        "FROM http_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND http_request.url IS NOT NULL\n",
         "  AND http_response.code >= 400\n",
@@ -1413,7 +1413,7 @@
         "  COALESCE(query.type, 'Unknown')                                            AS query_type,\n",
         "  COALESCE(rcode, 'Unknown')                                                 AS rcode,\n",
         "  time\n",
-        "FROM `sailfish`.`ocsf`.dns_activity\n",
+        "FROM dns_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND query.hostname IS NOT NULL\n",
         "  AND LENGTH(REGEXP_REPLACE(query.hostname, '\\\\.$', '')) BETWEEN 200 AND 255\n",
@@ -1466,7 +1466,7 @@
         "    SLICE(SORT_ARRAY(COLLECT_SET(\n",
         "      REGEXP_EXTRACT(REGEXP_REPLACE(query.hostname, '\\\\.$', ''), '([^.]+\\\\.[^.]+)$')\n",
         "    )), 1, 5), ', ')                                                                   AS queried_domains\n",
-        "FROM `sailfish`.`ocsf`.dns_activity\n",
+        "FROM dns_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND query.hostname IS NOT NULL\n",
         "  AND LENGTH(REGEXP_REPLACE(query.hostname, '\\\\.$', '')) > 50\n",
@@ -1520,7 +1520,7 @@
         "  COALESCE(rcode, 'Unknown')                                                                AS rcode,\n",
         "  MIN(time)                                                                                 AS first_seen,\n",
         "  MAX(time)                                                                                 AS last_seen\n",
-        "FROM `sailfish`.`ocsf`.dns_activity\n",
+        "FROM dns_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "  AND query.hostname IS NOT NULL\n",
         "  AND LENGTH(REGEXP_REPLACE(query.hostname, '\\\\.$', '')) > 20\n",
@@ -1565,7 +1565,7 @@
       "name": "ftp_summary",
       "displayName": "FTP Summary",
       "queryLines": [
-        "WITH _curr AS (SELECT   COUNT(*) as total_transfers,   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count,   COALESCE(ROUND(SUM(CASE WHEN status_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as fail_rate,   COALESCE(SUM(traffic.bytes), 0) as total_bytes,   COUNT(DISTINCT actor.user.name) as unique_users FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end),\n _prev AS (SELECT   COUNT(*) as total_transfers,   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count,   COALESCE(ROUND(SUM(CASE WHEN status_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as fail_rate,   COALESCE(SUM(traffic.bytes), 0) as total_bytes,   COUNT(DISTINCT actor.user.name) as unique_users FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n SELECT _curr.`total_transfers`, _curr.`failed_count`, _curr.`fail_rate`, _curr.`total_bytes`, _curr.`unique_users`, _prev.`total_transfers` as `prev_total_transfers`, _prev.`failed_count` as `prev_failed_count`, _prev.`fail_rate` as `prev_fail_rate`, _prev.`total_bytes` as `prev_total_bytes`, _prev.`unique_users` as `prev_unique_users`\n FROM _curr CROSS JOIN _prev"
+        "WITH _curr AS (SELECT   COUNT(*) as total_transfers,   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count,   COALESCE(ROUND(SUM(CASE WHEN status_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as fail_rate,   COALESCE(SUM(traffic.bytes), 0) as total_bytes,   COUNT(DISTINCT actor.user.name) as unique_users FROM ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end),\n _prev AS (SELECT   COUNT(*) as total_transfers,   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count,   COALESCE(ROUND(SUM(CASE WHEN status_id = 2 THEN 1.0 ELSE 0 END) / NULLIF(COUNT(*), 0), 3), 0) as fail_rate,   COALESCE(SUM(traffic.bytes), 0) as total_bytes,   COUNT(DISTINCT actor.user.name) as unique_users FROM ftp_activity\n  WHERE time BETWEEN DATE_SUB(:tr_start, DATEDIFF(:tr_end, :tr_start)) AND :tr_start)\n SELECT _curr.`total_transfers`, _curr.`failed_count`, _curr.`fail_rate`, _curr.`total_bytes`, _curr.`unique_users`, _prev.`total_transfers` as `prev_total_transfers`, _prev.`failed_count` as `prev_failed_count`, _prev.`fail_rate` as `prev_fail_rate`, _prev.`total_bytes` as `prev_total_bytes`, _prev.`unique_users` as `prev_unique_users`\n FROM _curr CROSS JOIN _prev"
       ],
       "parameters": [
         {
@@ -1604,7 +1604,7 @@
       "name": "ftp_trend",
       "displayName": "FTP Trend",
       "queryLines": [
-        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(activity_name, activity, 'Other') as activity_label,   COUNT(*) as event_count FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), COALESCE(activity_name, activity, 'Other') ORDER BY event_hour LIMIT 50000"
+        "SELECT   DATE_TRUNC('HOUR', time) as event_hour,   COALESCE(activity_name, activity, 'Other') as activity_label,   COUNT(*) as event_count FROM ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY DATE_TRUNC('HOUR', time), COALESCE(activity_name, activity, 'Other') ORDER BY event_hour LIMIT 50000"
       ],
       "parameters": [
         {
@@ -1643,7 +1643,7 @@
       "name": "ftp_top_src",
       "displayName": "Top FTP Clients",
       "queryLines": [
-        "SELECT   COALESCE(src_endpoint.ip, 'Unknown') as src_ip,   COALESCE(SUM(traffic.bytes), 0) as bytes,   COUNT(*) as transfer_count FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY src_endpoint.ip ORDER BY transfer_count DESC LIMIT 10"
+        "SELECT   COALESCE(src_endpoint.ip, 'Unknown') as src_ip,   COALESCE(SUM(traffic.bytes), 0) as bytes,   COUNT(*) as transfer_count FROM ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY src_endpoint.ip ORDER BY transfer_count DESC LIMIT 10"
       ],
       "parameters": [
         {
@@ -1682,7 +1682,7 @@
       "name": "ftp_top_files",
       "displayName": "Top Transferred Files",
       "queryLines": [
-        "SELECT\n   COALESCE(file.name, 'Unknown') as file_name,\n   COUNT(*) as transfer_count,\n   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count\n FROM `sailfish`.`ocsf`.ftp_activity\n WHERE time BETWEEN :tr_start AND :tr_end AND file.name IS NOT NULL\n GROUP BY file.name ORDER BY transfer_count DESC LIMIT 10"
+        "SELECT\n   COALESCE(file.name, 'Unknown') as file_name,\n   COUNT(*) as transfer_count,\n   COALESCE(SUM(CASE WHEN status_id = 2 THEN 1 ELSE 0 END), 0) as failed_count\n FROM ftp_activity\n WHERE time BETWEEN :tr_start AND :tr_end AND file.name IS NOT NULL\n GROUP BY file.name ORDER BY transfer_count DESC LIMIT 10"
       ],
       "parameters": [
         {
@@ -1721,7 +1721,7 @@
       "name": "ftp_activity_dist",
       "displayName": "FTP Activity Distribution",
       "queryLines": [
-        "SELECT   COALESCE(activity_name, activity, 'Unknown') as activity,   COUNT(*) as event_count FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY COALESCE(activity_name, activity, 'Unknown') ORDER BY event_count DESC LIMIT 8"
+        "SELECT   COALESCE(activity_name, activity, 'Unknown') as activity,   COUNT(*) as event_count FROM ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end GROUP BY COALESCE(activity_name, activity, 'Unknown') ORDER BY event_count DESC LIMIT 8"
       ],
       "parameters": [
         {
@@ -1760,7 +1760,7 @@
       "name": "ftp_detail",
       "displayName": "FTP Events Detail",
       "queryLines": [
-        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(dst_endpoint.ip, '') as dst_ip,   COALESCE(command, '') as command,   COALESCE(activity_name, activity, '') as activity,   COALESCE(file.name, '') as file_name,   COALESCE(CAST(traffic.bytes AS BIGINT), 0) as bytes,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM `sailfish`.`ocsf`.ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
+        "SELECT   time,   COALESCE(src_endpoint.ip, '') as src_ip,   COALESCE(dst_endpoint.ip, '') as dst_ip,   COALESCE(command, '') as command,   COALESCE(activity_name, activity, '') as activity,   COALESCE(file.name, '') as file_name,   COALESCE(CAST(traffic.bytes AS BIGINT), 0) as bytes,   COALESCE(severity, '') as severity,   COALESCE(status, '') as status FROM ftp_activity\n  WHERE time BETWEEN :tr_start AND :tr_end ORDER BY time DESC LIMIT 500"
       ],
       "parameters": [
         {

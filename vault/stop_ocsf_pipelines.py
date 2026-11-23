@@ -3,7 +3,9 @@
 Sailfish — Stop OCSF Gold Pipelines
 
 Stops all DLT pipelines whose name contains pipeline_filter and whose
-pipeline spec targets the specified catalog and gold database.
+pipeline spec targets the specified catalog and gold database. First pauses
+their schedule jobs, so a schedule can't start a new update mid-maintenance;
+start_ocsf_pipelines.py unpauses them again.
 
 Run this before DDL upgrades (alter → comment → cluster → backfill) to avoid
 Delta transaction conflicts. Use start_ocsf_pipelines.py to resume afterward.
@@ -41,6 +43,86 @@ print(f"Dry run:  {dry_run}")
 
 # COMMAND ----------
 
+# ── Schedule jobs (shared by stop/start/pause_resume — keep the three copies in sync) ──
+# A stopped pipeline can be restarted mid-maintenance by its schedule job (bundles'
+# resources/schedule.yml, or one made with the pipeline's Schedule button). So maintenance
+# also pauses every job that runs one of these pipelines via a pipeline_task and has a live
+# schedule / trigger / continuous setting. Each job it pauses gets the MAINT_TAG tag
+# (value = which setting it paused), so resume unpauses only those jobs and leaves schedules
+# that were already paused alone. The tag lives on the job, so stop and resume can run in
+# different notebooks or sessions.
+# SSS bundles: an SSS job's own schedule, or a schedule.yml wrapper using run_job_task, is
+# not covered. These scripts only handle SDP pipelines.
+# A `bundle deploy` resets each job's pause state to the bundle's target preset.
+
+from databricks.sdk.service.jobs import JobSettings, PauseStatus
+
+MAINT_TAG = "sailfish_maintenance_paused"
+TIMER_FIELDS = ("schedule", "trigger", "continuous")
+
+def find_schedule_jobs(pipeline_ids):
+    """Jobs with a pipeline_task on any of pipeline_ids and a schedule, trigger or continuous setting."""
+    ids = set(pipeline_ids)
+    found = []
+    for j in w.jobs.list(expand_tasks=True):
+        s = j.settings
+        if not s or not s.tasks or not any(getattr(s, f) for f in TIMER_FIELDS):
+            continue
+        if any(t.pipeline_task and t.pipeline_task.pipeline_id in ids for t in s.tasks):
+            found.append(j)
+    return found
+
+def _timer(s):
+    """(field name, settings object) for the job's schedule / trigger / continuous setting."""
+    for f in TIMER_FIELDS:
+        if getattr(s, f):
+            return f, getattr(s, f)
+    return None, None
+
+def pause_schedule_jobs(jobs, dry_run):
+    for j in jobs:
+        s = j.settings
+        field, timer = _timer(s)
+        if timer.pause_status == PauseStatus.PAUSED:
+            print(f"  schedule already paused, leaving as is: {s.name}")
+            continue
+        if dry_run:
+            print(f"[DRY RUN] would pause {field}: {s.name}")
+            continue
+        try:
+            timer.pause_status = PauseStatus.PAUSED
+            new = JobSettings(tags={**(s.tags or {}), MAINT_TAG: field})
+            setattr(new, field, timer)
+            w.jobs.update(job_id=j.job_id, new_settings=new)
+            print(f"  paused {field}: {s.name}")
+        except Exception as e:
+            print(f"  ⚠️  {s.name}: {e}")
+
+def resume_schedule_jobs(jobs, dry_run):
+    for j in jobs:
+        s = j.settings
+        tags = dict(s.tags or {})
+        if MAINT_TAG not in tags:
+            print(f"  not paused by maintenance, leaving as is: {s.name}")
+            continue
+        field = tags.pop(MAINT_TAG)
+        timer = getattr(s, field, None)
+        if dry_run:
+            print(f"[DRY RUN] would unpause {field}: {s.name}")
+            continue
+        try:
+            new = JobSettings(tags=tags or None)
+            if timer:
+                timer.pause_status = PauseStatus.UNPAUSED
+                setattr(new, field, timer)
+            w.jobs.update(job_id=j.job_id, new_settings=new,
+                          fields_to_remove=None if tags else ["tags"])
+            print(f"  unpaused {field}: {s.name}")
+        except Exception as e:
+            print(f"  ⚠️  {s.name}: {e}")
+
+# COMMAND ----------
+
 # ── 1. Find matching pipelines ────────────────────────────────────────────────
 
 all_pipelines = list(w.pipelines.list_pipelines())
@@ -59,9 +141,20 @@ print(f"\n{len(pipelines)} pipeline(s) matching '{pipeline_filter}' in catalog '
 for p in pipelines:
     print(f"  [{p.state}]  {p.name}  ({p.pipeline_id})")
 
+schedule_jobs = find_schedule_jobs([p.pipeline_id for p in pipelines])
+print(f"\n{len(schedule_jobs)} schedule job(s) running these pipelines:")
+for j in schedule_jobs:
+    print(f"  {j.settings.name}  ({j.job_id})")
+
 # COMMAND ----------
 
-# ── 2. Stop all active pipelines ─────────────────────────────────────────────
+# ── 2. Pause schedule jobs (before stopping, so none starts a new update) ─────
+
+pause_schedule_jobs(schedule_jobs, dry_run)
+
+# COMMAND ----------
+
+# ── 3. Stop all active pipelines ─────────────────────────────────────────────
 
 ACTIVE_STATES = {"RUNNING", "STARTING", "RECOVERING", "RESETTING", "DEPLOYING"}
 
@@ -81,7 +174,7 @@ for p in pipelines:
 
 # COMMAND ----------
 
-# ── 3. Poll until all stopped ─────────────────────────────────────────────────
+# ── 4. Poll until all stopped ─────────────────────────────────────────────────
 
 def wait_for_all_stopped(pipeline_ids, timeout_sec=300):
     deadline = time.time() + timeout_sec

@@ -116,6 +116,8 @@ Identifies every SDP pipeline that has actually written to the OCSF gold tables 
 ### `stop_ocsf_pipelines.py` / `start_ocsf_pipelines.py`
 Stop (before) and resume (after) SDP pipelines by **name filter** + catalog/gold database. Simpler than the Delta-history approach but name-based: `pipeline_filter` defaults to `Sailfish`; pre-rebrand pipelines are named `DSL Lite - ...` (set the filter accordingly). Both support a `dry_run` preview — verify the match count before running destructive DDL.
 
+**Schedule jobs (all three notebooks):** stopping also pauses every job that runs one of these pipelines through a `pipeline_task` and has a live schedule (a bundle's `resources/schedule.yml`, or one made with the pipeline's **Schedule** button), so a schedule can't start a new update mid-maintenance. Each paused job gets a `sailfish_maintenance_paused` tag, and resuming unpauses only those jobs, so schedules that were already paused stay paused. The tag lives on the job, so stop and resume can run in different notebooks or sessions. A `bundle deploy` in between (the `bundle_deploy.py` step) resets each bundle job to its target's pause preset and may drop the tag. If the tag survives, resume unpauses the job as usual; if not, resume leaves the job as deployed. SSS schedules aren't covered.
+
 ### `bundle_deploy.py`
 Discovers and deploys one or more customer bundles (`bundles/customers/<source>/<source_type>/databricks.yml`) from within the workspace, typically between the DDL step and resuming pipelines. `filter` takes a comma-separated list of `<source>/<source_type>` paths, or blank to deploy all.
 
