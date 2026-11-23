@@ -296,7 +296,7 @@ gold:
             named_struct('name', 'api.service.name', 'type', 'Resource UID', 'value', protoPayload_serviceName)
           ), x -> x.value IS NOT NULL)
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -488,7 +488,7 @@ gold:
             named_struct('name', 'file.name',        'type', 'Resource UID', 'value', REGEXP_EXTRACT(protoPayload_resourceName, '/([^/]+)$', 1))
           ), x -> x.value IS NOT NULL)
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
@@ -693,7 +693,7 @@ gold:
             named_struct('name', 'src_endpoint.ip', 'type', 'IP Address',   'value', protoPayload_requestMetadata_callerIp)
           ), x -> x.value IS NOT NULL)
       - name: raw_data
-        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype)) AS VARIANT)
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
       - name: unmapped
         expr: |
           to_variant_object(named_struct(
