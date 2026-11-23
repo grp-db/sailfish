@@ -186,6 +186,15 @@ silver:
       # Optional — row filter applied after field extraction
       # postFilter: field IS NOT NULL
 
+    # Optional — record contract + quarantine (feeds you don't control; see 10-schema-guardrails.md).
+    # Put the contract on the transform above (`filter: coalesce(<contract>, false)`), then add this.
+    # Rows failing it go, whole, to the ONE shared quarantine table (default
+    # sailfish.data_ops.quarantine; bundle vars quarantine_catalog / quarantine_database /
+    # quarantine_table) and never reach gold. Only name + quarantine: true + filter. Omit to opt out.
+    # - name: <source>_<source_type>_quarantine
+    #   quarantine: true
+    #   filter: NOT coalesce(<contract>, false)   # identical <contract> (validator checks)
+
 
 # ── Gold (OCSF) ────────────────────────────────────────────────────────────────
 # One entry per OCSF table.  TIP: copy fields from ocsf/<category>/<name>.yaml

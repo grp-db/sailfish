@@ -98,6 +98,17 @@ silver:
         unreferencedColumns:
           preserve: true
 
+    # ── Optional: record contract + quarantine (feeds you don't control) ──────
+    # 1. Give the transform above a contract that positively identifies THIS log type by content:
+    #      filter: coalesce(<contract>, false)
+    # 2. Add this transform: rows failing the contract go, whole, to the ONE shared quarantine table
+    #    (default sailfish.data_ops.quarantine; bundle vars quarantine_catalog / _database / _table)
+    #    and never reach gold. Only name + quarantine: true + filter. Leave it out to opt out.
+    #    Full pattern: references/10-schema-guardrails.md
+    # - name: <source>_<source_type>_quarantine
+    #   quarantine: true
+    #   filter: NOT coalesce(<contract>, false)   # same <contract> text as above (validator checks)
+
 gold:
   - name: <ocsf_table_name>            # e.g. network_activity, authentication, dns_activity
     input: <source>_<source_type>_silver
