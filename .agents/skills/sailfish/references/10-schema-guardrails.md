@@ -129,7 +129,7 @@ the key checks are cheaper and sufficient.
 | AWS CloudTrail (per exploded record) | `eventVersion`, `eventSource`, `eventName` |
 | CloudWatch Logs subscription envelope | `logEvents`, `messageType`, `logGroup` |
 | Okta System Log | `eventType`, `uuid`, `published` |
-| GitHub audit log | `action`, `@timestamp` (key with `@`: `$['@timestamp']`) |
+| GitHub audit log | `action`, plus `created_at` or `@timestamp` (key with `@`: `$['@timestamp']`) |
 | Zeek (JSON) | `ts` plus the log's own keys: `conn` → `uid`, `id.orig_h` (via `$['id.orig_h']`). Not every Zeek log has `uid` (`dhcp` uses `uids`; `x509`, `known_*`, `software` have none), so pick keys per log |
 | Cloudflare Gateway DNS | `QueryName`, `Datetime` |
 | Azure / Entra (Event Hub body records) | `category`, `operationName`, `time` |
