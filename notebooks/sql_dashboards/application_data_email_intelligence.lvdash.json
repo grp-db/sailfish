@@ -502,10 +502,11 @@
         "SELECT\n",
         "  DATE_TRUNC('day', time) as day,\n",
         "  COALESCE(disposition, 'Unknown') as disposition,\n",
+        "  COALESCE(direction, 'Unknown') as direction,\n",
         "  COUNT(*) as cnt\n",
         "FROM email_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
-        "GROUP BY 1, 2 ORDER BY 1 LIMIT 5000"
+        "GROUP BY 1, 2, 3 ORDER BY 1 LIMIT 5000"
       ],
       "parameters": [
         {
@@ -812,7 +813,7 @@
       "displayName": "Datastore Trend",
       "queryLines": [
         "\n",
-        "SELECT DATE_TRUNC('day', time) as day, activity_name, COUNT(*) as cnt\n",
+        "SELECT DATE_TRUNC('day', time) as day, COALESCE(disposition, 'Unknown') as disposition, COUNT(*) as cnt\n",
         "FROM datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
         "GROUP BY 1, 2 ORDER BY 1 LIMIT 5000"
@@ -941,10 +942,10 @@
       "displayName": "Disposition Distribution",
       "queryLines": [
         "\n",
-        "SELECT COALESCE(activity_name, 'Unknown') as disposition, COUNT(*) as cnt\n",
+        "SELECT COALESCE(disposition, 'Unknown') as disposition, COUNT(*) as cnt\n",
         "FROM datastore_activity\n",
         "WHERE time BETWEEN :tr_start AND :tr_end\n",
-        "GROUP BY activity_name ORDER BY cnt DESC LIMIT 8"
+        "GROUP BY 1 ORDER BY cnt DESC LIMIT 8"
       ],
       "parameters": [
         {
@@ -1029,6 +1030,7 @@
         "\n",
         "SELECT time, actor.user.name as actor_user, `database`.name as db_name,\n",
         "  COALESCE(api.operation, '') as operation,\n",
+        "  COALESCE(disposition, '') as disposition,\n",
         "  COALESCE(severity, '') as severity,\n",
         "  COALESCE(status_detail, '') as status_detail,\n",
         "  COALESCE(status, '') as status\n",

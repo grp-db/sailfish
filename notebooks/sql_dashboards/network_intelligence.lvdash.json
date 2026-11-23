@@ -4378,7 +4378,7 @@
                 ]
               },
               "frame": {
-                "title": "Long Query Names — Tunneling Suspects (>50 chars)",
+                "title": "Long Query Names \u2014 Tunneling Suspects (>50 chars)",
                 "showTitle": true
               }
             }
@@ -4460,7 +4460,7 @@
                 ]
               },
               "frame": {
-                "title": "High-Volume Subdomain Queriers — C2 Beacon Suspects",
+                "title": "High-Volume Subdomain Queriers \u2014 C2 Beacon Suspects",
                 "showTitle": true
               }
             }
@@ -4542,7 +4542,7 @@
                 ]
               },
               "frame": {
-                "title": "DNS Tunnel Chunk Indicators (200–255 char queries)",
+                "title": "DNS Tunnel Chunk Indicators (200\u2013255 char queries)",
                 "showTitle": true
               }
             }
@@ -4587,7 +4587,7 @@
             "spec": {
               "version": 3,
               "frame": {
-                "title": "Long Query Suspects — Length vs Volume",
+                "title": "Long Query Suspects \u2014 Length vs Volume",
                 "showTitle": true
               },
               "widgetType": "scatter",
@@ -4770,7 +4770,7 @@
                 ]
               },
               "frame": {
-                "title": "Subdomain Details — select Source IP + Apex Domain above to filter",
+                "title": "Subdomain Details \u2014 select Source IP + Apex Domain above to filter",
                 "showTitle": true
               }
             }
@@ -5397,19 +5397,6 @@
                   ],
                   "disaggregated": false
                 }
-              },
-              {
-                "name": "qry-http-filter-user-agent-http_top_user_agents",
-                "query": {
-                  "datasetName": "http_top_user_agents",
-                  "fields": [
-                    {
-                      "name": "user_agent",
-                      "expression": "`user_agent`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
               }
             ],
             "spec": {
@@ -5421,11 +5408,6 @@
                     "fieldName": "user_agent",
                     "displayName": "User Agent",
                     "queryName": "qry-http-ua"
-                  },
-                  {
-                    "fieldName": "user_agent",
-                    "displayName": "User Agent",
-                    "queryName": "qry-http-filter-user-agent-http_top_user_agents"
                   }
                 ]
               },

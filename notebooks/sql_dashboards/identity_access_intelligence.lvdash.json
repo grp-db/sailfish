@@ -2876,7 +2876,7 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Credential Stuffing Suspects (≥10 failures, ≥1 success, ≥50% failure rate)"
+                "title": "Credential Stuffing Suspects (\u226510 failures, \u22651 success, \u226550% failure rate)"
               }
             }
           },
@@ -3039,19 +3039,6 @@
                 }
               },
               {
-                "name": "qry-iam-filter-activity-c56ac500",
-                "query": {
-                  "datasetName": "c56ac500",
-                  "fields": [
-                    {
-                      "name": "activity_name",
-                      "expression": "`activity_name`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
-              },
-              {
                 "name": "qry-iam-filter-activity-b7cae138",
                 "query": {
                   "datasetName": "37ad8af2",
@@ -3074,11 +3061,6 @@
                     "fieldName": "activity_name",
                     "displayName": "Activity",
                     "queryName": "qry-iam-filter-activity"
-                  },
-                  {
-                    "fieldName": "activity_name",
-                    "displayName": "Activity",
-                    "queryName": "qry-iam-filter-activity-c56ac500"
                   },
                   {
                     "fieldName": "activity_name",
@@ -4271,19 +4253,6 @@
                   ],
                   "disaggregated": false
                 }
-              },
-              {
-                "name": "qry-ssh-filter-src-ip-525e5758",
-                "query": {
-                  "datasetName": "525e5758",
-                  "fields": [
-                    {
-                      "name": "src_ip",
-                      "expression": "`src_ip`"
-                    }
-                  ],
-                  "disaggregated": false
-                }
               }
             ],
             "spec": {
@@ -4295,11 +4264,6 @@
                     "fieldName": "src_ip",
                     "displayName": "Source IP",
                     "queryName": "qry-ssh-filter-src-ip"
-                  },
-                  {
-                    "fieldName": "src_ip",
-                    "displayName": "Source IP",
-                    "queryName": "qry-ssh-filter-src-ip-525e5758"
                   }
                 ]
               },
