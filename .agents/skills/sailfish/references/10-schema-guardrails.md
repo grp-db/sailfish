@@ -89,10 +89,11 @@ silver:
    require the log type's keys; for CSV, require values in the right positions.
 5. **Quarantine is just `name` + `quarantine: true` + `filter`.** No `fields`, `utils`, `lookups`,
    `postFilter` or `clusterBy` (the validator rejects them). The engine writes a fixed shape so every
-   preset's rejects fit one table: `preset`, `transform`, `source`, `sourcetype`, `file_path`,
-   `file_modification_time`, `data` (VARIANT) / `value` (STRING), `metadata` (full `_metadata`),
-   `extra` (every other bronze column), `dsl_id`, `time`, `processed_time`, `quarantined_time`
-   (columns: `QUARANTINE_COLUMNS` in `src/dsl.py`). Gold can't read it.
+   preset's rejects fit one table: `preset`, `transform`, `input_table`, `source`, `sourcetype`,
+   `file_path`, `file_modification_time`, `data` (VARIANT) / `value` (STRING), `metadata` (full
+   `_metadata`), `extra` (every other bronze column), `dsl_id`, `time`, `processed_time`,
+   `quarantined_time` (columns: `QUARANTINE_COLUMNS` in `src/dsl.py`). Gold can't read it. The table
+   is clustered by `(preset, quarantined_time)`.
 6. **Strict enough to separate, loose enough to survive versions.** Require the 2–4 fields that
    define the log type, not every optional field; vendors add fields over time.
 7. **Contract changes are preset changes.** Bump `metadata.log_version` and add a changelog line.

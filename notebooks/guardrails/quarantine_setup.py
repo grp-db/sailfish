@@ -81,7 +81,7 @@ spark.sql(f"""
 CREATE TABLE IF NOT EXISTS {TABLE_FQN} (
   {cols_ddl}
 )
-CLUSTER BY (quarantined_time)
+CLUSTER BY (preset, quarantined_time)
 COMMENT 'Sailfish shared quarantine: bronze rows that failed a preset record contract, from every pipeline. Written by silver transforms with quarantine: true; never read by gold.'
 TBLPROPERTIES (
   'delta.enableDeletionVectors' = 'true',
@@ -99,7 +99,10 @@ if missing:
     spark.sql(f"ALTER TABLE {TABLE_FQN} ADD COLUMNS (" +
               ", ".join(f"{q(n)} {t} COMMENT '{sql_str(c)}'" for n, t, c in missing) + ")")
     print(f"Added column(s): {', '.join(n for n, _, _ in missing)}")
-print(f"✓ {DISPLAY} ready ({len(QUARANTINE_COLUMNS)} columns)")
+# Alert window (quarantined_time) + triage by preset. Re-applied each run, so a table created with
+# an older key is re-clustered in place (no rewrite; new data follows the new key).
+spark.sql(f"ALTER TABLE {TABLE_FQN} CLUSTER BY (preset, quarantined_time)")
+print(f"✓ {DISPLAY} ready ({len(QUARANTINE_COLUMNS)} columns, clustered by preset, quarantined_time)")
 
 # COMMAND ----------
 

@@ -563,6 +563,7 @@ QUARANTINE_COLUMNS = [
     ("processed_time", "TIMESTAMP", "When bronze ingested the row"),
     ("preset", "STRING", "Preset (pipeline) whose contract rejected the row"),
     ("transform", "STRING", "Name of the quarantine transform in that preset"),
+    ("input_table", "STRING", "Table the quarantine transform read (the preset's bronze table, or its fully qualified input); with dsl_id, finds the original row"),
     ("source", "STRING", "Bronze source (vendor)"),
     ("sourcetype", "STRING", "Bronze sourcetype (log type the preset expected)"),
     ("file_path", "STRING", "Source file (Auto Loader _metadata.file_path), NULL for non-file sources"),
@@ -584,7 +585,7 @@ def _sql_lit(s: str) -> str:
     return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def quarantine_projection(df: DataFrame, preset_name: str, transform_name: str) -> DataFrame:
+def quarantine_projection(df: DataFrame, preset_name: str, transform_name: str, input_table: str = None) -> DataFrame:
     """Normalize bronze rows to the shared quarantine table's columns (QUARANTINE_COLUMNS, same order).
     Works on batch and streaming DataFrames."""
     types = {f.name: f.dataType for f in df.schema.fields}
@@ -623,6 +624,8 @@ def quarantine_projection(df: DataFrame, preset_name: str, transform_name: str) 
         f"{cast_or_null('processed_time', 'TIMESTAMP')} AS processed_time",
         f"{_sql_lit(preset_name)} AS preset",
         f"{_sql_lit(transform_name)} AS transform",
+        (f"{_sql_lit(input_table.replace('`', ''))} AS input_table" if input_table
+         else "CAST(NULL AS STRING) AS input_table"),
         f"{cast_or_null('source', 'STRING')} AS source",
         f"{cast_or_null('sourcetype', 'STRING')} AS sourcetype",
         ("regexp_replace(`_metadata`.file_path, '^dbfs:', '') AS file_path" if "file_path" in meta_fields
@@ -644,7 +647,7 @@ def make_quarantine_table(bronze_table_name: str, tr_conf: Dict[str, Any], prese
         raise ValueError(f"quarantine transform '{tr_conf.get('name')}' needs a filter: NOT coalesce(<contract>, false)")
     df = SparkSession.getActiveSession().readStream.option("skipChangeCommits", "true").table(bronze_table_name)
     df = df.filter(tr_conf["filter"])
-    return quarantine_projection(df, preset_name, tr_conf.get("name") or preset_name)
+    return quarantine_projection(df, preset_name, tr_conf.get("name") or preset_name, bronze_table_name)
 
 
 def make_gold_table(silver_table_name: str, tr_conf: Dict[str, Any]) -> DataFrame:

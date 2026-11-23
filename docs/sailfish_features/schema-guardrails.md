@@ -58,7 +58,7 @@ silver:
 - **Content, not names:** the contract tests the payload (`data` / `value`), never the file name.
 - **Positive identification:** require what every genuine record of this log type has. Never just `data IS NOT NULL`, because a CSV line read as JSON is `data = 2`, which isn't NULL.
 - **`coalesce(…, false)` in both copies,** or rows where the contract evaluates to NULL fall out of both tables.
-- **`quarantine: true`** makes the transform append to the shared table instead of creating its own. The engine writes a fixed shape so every preset's rejects fit one table: `preset`, `transform`, `source`, `sourcetype`, `file_path`, the payload (`data` VARIANT or `value` STRING), the full `_metadata` (`metadata`), every other bronze column (`extra`), `time`, `processed_time` and `quarantined_time`. Gold can't read a quarantine transform (`vault/validate_preset.py` checks it).
+- **`quarantine: true`** makes the transform append to the shared table instead of creating its own. The engine writes a fixed shape so every preset's rejects fit one table: `preset`, `transform`, `input_table` (the bronze table it was read from; with `dsl_id`, finds the original row), `source`, `sourcetype`, `file_path`, the payload (`data` VARIANT or `value` STRING), the full `_metadata` (`metadata`), every other bronze column (`extra`), `time`, `processed_time` and `quarantined_time`. Gold can't read a quarantine transform (`vault/validate_preset.py` checks it).
 
 ### Where the quarantine table lives
 
