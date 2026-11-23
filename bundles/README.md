@@ -45,13 +45,14 @@ bundles/<collection>/<source>/<source_type>/
     sdp.yml               ← SDP pipeline resource (Lakeflow, serverless)
     sss.yml               ← SSS job resource (classic compute, Bronze→Silver→Gold)
     db.yml                ← optional: creates the bronze/silver vendor schema
+    schedule.yml          ← optional: job that runs a triggered pipeline on schedule_cron (see Scheduling)
 ```
 
 Where `<collection>` is `examples` (reference presets) or `customers` (private customer presets). The `collection` variable in `databricks.yml` selects the matching `pipelines/<collection>/...` path at deploy time.
 
 ### Execution mode
 
-Each `databricks.yml` has an `include` block that selects the execution mode, plus an optional third line for schema creation. Edit it to switch between SDP and SSS, and uncomment `db.yml` if you want it:
+Each `databricks.yml` has an `include` block that selects the execution mode, plus optional lines for schema creation and a schedule. Edit it to switch between SDP and SSS, and uncomment `db.yml` / `schedule.yml` if you want them:
 
 ```yaml
 # Option 1: SDP — Lakeflow Spark Declarative Pipeline (recommended, serverless)
@@ -60,10 +61,14 @@ Each `databricks.yml` has an `include` block that selects the execution mode, pl
 #   schema (bronze_catalog/bronze_database) on deploy, instead of running
 #   `CREATE DATABASE IF NOT EXISTS` manually. Requires bronze_catalog to be set
 #   to a real Unity Catalog catalog (not left blank).
+# Option 4: schedule.yml — optional. A job that runs the pipeline on a schedule
+#   (cadence set by schedule_cron). Only for triggered runs: skip it if the
+#   pipeline is continuous. Defaults to SDP; for SSS swap the task inside it.
 include:
   - resources/sdp.yml
   # - resources/sss.yml
   # - resources/db.yml
+  # - resources/schedule.yml
 ```
 
 ---
@@ -173,17 +178,22 @@ Both need a SQL warehouse (serverless or pro). Dashboards are created with `embe
 | `warehouse_id` | yes | none | the warehouse the dashboards run on |
 | `gold_catalog` | no | `sailfish` | the catalog of your OCSF gold tables |
 | `gold_database` | no | `ocsf` | the schema of your OCSF gold tables |
+| `refresh_cron` | no | `0 15 * * * ?` (hourly at :15) | how often the refresh job refreshes all six dashboards (Quartz cron) |
+| `refresh_timezone` | no | `UTC` | the timezone `refresh_cron` is evaluated in |
 
 ```bash
 cd bundles/dashboards
 databricks bundle validate -t dev --var warehouse_id=<id> --var gold_catalog=<catalog> --var gold_database=<schema>
 databricks bundle deploy   -t dev --var warehouse_id=<id> --var gold_catalog=<catalog> --var gold_database=<schema>
 databricks bundle summary  -t dev        # prints each dashboard's URL
+databricks bundle run sailfish_ocsf_dashboards_refresh -t dev   # optional: refresh all six once now
 ```
+
+The bundle deploys the six dashboards plus one job, **Sailfish - OCSF Dashboards (refresh)** (`resources/refresh.yml`).
 
 - **Workspace Deploy button:** it can't pass `--var`. Uncomment and fill in `warehouse_id` (and `gold_catalog` / `gold_database` if your gold tables aren't in `sailfish.ocsf`) under the target's `variables:` block in `bundles/dashboards/databricks.yml`.
 - **Data:** the dashboards show data as soon as your Sailfish pipelines have written gold rows. Widgets for OCSF classes you don't ingest stay empty.
-- **Refresh schedule:** `resources/refresh.yml` deploys a job, **Sailfish - OCSF Dashboards (refresh)**, that refreshes all six dashboards in parallel. Set the cadence with `refresh_cron` (Quartz syntax, default hourly at :15, `0 15 * * * ?`, so it runs 15 minutes after the pipelines' default hourly schedule) and `refresh_timezone` (default `UTC`). Examples: every 2 min `0 0/2 * * * ?`, every 10 min `0 0/10 * * * ?`, every Friday 17:00 `0 0 17 ? * FRI`. For continuous refresh, replace the job's `schedule:` block with `continuous: {}`. The job is paused in `dev`/`stg` and live in `prd` (each target's `trigger_pause_status`). Run it once by hand with `databricks bundle run sailfish_ocsf_dashboards_refresh -t <target>`. To deploy without the job, comment out `resources/refresh.yml` in `include:`.
+- **Refresh schedule:** the refresh job refreshes all six dashboards in parallel on `refresh_cron`. The default, hourly at :15, runs 15 minutes after the pipelines' default hourly `schedule_cron`, so gold has new rows by then. Examples: every 2 min `0 0/2 * * * ?`, every 10 min `0 0/10 * * * ?`, every Friday 17:00 `0 0 17 ? * FRI`. For continuous refresh, replace the job's `schedule:` block with `continuous: {}` (the warehouse never idles, so it costs the most). The job is paused in `dev`/`stg` and live in `prd` (each target's `trigger_pause_status`). To deploy the dashboards without it, comment out `resources/refresh.yml` in `include:`.
 - **Importing one by hand** (no bundle): the queries use bare table names (`FROM authentication`), so after importing a `.lvdash.json`, set each dataset's catalog and schema to your gold location in the dashboard editor.
 
 ### Drift monitoring dashboard (`bundles/monitoring/`)
@@ -443,7 +453,10 @@ By default SSS jobs run in batch mode (`availableNow`). To run continuously, cha
 
 ### Scheduling
 
-Add a `schedule` block to `resources/sss.yml`:
+Either option works:
+
+- **`resources/schedule.yml`** (same `schedule_cron` / `schedule_timezone` variables as SDP): include it, then swap its `pipeline_task` for the commented `run_job_task`, which runs the `<source>_<source_type>_sss` job. See [SDP Scheduling](#scheduling).
+- **Directly on the SSS job:** the SSS job can carry its own schedule, so you can skip the wrapper job and add a `schedule` block to `resources/sss.yml`:
 
 ```yaml
 resources:
@@ -495,7 +508,7 @@ The fastest way to scaffold a new preset + bundle is the **[New Preset Bundle no
 
 For a manual step-by-step walkthrough see **[CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-new-pipeline)**.
 
-Templates for all four bundle files (`databricks.yml`, `sdp.yml`, `sss.yml`, `db.yml`) also live in `bundles/templates/` if you prefer to copy and edit directly.
+Templates for all five bundle files (`databricks.yml`, `sdp.yml`, `sss.yml`, `db.yml`, `schedule.yml`) also live in `bundles/templates/` if you prefer to copy and edit directly.
 
 ---
 
