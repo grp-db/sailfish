@@ -1,0 +1,61 @@
+# Sailfish OCSF dashboards — one AI/BI dashboard per notebooks/sql_dashboards/*.lvdash.json file.
+# Every dashboard shares the same warehouse, gold catalog/schema and permissions (anchors on the first one).
+
+resources:
+  dashboards:
+    sailfish_ocsf_overview:
+      display_name: "[${bundle.target}] Sailfish - OCSF Overview"
+      file_path: ../../../notebooks/sql_dashboards/ocsf_overview.lvdash.json
+      warehouse_id: &dash_warehouse ${var.warehouse_id}
+      # Queries use bare table names; these supply where the OCSF gold tables live.
+      dataset_catalog: &dash_catalog ${var.gold_catalog}
+      dataset_schema: &dash_schema ${var.gold_database}
+      embed_credentials: &dash_embed false
+      permissions: &dash_permissions
+        - level: CAN_READ
+          group_name: users
+
+    sailfish_identity_access_intelligence:
+      display_name: "[${bundle.target}] Sailfish - Identity & Access Intelligence"
+      file_path: ../../../notebooks/sql_dashboards/identity_access_intelligence.lvdash.json
+      warehouse_id: *dash_warehouse
+      dataset_catalog: *dash_catalog
+      dataset_schema: *dash_schema
+      embed_credentials: *dash_embed
+      permissions: *dash_permissions
+
+    sailfish_network_intelligence:
+      display_name: "[${bundle.target}] Sailfish - Network Intelligence"
+      file_path: ../../../notebooks/sql_dashboards/network_intelligence.lvdash.json
+      warehouse_id: *dash_warehouse
+      dataset_catalog: *dash_catalog
+      dataset_schema: *dash_schema
+      embed_credentials: *dash_embed
+      permissions: *dash_permissions
+
+    sailfish_endpoint_execution_intelligence:
+      display_name: "[${bundle.target}] Sailfish - Endpoint & Execution Intelligence"
+      file_path: ../../../notebooks/sql_dashboards/endpoint_execution_intelligence.lvdash.json
+      warehouse_id: *dash_warehouse
+      dataset_catalog: *dash_catalog
+      dataset_schema: *dash_schema
+      embed_credentials: *dash_embed
+      permissions: *dash_permissions
+
+    sailfish_findings_risk_intelligence:
+      display_name: "[${bundle.target}] Sailfish - Findings & Risk Intelligence"
+      file_path: ../../../notebooks/sql_dashboards/findings_risk_intelligence.lvdash.json
+      warehouse_id: *dash_warehouse
+      dataset_catalog: *dash_catalog
+      dataset_schema: *dash_schema
+      embed_credentials: *dash_embed
+      permissions: *dash_permissions
+
+    sailfish_application_data_email_intelligence:
+      display_name: "[${bundle.target}] Sailfish - Application, Data & Email Intelligence"
+      file_path: ../../../notebooks/sql_dashboards/application_data_email_intelligence.lvdash.json
+      warehouse_id: *dash_warehouse
+      dataset_catalog: *dash_catalog
+      dataset_schema: *dash_schema
+      embed_credentials: *dash_embed
+      permissions: *dash_permissions

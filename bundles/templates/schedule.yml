@@ -1,0 +1,62 @@
+# Sailfish — <SOURCE> <SOURCE_TYPE> pipeline schedule (optional).
+#
+# A job that runs this bundle's pipeline on a schedule. Each run processes the files that landed
+# since the last run, then stops. Enable it with the `resources/schedule.yml` line in databricks.yml.
+# For triggered pipelines only (`continuous: false`); see Continuous below.
+#
+# ── Cadence ──────────────────────────────────────────────────────────────────────────────────────
+# Set with the `schedule_cron` / `schedule_timezone` variables in databricks.yml (or --var).
+# (The OCSF dashboards have their own refresh job: bundles/dashboards/resources/refresh.yml.)
+# Quartz syntax: sec min hour day-of-month month day-of-week. Use `?` in one of the two day fields.
+#
+#   every 2 min            0 0/2 * * * ?
+#   every 10 min           0 0/10 * * * ?
+#   hourly (default)       0 0 * * * ?
+#   every 4 hours          0 0 0/4 * * ?
+#   daily 06:00            0 0 6 * * ?
+#   weekdays 08:00         0 0 8 ? * MON-FRI
+#   every Friday 17:00     0 0 17 ? * FRI
+#
+# Continuous: don't use this file. SDP: set `continuous: true` on the pipeline in resources/sdp.yml.
+# SSS: set the notebooks' `continuous` parameter to "True" in resources/sss.yml. Either one runs
+# nonstop and processes files as they land, so there is nothing to schedule.
+#
+# ── Pause state ──────────────────────────────────────────────────────────────────────────────────
+# Comes from each target's `presets.trigger_pause_status` in databricks.yml: paused in dev/stg,
+# live in prd. Trigger a one-off run with:
+#   databricks bundle run <source>_<source_type>_schedule -t <target>
+
+resources:
+  jobs:
+    <source>_<source_type>_schedule:
+      name: "[${bundle.target}] Sailfish - <SOURCE> <SOURCE_TYPE> (schedule)"
+
+      schedule:
+        quartz_cron_expression: ${var.schedule_cron}
+        timezone_id: ${var.schedule_timezone}
+
+      # If a run outlasts the interval, skip the triggers that fire meanwhile instead of queueing them.
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+
+      tasks:
+        # SDP (resources/sdp.yml): one triggered pipeline update.
+        - task_key: run_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.<source>_<source_type>_sdp.id}
+
+        # SSS (resources/sss.yml): swap the task above for this one, which runs the
+        # Bronze → Silver → Gold job.
+        # - task_key: run_pipeline
+        #   run_job_task:
+        #     job_id: ${resources.jobs.<source>_<source_type>_sss.id}
+
+      # ── Failure emails (optional) ────────────────────────────────────────────────────────────
+      # email_notifications:
+      #   on_failure:
+      #     - secops@yourcompany.com
+
+      permissions:
+        - level: CAN_VIEW
+          group_name: users

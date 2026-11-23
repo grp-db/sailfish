@@ -54,6 +54,7 @@ bundle_templates = repo_root / "bundles" / "templates"
 shutil.copy(templates       / "preset.yaml",     preset_dir  / "preset.yaml")
 shutil.copy(bundle_templates / "databricks.yml", bundle_dir.parent / "databricks.yml")
 shutil.copy(bundle_templates / "sdp.yml",        bundle_dir  / "sdp.yml")
+shutil.copy(bundle_templates / "schedule.yml",   bundle_dir  / "schedule.yml")
 
 # COMMAND ----------
 
@@ -71,11 +72,13 @@ def replace_placeholders(path: Path) -> None:
 
 replace_placeholders(bundle_dir.parent / "databricks.yml")
 replace_placeholders(bundle_dir        / "sdp.yml")
+replace_placeholders(bundle_dir        / "schedule.yml")
 
 # COMMAND ----------
 
 print(f"Preset  : pipelines/customers/{source}/{source_type}/preset.yaml")
 print(f"Bundle  : bundles/customers/{source}/{source_type}/databricks.yml")
 print(f"Pipeline: bundles/customers/{source}/{source_type}/resources/sdp.yml")
+print(f"Schedule: bundles/customers/{source}/{source_type}/resources/schedule.yml  (optional: uncomment in databricks.yml include)")
 print()
 print(f"Pipeline name will be: [<target>] Sailfish - {vendor} {log_type} (SDP)")

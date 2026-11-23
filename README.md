@@ -63,6 +63,7 @@ sailfish/
 ├── bundles/          # Declarative Automation Bundles (see bundles/README.md)
 │   ├── examples/     #   reference bundles
 │   ├── customers/    #   customer-private bundles
+│   ├── dashboards/   #   the six OCSF dashboards
 │   └── templates/    #   scaffold for new bundles
 ├── notebooks/        # Databricks notebooks
 │   ├── ddl/          #   OCSF gold table creation + customer DDL extensions
@@ -121,7 +122,7 @@ databricks bundle run cisco_ios_sdp -t dev
 - **[Preset Mapping Genie](notebooks/genie/preset_genie_builder.py)** — stands up a **Genie Agent** scoped to a bronze table and its OCSF gold target(s) to explore the live payload, measure field coverage, and suggest variant→OCSF mappings.
 - **[Pipeline Profiler](notebooks/profiler/pipeline_profiler.py)** — schema diff, null-rate profile, E2E sample run, and OCSF coverage check. Outputs a timestamped Markdown report to a Volume path.
 - **[SQL Queries](notebooks/sql_queries/)** — ready-to-run detection and threat hunting queries across OCSF event classes: authentication, network, IAM, endpoint, findings, and correlation.
-- **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); import directly into any Databricks workspace.
+- **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); deploy all six with [`bundles/dashboards/`](bundles/dashboards/databricks.yml), which points their queries (bare OCSF table names) at your gold tables via `gold_catalog` / `gold_database` (default `sailfish.ocsf`) and can refresh them on a schedule. To import one by hand, set each dataset's catalog and schema to your gold location in the dashboard editor. Deploy steps: [Dashboards](bundles/README.md#dashboards).
 - **[Delta Lake Utilities](notebooks/delta_lake/)** — ALTER TABLE scripts for schema evolution and DDL backfill helpers for existing OCSF gold tables.
 
 > All notebooks require PyYAML — available in serverless environment **v2+**. If you see `ModuleNotFoundError: No module named 'yaml'`, switch to the latest environment version in the notebook's Environment panel.

@@ -1,0 +1,88 @@
+# Sailfish OCSF dashboards — scheduled refresh.
+#
+# One job with a dashboard_task per OCSF dashboard (the six in resources/dashboards.yml). The tasks
+# have no dependencies on each other, so all six refresh in parallel on the same warehouse.
+#
+# ── Cadence ──────────────────────────────────────────────────────────────────────────────────────
+# Set with the `refresh_cron` / `refresh_timezone` variables in databricks.yml (or --var).
+# Quartz syntax: sec min hour day-of-month month day-of-week. Use `?` in one of the two day fields.
+#
+#   every 2 min               0 0/2 * * * ?
+#   every 10 min              0 0/10 * * * ?
+#   hourly at :00             0 0 * * * ?
+#   hourly at :15 (default)   0 15 * * * ?      15 min after the pipelines' default hourly :00 schedule
+#   every 4 hours             0 0 0/4 * * ?
+#   daily 06:00               0 0 6 * * ?
+#   weekdays 08:00            0 0 8 ? * MON-FRI
+#   every Friday 17:00        0 0 17 ? * FRI
+#
+# For continuous, replace the `schedule:` block below with `continuous: {}`. The job starts a new
+# refresh as soon as the last one finishes, so the warehouse never goes idle. That costs the most.
+#
+# ── Pause state ──────────────────────────────────────────────────────────────────────────────────
+# Comes from each target's `presets.trigger_pause_status` in databricks.yml: paused in dev/stg,
+# live in prd. Trigger a one-off refresh with:
+#   databricks bundle run sailfish_ocsf_dashboards_refresh -t <target>
+
+resources:
+  jobs:
+    sailfish_ocsf_dashboards_refresh:
+      name: "[${bundle.target}] Sailfish - OCSF Dashboards (refresh)"
+
+      schedule:
+        quartz_cron_expression: ${var.refresh_cron}
+        timezone_id: ${var.refresh_timezone}
+
+      # At short intervals a slow refresh can overlap the next trigger. Allow one run at a time and
+      # skip triggers that fire while one is still running, so runs don't pile up in a queue.
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+
+      tasks:
+        - task_key: refresh_ocsf_overview
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.sailfish_ocsf_overview.id}
+            warehouse_id: ${var.warehouse_id}
+            # ── Email snapshot (optional) ──────────────────────────────────────────────────────
+            # Sends a PDF snapshot of the dashboard to subscribers after each refresh. Add the same
+            # block to any other task.
+            # subscription:
+            #   custom_subject: "Sailfish - OCSF Overview"
+            #   subscribers:
+            #     - user_name: secops@yourcompany.com
+            #     # - destination_id: <notification destination id>   # Slack / Teams / webhook
+
+        - task_key: refresh_identity_access_intelligence
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.sailfish_identity_access_intelligence.id}
+            warehouse_id: ${var.warehouse_id}
+
+        - task_key: refresh_network_intelligence
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.sailfish_network_intelligence.id}
+            warehouse_id: ${var.warehouse_id}
+
+        - task_key: refresh_endpoint_execution_intelligence
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.sailfish_endpoint_execution_intelligence.id}
+            warehouse_id: ${var.warehouse_id}
+
+        - task_key: refresh_findings_risk_intelligence
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.sailfish_findings_risk_intelligence.id}
+            warehouse_id: ${var.warehouse_id}
+
+        - task_key: refresh_application_data_email_intelligence
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.sailfish_application_data_email_intelligence.id}
+            warehouse_id: ${var.warehouse_id}
+
+      # ── Failure emails (optional) ────────────────────────────────────────────────────────────
+      # email_notifications:
+      #   on_failure:
+      #     - secops@yourcompany.com
+
+      permissions:
+        - level: CAN_VIEW
+          group_name: users

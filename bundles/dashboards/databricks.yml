@@ -1,0 +1,113 @@
+# Sailfish — OCSF Dashboards Bundle (lakehouse-wide)
+#
+# Deploys the six OCSF security dashboards in notebooks/sql_dashboards/ as AI/BI dashboards:
+# OCSF overview, identity & access, network, endpoint & execution, findings & risk, and
+# application / data / email.
+# Guide: bundles/README.md#dashboards
+#
+# The dashboard queries use bare OCSF class table names (FROM authentication, ...). The bundle
+# points them at your gold tables with dataset_catalog / dataset_schema = gold_catalog /
+# gold_database (defaults sailfish / ocsf), the same variable names the pipeline bundles use.
+#
+# Quick start: set warehouse_id in the target's `variables:` block below (needed for the workspace
+# Deploy button, which can't pass --var), or pass it on the CLI:
+#   cd bundles/dashboards
+#   databricks bundle validate -t dev --var warehouse_id=<id>
+#   databricks bundle deploy   -t dev --var warehouse_id=<id>
+#
+# Refresh: resources/refresh.yml adds a job that refreshes all six dashboards on `refresh_cron`
+# (hourly at :15 by default; paused in dev/stg, live in prd). Change the cadence with e.g.
+#   --var refresh_cron="0 0/10 * * * ?"
+#
+# Viewers need SELECT on the gold tables (embed_credentials is off, so each viewer queries
+# with their own identity).
+
+bundle:
+  name: sailfish_ocsf_dashboards
+  engine: direct
+
+# refresh.yml — optional. A scheduled job that refreshes all six dashboards (cadence set by
+# refresh_cron below). Comment the line out to deploy the dashboards without a refresh job.
+include:
+  - resources/dashboards.yml
+  - resources/refresh.yml
+
+# This bundle lives at bundles/dashboards/ — two `..` segments up to the repo root.
+sync:
+  paths:
+    - .
+    - ../../notebooks/sql_dashboards
+
+variables:
+  warehouse_id:
+    description: "SQL warehouse ID the dashboards run on (serverless or pro)."
+    # no default: required — pass --var or set per target
+
+  gold_catalog:
+    description: "Catalog holding the OCSF gold tables the dashboards query."
+    default: "sailfish"
+
+  gold_database:
+    description: "Schema (in gold_catalog) holding the OCSF gold tables."
+    default: "ocsf"
+
+  # --- Refresh schedule (resources/refresh.yml) ---
+  refresh_cron:
+    description: >
+      Quartz cron for the dashboard refresh job. Hourly at :15 by default, offset from the
+      pipelines' default hourly schedule_cron (:00) so gold has new rows when the dashboards refresh. Examples:
+      every 2 min "0 0/2 * * * ?", every 10 min "0 0/10 * * * ?",
+      every Friday 17:00 "0 0 17 ? * FRI". See resources/refresh.yml for more.
+    default: "0 15 * * * ?"
+
+  refresh_timezone:
+    description: "Java timezone ID the refresh cron is evaluated in (e.g. UTC, America/New_York)."
+    default: "UTC"
+
+targets:
+
+  dev:
+    default: true
+    mode: development
+    workspace:
+      host: ""
+      profile: DEFAULT
+    # Uncomment and fill in per environment (or pass --var).
+    # variables:
+    #   warehouse_id: ""                # required
+    #   gold_catalog: ""                # optional (default sailfish)
+    #   gold_database: ""               # optional (default ocsf)
+    #   refresh_cron: "0 15 * * * ?"    # optional (default hourly at :15)
+    #   refresh_timezone: "UTC"         # optional (default UTC)
+    presets:
+      trigger_pause_status: PAUSED     # refresh job paused
+
+  stg:
+    mode: production
+    workspace:
+      host: ""
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # Uncomment and fill in per environment (or pass --var).
+    # variables:
+    #   warehouse_id: ""                # required
+    #   gold_catalog: ""                # optional (default sailfish)
+    #   gold_database: ""               # optional (default ocsf)
+    #   refresh_cron: "0 15 * * * ?"    # optional (default hourly at :15)
+    #   refresh_timezone: "UTC"         # optional (default UTC)
+    presets:
+      trigger_pause_status: PAUSED     # refresh job paused
+
+  prd:
+    mode: production
+    workspace:
+      host: ""
+      root_path: "/Workspace/dsl_lite_bundles/.bundle/${bundle.name}/${bundle.target}"
+    # Uncomment and fill in per environment (or pass --var).
+    # variables:
+    #   warehouse_id: ""                # required
+    #   gold_catalog: ""                # optional (default sailfish)
+    #   gold_database: ""               # optional (default ocsf)
+    #   refresh_cron: "0 15 * * * ?"    # optional (default hourly at :15)
+    #   refresh_timezone: "UTC"         # optional (default UTC)
+    presets:
+      trigger_pause_status: UNPAUSED   # refresh job live
