@@ -138,6 +138,24 @@ Silver then extracts from `data` like any JSON preset:
 
 **`bodyField` order of operations**: reader loads Avro → `parse_json(CAST(Body AS STRING)) as data` → `preTransform` → engine injects `date`, `processed_time`, `dsl_id`. The `Body` column is consumed and replaced by `data VARIANT`. All other Avro envelope columns (e.g. `SequenceNumber`, `Offset`, `EnqueuedTimeUtc`) are preserved and available in the DataFrame alongside `data` — drop them in silver via `filter: data is not null` and by simply not referencing them in `fields`.
 
+
+**Cribl-wrapped payloads (`_raw`)** — Cribl Stream events carry the original log line as a string in `_raw` (plus `_time`, `host`, `sourcetype`, `cribl_*` …). Unwrap it in pass 1 so `data` is the vendor record; records without a JSON `_raw` pass through unchanged, so the same preset also reads the vendor's direct delivery (only the reader changes). Reference: `pipelines/starters/akamai@datastream2.yaml` (Cribl → Event Hubs Capture Avro, `bodyField: Body`).
+```yaml
+  preTransform:
+    -                                        # Pass 1: unwrap Cribl _raw when present
+      - >-
+        CASE WHEN schema_of_variant(try_parse_json(try_variant_get(data, '$._raw', 'STRING'))) LIKE 'OBJECT%'
+             THEN try_parse_json(try_variant_get(data, '$._raw', 'STRING'))
+             ELSE data END AS data
+    -                                        # Pass 2: standard 4-column extraction
+      - CAST('<source>' AS STRING) AS source
+      - CAST('<source_type>' AS STRING) AS sourcetype
+      - <timestamp from data> AS time
+      - "data"
+      - "_metadata"                          # explicit in Pass 2+
+```
+Non-JSON `_raw` (syslog/CSV lines) is not unwrapped by this — the Cribl event stays in `data`; parse `try_variant_get(data, '$._raw', 'STRING')` with the text patterns instead.
+
 ---
 
 ## Multiple input paths

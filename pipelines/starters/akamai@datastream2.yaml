@@ -10,27 +10,39 @@
 # have, and use AI agents such as Databricks Genie to help verify format, schema,
 # and mapping correctness.
 # ═══════════════════════════════════════════════════════════════════════════════
-# Akamai DataStream 2 (CDN edge + WAF / Bot) via Cribl → OCSF HTTP Activity, Detection Finding
-# Format: Avro files written by Cribl Stream; each record is a Cribl event whose `_raw` string
-#         holds one DataStream 2 JSON log line:
+# Akamai DataStream 2 (CDN edge + WAF / Bot) → OCSF HTTP Activity, Detection Finding
+# Format: DataStream 2 JSON log lines, either wrapped by Cribl or delivered directly. Default here:
+#         Cribl Stream → Azure Event Hubs → Event Hubs Capture Avro; the binary `Body` holds the
+#         Cribl event and its `_raw` string holds one DS2 JSON line:
 #
-#           Avro record: {_raw: '{"cp":"123456","reqTimeSec":"1573840000","cliIP":"…",…}', _time: 1573840000.0, …}
+#           Body: {"_raw": "{\"cp\":\"123456\",\"reqTimeSec\":\"1573840000\",\"cliIP\":\"…\",…}", "_time": 1573840000.0, …}
 #
 # Covers: every request the Akamai edge served, from a DataStream 2 (DS2) stream with JSON output.
 #         Akamai's WAF / App & API Protector / Bot Manager results are in the DS2 Web security field
 #         `securityRules` ("<policy id>|<non-deny rules, ':'-separated>|<deny rule>"). Every request
 #         goes to http_activity; requests that triggered at least one rule also go to
 #         detection_finding.
+#
+# Delivery: only the reader (autoloader.format + bronze bodyField / loadAsSingleVariant) depends on
+#         how the logs arrive. Bronze pass 1 unwraps Cribl's `_raw` when it is there and passes the
+#         record through unchanged when it isn't, so silver and gold are the same for every delivery:
+#
+#           delivery                                   autoloader.format   bronze reader
+#           Cribl → Event Hubs Capture (default)       avro                bodyField: Body
+#           Cribl → S3 / ADLS / GCS as JSON            json                loadAsSingleVariant: true
+#           DS2 direct → S3 / Azure Storage / GCS      json                loadAsSingleVariant: true
+#             (JSON lines; gzip is read natively when the file name ends in .gz)
+#
+#         One preset has one reader, so to ingest two deliveries at once, copy this starter per
+#         delivery (own input path, reader and bronze/silver names); both write the same gold tables.
+#
 #         Identified from the field names (UA, cliIP, cacheStatus, cp, totalBytes, tlsVersion …),
 #         which are DS2 data-set fields. No customer samples were available; check these first:
-#           • Avro envelope. Look at the columns with
-#               SELECT * FROM read_files('<path>', format => 'avro') LIMIT 5
-#             Bronze turns the whole Avro record into a VARIANT (pass 1), so any Cribl envelope
-#             (`_raw`, `_time`, `host`, `sourcetype`, `cribl_*` …) works as long as `_raw` holds the
-#             DS2 JSON. If Cribl already flattened the DS2 fields into top-level Avro columns (no
-#             JSON in `_raw`), bronze falls back to the envelope itself, which has the same keys.
-#             If the files are Event Hubs Capture Avro (Body column), the Cribl event is inside Body —
-#             see the bronze comment.
+#           • Payload. Look at a few decoded bodies with
+#               SELECT CAST(Body AS STRING) FROM read_files('<path>', format => 'avro') LIMIT 5
+#             One event per Event Hubs message is assumed; a newline-batched Body would need an
+#             explode pass. The Cribl envelope (_time, host, cribl_* …) is not kept in bronze — add
+#             what you need in pass 1 before `_raw` is unwrapped.
 #           • Value types. DS2 JSON sends every value as a string ("statusCode":"200"); Cribl may have
 #             converted them to numbers. Silver reads everything as STRING and TRY_CASTs, so both work.
 #           • Field set. DS2 streams log only the fields selected in the stream's data set; missing
@@ -38,25 +50,25 @@
 #           • Encoding. UA, referer, cookie, state, accLang and breadcrumbs are URL (RFC 1738)
 #             encoded; silver keeps them as sent, gold decodes them.
 #           • WebSocket lines (recordTag = 'W') stay in silver and are not mapped to http_activity.
-#         The Cribl envelope is not kept in bronze (it would duplicate the payload); add fields you
-#         need from it (e.g. host) in bronze pass 2.
 # Documentation: https://techdocs.akamai.com/datastream2/docs/data-set-parameters
 #                https://techdocs.akamai.com/datastream2/docs/log-format
 name: akamai_datastream2
-title: "Akamai DataStream 2 (via Cribl)"
-description: "Akamai DataStream 2 edge request logs with WAF / Bot securityRules, delivered by Cribl as Avro with the DS2 JSON in _raw"
+title: "Akamai DataStream 2"
+description: "Akamai DataStream 2 edge request logs with WAF / Bot securityRules — Cribl-wrapped (_raw) or direct; default reader is Event Hubs Capture Avro"
 author: "Databricks Community"
 
 autoloader:
   inputs:
     - /Volumes/<catalog>/<schema>/raw/akamai/datastream2/   # CHANGE ME
-  format: avro
+  format: avro            # json for JSON-file deliveries (see Delivery in the header)
 
 bronze:
   name: akamai_datastream2_bronze
   clusterBy: [time]
-  # No loadAsSingleVariant / bodyField: pass 1 builds the VARIANT itself so a non-JSON _raw becomes
-  # NULL (try_parse_json) and lands in quarantine, instead of failing the stream (bodyField's parse_json).
+  # Event Hubs Capture: the engine parses the binary Body into data (VARIANT) before preTransform;
+  # the other capture columns are not carried. JSON-file deliveries: replace with
+  # loadAsSingleVariant: true.
+  bodyField: Body
   # reqID alone is short and not unique across edge servers; combined with the request time, client IP
   # and stream it identifies one request, so a re-delivered file maps to the same dsl_id.
   eventId: >-
@@ -64,31 +76,23 @@ bronze:
       try_variant_get(data, '$.reqID', 'STRING'), try_variant_get(data, '$.reqTimeSec', 'STRING'),
       try_variant_get(data, '$.cliIP', 'STRING'), try_variant_get(data, '$.streamId', 'STRING')) END
   preTransform:
-    # Pass 1: the whole Avro record (Cribl envelope) as one VARIANT, whatever columns it has.
-    # Event Hubs Capture Avro instead: replace with
-    #   - try_parse_json(CAST(Body AS STRING)) AS cribl
-    -
-      - to_variant_object(struct(*)) AS cribl
-    # Pass 2: data = the DS2 record parsed from _raw. If _raw is missing or not a JSON object, fall back
-    # to the envelope (Cribl-flattened DS2 fields). The envelope is kept one more pass for _time.
-    # _metadata must be carried explicitly after the first pass.
+    # Pass 1: unwrap Cribl. If the record has a `_raw` that parses to a JSON object, data becomes that
+    # DS2 record; otherwise (direct DS2 delivery, or Cribl already flattened the fields) data is kept.
+    # A `_raw` that isn't JSON leaves the Cribl event in data, which fails the silver contract → quarantine.
     -
       - >-
-        COALESCE(
-          CASE WHEN schema_of_variant(try_parse_json(try_variant_get(cribl, '$._raw', 'STRING'))) LIKE 'OBJECT%'
-               THEN try_parse_json(try_variant_get(cribl, '$._raw', 'STRING')) END,
-          cribl) AS data
-      - cribl
-      - "_metadata"
-    # Pass 3: standard bronze columns. time = DS2 reqTimeSec (epoch seconds, may carry a fraction),
-    # else Cribl's _time (epoch seconds), else the file's modification time.
+        CASE WHEN schema_of_variant(try_parse_json(try_variant_get(data, '$._raw', 'STRING'))) LIKE 'OBJECT%'
+             THEN try_parse_json(try_variant_get(data, '$._raw', 'STRING'))
+             ELSE data END AS data
+    # Pass 2: standard bronze columns. time = DS2 reqTimeSec (epoch seconds, may carry a fraction), else
+    # the file's modification time (such rows also fail the contract, which requires reqTimeSec).
+    # _metadata must be carried explicitly after the first pass.
     -
       - CAST('akamai' AS STRING) AS source
       - CAST('datastream2' AS STRING) AS sourcetype
       - >-
         COALESCE(
           timestamp_millis(CAST(TRY_CAST(try_variant_get(data, '$.reqTimeSec', 'STRING') AS DOUBLE) * 1000 AS BIGINT)),
-          timestamp_millis(CAST(TRY_CAST(try_variant_get(cribl, '$._time', 'STRING') AS DOUBLE) * 1000 AS BIGINT)),
           _metadata.file_modification_time) AS time
       - "data"
       - "_metadata"
@@ -98,8 +102,8 @@ silver:
     - name: akamai_datastream2_silver
       clusterBy: [time]
       # RECORD CONTRACT — a DS2 log line has the client IP and the request time (both present in every
-      # DS2 data set this preset maps). Fails for non-JSON _raw (data falls back to the envelope, which
-      # has no cliIP), other Cribl sources routed to the same destination, and scalars.
+      # DS2 data set this preset maps). Fails for non-JSON _raw (data stays the Cribl event, which has
+      # no cliIP), other sources routed to the same destination, and scalars.
       # Keep identical to the quarantine copy below.
       filter: >-
         coalesce(
