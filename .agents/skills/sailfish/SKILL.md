@@ -146,6 +146,7 @@ The bronze layer does **minimal transformation** — primarily extracting a time
 | Okta System Log | `try_variant_get(data, '$.uuid', 'STRING')` |
 | GitHub Audit Logs | `try_variant_get(data, '$.id', 'STRING')` |
 | Zeek conn | `try_variant_get(data, '$.uid', 'STRING')` |
+| Akamai DataStream 2 (via Cribl Avro) | `concat_ws('\|', reqID, reqTimeSec, cliIP, streamId)` (guarded by `CASE WHEN reqID IS NOT NULL`) — `reqID` alone is short and not unique across edge servers |
 | Corelight Suricata (`suricata_corelight`) | `try_variant_get(data, '$.suri_id', 'STRING')` — `uid` repeats across alerts on one connection |
 
 Sources **without** a native event UID (omit `eventId`): AWS VPC Flow Logs, AWS Network Firewall, AWS WAF, Azure NSG Flow Logs, Azure NSG Diagnostic, Azure Firewall, Zscaler ZIA, Cisco IOS syslog, CloudTrail Digest (manifest, not events).

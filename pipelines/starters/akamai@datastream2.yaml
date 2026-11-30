@@ -1,0 +1,646 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DISCLAIMER: This preset is a starting point and is subject to change. Validate
+# every layer against your own data before production use:
+#   • Bronze — the source format (file type, delivery method) may differ from what
+#     this preset assumes.
+#   • Silver — the raw schema and data structure can vary by vendor log version.
+#   • Gold  — OCSF field mappings are subject to change; verify against the
+#     current OCSF schema.
+# Consult the vendor's log documentation to confirm which log format/version you
+# have, and use AI agents such as Databricks Genie to help verify format, schema,
+# and mapping correctness.
+# ═══════════════════════════════════════════════════════════════════════════════
+# Akamai DataStream 2 (CDN edge + WAF / Bot) via Cribl → OCSF HTTP Activity, Detection Finding
+# Format: Avro files written by Cribl Stream; each record is a Cribl event whose `_raw` string
+#         holds one DataStream 2 JSON log line:
+#
+#           Avro record: {_raw: '{"cp":"123456","reqTimeSec":"1573840000","cliIP":"…",…}', _time: 1573840000.0, …}
+#
+# Covers: every request the Akamai edge served, from a DataStream 2 (DS2) stream with JSON output.
+#         Akamai's WAF / App & API Protector / Bot Manager results are in the DS2 Web security field
+#         `securityRules` ("<policy id>|<non-deny rules, ':'-separated>|<deny rule>"). Every request
+#         goes to http_activity; requests that triggered at least one rule also go to
+#         detection_finding.
+#         Identified from the field names (UA, cliIP, cacheStatus, cp, totalBytes, tlsVersion …),
+#         which are DS2 data-set fields. No customer samples were available; check these first:
+#           • Avro envelope. Look at the columns with
+#               SELECT * FROM read_files('<path>', format => 'avro') LIMIT 5
+#             Bronze turns the whole Avro record into a VARIANT (pass 1), so any Cribl envelope
+#             (`_raw`, `_time`, `host`, `sourcetype`, `cribl_*` …) works as long as `_raw` holds the
+#             DS2 JSON. If Cribl already flattened the DS2 fields into top-level Avro columns (no
+#             JSON in `_raw`), bronze falls back to the envelope itself, which has the same keys.
+#             If the files are Event Hubs Capture Avro (Body column), the Cribl event is inside Body —
+#             see the bronze comment.
+#           • Value types. DS2 JSON sends every value as a string ("statusCode":"200"); Cribl may have
+#             converted them to numbers. Silver reads everything as STRING and TRY_CASTs, so both work.
+#           • Field set. DS2 streams log only the fields selected in the stream's data set; missing
+#             fields are NULL. '-' (not applicable / not enabled) is turned into NULL.
+#           • Encoding. UA, referer, cookie, state, accLang and breadcrumbs are URL (RFC 1738)
+#             encoded; silver keeps them as sent, gold decodes them.
+#           • WebSocket lines (recordTag = 'W') stay in silver and are not mapped to http_activity.
+#         The Cribl envelope is not kept in bronze (it would duplicate the payload); add fields you
+#         need from it (e.g. host) in bronze pass 2.
+# Documentation: https://techdocs.akamai.com/datastream2/docs/data-set-parameters
+#                https://techdocs.akamai.com/datastream2/docs/log-format
+name: akamai_datastream2
+title: "Akamai DataStream 2 (via Cribl)"
+description: "Akamai DataStream 2 edge request logs with WAF / Bot securityRules, delivered by Cribl as Avro with the DS2 JSON in _raw"
+author: "Databricks Community"
+
+autoloader:
+  inputs:
+    - /Volumes/<catalog>/<schema>/raw/akamai/datastream2/   # CHANGE ME
+  format: avro
+
+bronze:
+  name: akamai_datastream2_bronze
+  clusterBy: [time]
+  # No loadAsSingleVariant / bodyField: pass 1 builds the VARIANT itself so a non-JSON _raw becomes
+  # NULL (try_parse_json) and lands in quarantine, instead of failing the stream (bodyField's parse_json).
+  # reqID alone is short and not unique across edge servers; combined with the request time, client IP
+  # and stream it identifies one request, so a re-delivered file maps to the same dsl_id.
+  eventId: >-
+    CASE WHEN try_variant_get(data, '$.reqID', 'STRING') IS NOT NULL THEN concat_ws('|',
+      try_variant_get(data, '$.reqID', 'STRING'), try_variant_get(data, '$.reqTimeSec', 'STRING'),
+      try_variant_get(data, '$.cliIP', 'STRING'), try_variant_get(data, '$.streamId', 'STRING')) END
+  preTransform:
+    # Pass 1: the whole Avro record (Cribl envelope) as one VARIANT, whatever columns it has.
+    # Event Hubs Capture Avro instead: replace with
+    #   - try_parse_json(CAST(Body AS STRING)) AS cribl
+    -
+      - to_variant_object(struct(*)) AS cribl
+    # Pass 2: data = the DS2 record parsed from _raw. If _raw is missing or not a JSON object, fall back
+    # to the envelope (Cribl-flattened DS2 fields). The envelope is kept one more pass for _time.
+    # _metadata must be carried explicitly after the first pass.
+    -
+      - >-
+        COALESCE(
+          CASE WHEN schema_of_variant(try_parse_json(try_variant_get(cribl, '$._raw', 'STRING'))) LIKE 'OBJECT%'
+               THEN try_parse_json(try_variant_get(cribl, '$._raw', 'STRING')) END,
+          cribl) AS data
+      - cribl
+      - "_metadata"
+    # Pass 3: standard bronze columns. time = DS2 reqTimeSec (epoch seconds, may carry a fraction),
+    # else Cribl's _time (epoch seconds), else the file's modification time.
+    -
+      - CAST('akamai' AS STRING) AS source
+      - CAST('datastream2' AS STRING) AS sourcetype
+      - >-
+        COALESCE(
+          timestamp_millis(CAST(TRY_CAST(try_variant_get(data, '$.reqTimeSec', 'STRING') AS DOUBLE) * 1000 AS BIGINT)),
+          timestamp_millis(CAST(TRY_CAST(try_variant_get(cribl, '$._time', 'STRING') AS DOUBLE) * 1000 AS BIGINT)),
+          _metadata.file_modification_time) AS time
+      - "data"
+      - "_metadata"
+
+silver:
+  transform:
+    - name: akamai_datastream2_silver
+      clusterBy: [time]
+      # RECORD CONTRACT — a DS2 log line has the client IP and the request time (both present in every
+      # DS2 data set this preset maps). Fails for non-JSON _raw (data falls back to the envelope, which
+      # has no cliIP), other Cribl sources routed to the same destination, and scalars.
+      # Keep identical to the quarantine copy below.
+      filter: >-
+        coalesce(
+          try_variant_get(data, '$.cliIP', 'STRING') IS NOT NULL
+          AND try_variant_get(data, '$.reqTimeSec', 'STRING') IS NOT NULL, false)
+      fields:
+        # ------------ Log information ------------
+        - name: cp
+          expr: NULLIF(try_variant_get(data, '$.cp', 'STRING'), '-')
+        - name: reqID
+          expr: NULLIF(try_variant_get(data, '$.reqID', 'STRING'), '-')
+        - name: reqTimeSec
+          expr: NULLIF(try_variant_get(data, '$.reqTimeSec', 'STRING'), '-')
+        - name: streamId
+          expr: NULLIF(try_variant_get(data, '$.streamId', 'STRING'), '-')
+        - name: recordTag
+          expr: NULLIF(try_variant_get(data, '$.recordTag', 'STRING'), '-')
+        # ------------ Request ------------
+        - name: cliIP
+          expr: NULLIF(try_variant_get(data, '$.cliIP', 'STRING'), '-')
+        - name: reqMethod
+          expr: UPPER(NULLIF(try_variant_get(data, '$.reqMethod', 'STRING'), '-'))
+        - name: reqHost
+          expr: NULLIF(try_variant_get(data, '$.reqHost', 'STRING'), '-')
+        - name: reqPath
+          expr: NULLIF(try_variant_get(data, '$.reqPath', 'STRING'), '-')
+        - name: queryStr
+          expr: NULLIF(try_variant_get(data, '$.queryStr', 'STRING'), '-')
+        - name: reqPort
+          expr: TRY_CAST(try_variant_get(data, '$.reqPort', 'STRING') AS INT)
+        - name: proto
+          expr: NULLIF(try_variant_get(data, '$.proto', 'STRING'), '-')
+        - name: UA
+          expr: NULLIF(try_variant_get(data, '$.UA', 'STRING'), '-')
+        - name: referer
+          expr: NULLIF(try_variant_get(data, '$.referer', 'STRING'), '-')
+        - name: cookie
+          expr: NULLIF(try_variant_get(data, '$.cookie', 'STRING'), '-')
+        - name: accLang
+          expr: NULLIF(try_variant_get(data, '$.accLang', 'STRING'), '-')
+        - name: xForwardedFor
+          expr: NULLIF(try_variant_get(data, '$.xForwardedFor', 'STRING'), '-')
+        - name: range
+          expr: NULLIF(try_variant_get(data, '$.range', 'STRING'), '-')
+        # ------------ Response ------------
+        - name: statusCode
+          expr: TRY_CAST(try_variant_get(data, '$.statusCode', 'STRING') AS INT)
+        - name: rspContentType
+          expr: NULLIF(try_variant_get(data, '$.rspContentType', 'STRING'), '-')
+        - name: rspContentLen
+          expr: NULLIF(TRY_CAST(try_variant_get(data, '$.rspContentLen', 'STRING') AS BIGINT), -1)
+        - name: bytes
+          expr: TRY_CAST(try_variant_get(data, '$.bytes', 'STRING') AS BIGINT)
+        - name: totalBytes
+          expr: TRY_CAST(try_variant_get(data, '$.totalBytes', 'STRING') AS BIGINT)
+        - name: objSize
+          expr: NULLIF(TRY_CAST(try_variant_get(data, '$.objSize', 'STRING') AS BIGINT), -1)
+        - name: uncompressedSize
+          expr: TRY_CAST(try_variant_get(data, '$.uncompressedSize', 'STRING') AS BIGINT)
+        - name: overheadBytes
+          expr: TRY_CAST(try_variant_get(data, '$.overheadBytes', 'STRING') AS BIGINT)
+        - name: errorCode
+          expr: NULLIF(try_variant_get(data, '$.errorCode', 'STRING'), '-')
+        # ------------ TLS ------------
+        - name: tlsVersion
+          expr: NULLIF(try_variant_get(data, '$.tlsVersion', 'STRING'), '-')
+        - name: tlsOverheadTimeMSec
+          expr: TRY_CAST(try_variant_get(data, '$.tlsOverheadTimeMSec', 'STRING') AS INT)
+        # ------------ Timing (ms) ------------
+        - name: turnAroundTimeMSec
+          expr: TRY_CAST(try_variant_get(data, '$.turnAroundTimeMSec', 'STRING') AS INT)
+        - name: transferTimeMSec
+          expr: TRY_CAST(try_variant_get(data, '$.transferTimeMSec', 'STRING') AS INT)
+        - name: timeToFirstByte
+          expr: TRY_CAST(try_variant_get(data, '$.timeToFirstByte', 'STRING') AS INT)
+        - name: dnsLookupTimeMSec
+          expr: TRY_CAST(try_variant_get(data, '$.dnsLookupTimeMSec', 'STRING') AS INT)
+        - name: reqEndTimeMSec
+          expr: TRY_CAST(try_variant_get(data, '$.reqEndTimeMSec', 'STRING') AS INT)
+        # ------------ Cache ------------
+        - name: cacheStatus
+          expr: TRY_CAST(try_variant_get(data, '$.cacheStatus', 'STRING') AS INT)
+        - name: cacheable
+          expr: TRY_CAST(try_variant_get(data, '$.cacheable', 'STRING') AS INT)
+        - name: maxAgeSec
+          expr: TRY_CAST(try_variant_get(data, '$.maxAgeSec', 'STRING') AS BIGINT)
+        - name: breadcrumbs
+          expr: NULLIF(try_variant_get(data, '$.breadcrumbs', 'STRING'), '-')
+        # ------------ Geo / network ------------
+        - name: country
+          expr: NULLIF(try_variant_get(data, '$.country', 'STRING'), '-')
+        - name: state
+          expr: NULLIF(try_variant_get(data, '$.state', 'STRING'), '-')
+        - name: city
+          expr: NULLIF(try_variant_get(data, '$.city', 'STRING'), '-')
+        - name: asn
+          expr: NULLIF(try_variant_get(data, '$.asn', 'STRING'), '-')
+        - name: edgeIP
+          expr: NULLIF(try_variant_get(data, '$.edgeIP', 'STRING'), '-')
+        - name: serverCountry
+          expr: NULLIF(try_variant_get(data, '$.serverCountry', 'STRING'), '-')
+        - name: billingRegion
+          expr: NULLIF(try_variant_get(data, '$.billingRegion', 'STRING'), '-')
+        # ------------ Web security (WAF / Bot) ------------
+        # securityRules = "<policy id>|<non-deny rules, ':'-separated>|<deny rule>",
+        # e.g. "ULnR_28976|3900000:3900001|BOT-ANOMALY-HEADER". Empty parts become NULL.
+        - name: securityRules
+          expr: NULLIF(NULLIF(try_variant_get(data, '$.securityRules', 'STRING'), '-'), '')
+        - name: securityRules_policyId
+          expr: NULLIF(split_part(NULLIF(try_variant_get(data, '$.securityRules', 'STRING'), '-'), '|', 1), '')
+        - name: securityRules_nonDenyRules
+          expr: >-
+            filter(split(split_part(NULLIF(try_variant_get(data, '$.securityRules', 'STRING'), '-'), '|', 2), ':'),
+                   r -> r <> '')
+        - name: securityRules_denyRule
+          expr: NULLIF(split_part(NULLIF(try_variant_get(data, '$.securityRules', 'STRING'), '-'), '|', 3), '')
+      utils:
+        unreferencedColumns:
+          preserve: true
+
+    # QUARANTINE — every bronze row that fails the record contract above goes, whole, to the shared
+    # quarantine table (default sailfish.data_ops.quarantine). Nothing here reaches gold. Triage:
+    #   SELECT file_path, count(*) FROM sailfish.data_ops.quarantine
+    #   WHERE preset = 'akamai_datastream2' GROUP BY 1
+    - name: akamai_datastream2_quarantine
+      quarantine: true
+      filter: >-
+        NOT coalesce(
+          try_variant_get(data, '$.cliIP', 'STRING') IS NOT NULL
+          AND try_variant_get(data, '$.reqTimeSec', 'STRING') IS NOT NULL, false)
+
+gold:
+  # ==========================================================================
+  # HTTP ACTIVITY — every edge request (WebSocket 'W' lines excluded)
+  # ==========================================================================
+  - name: http_activity
+    input: akamai_datastream2_silver
+    filter: recordTag IS NULL OR recordTag <> 'W'
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: |
+          CAST(CASE
+            WHEN reqMethod = 'CONNECT' THEN 1
+            WHEN reqMethod = 'DELETE' THEN 2
+            WHEN reqMethod = 'GET' THEN 3
+            WHEN reqMethod = 'HEAD' THEN 4
+            WHEN reqMethod = 'OPTIONS' THEN 5
+            WHEN reqMethod = 'POST' THEN 6
+            WHEN reqMethod = 'PUT' THEN 7
+            WHEN reqMethod = 'TRACE' THEN 8
+            WHEN reqMethod = 'PATCH' THEN 9
+            WHEN reqMethod IS NULL THEN 0
+            ELSE 99
+          END AS INT)
+      # activity_name keeps the method for 99 (e.g. 'Propfind'); type_name uses 'Other'
+      - name: activity_name
+        expr: |
+          CASE
+            WHEN reqMethod IS NULL THEN 'Unknown'
+            ELSE CONCAT(UPPER(SUBSTRING(reqMethod, 1, 1)), LOWER(SUBSTRING(reqMethod, 2)))
+          END
+      - name: activity
+        expr: activity_name
+      - name: category_uid
+        expr: CAST(4 AS INT)
+      - name: category_name
+        literal: Network Activity
+      - name: class_uid
+        expr: CAST(4002 AS INT)
+      - name: class_name
+        literal: HTTP Activity
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('HTTP Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN securityRules_denyRule IS NOT NULL THEN 3
+            WHEN size(securityRules_nonDenyRules) > 0 THEN 2
+            WHEN statusCode >= 500 THEN 2
+            ELSE 1
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            WHEN severity_id = 2 THEN 'Low'
+            ELSE 'Informational'
+          END
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: message
+        expr: |
+          concat(
+            COALESCE(reqMethod, '-'), ' ',
+            CASE WHEN tlsVersion IS NOT NULL THEN 'https' ELSE 'http' END, '://',
+            COALESCE(reqHost, ''), COALESCE(reqPath, ''),
+            ' -> ', COALESCE(CAST(statusCode AS STRING), '-'),
+            CASE WHEN securityRules_denyRule IS NOT NULL THEN concat(' (denied by ', securityRules_denyRule, ')') ELSE '' END)
+      # ------------ Status ------------
+      # statusCode 0 = the client closed the connection before the edge responded
+      - name: status_id
+        expr: |
+          CAST(CASE
+            WHEN statusCode BETWEEN 100 AND 399 THEN 1
+            WHEN statusCode >= 400 THEN 2
+            ELSE 0
+          END AS INT)
+      - name: status
+        expr: |
+          CASE
+            WHEN status_id = 1 THEN 'Success'
+            WHEN status_id = 2 THEN 'Failure'
+            ELSE 'Unknown'
+          END
+      - name: status_code
+        expr: CAST(statusCode AS STRING)
+      - name: status_detail
+        from: errorCode
+      # ------------ Action / Disposition ------------
+      # Deny rule → Denied / Blocked; only non-deny (alert / monitor) rules → Allowed / Detected.
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN securityRules_denyRule IS NOT NULL THEN 2
+            ELSE 1
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Allowed'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN securityRules_denyRule IS NOT NULL THEN 2
+            WHEN size(securityRules_nonDenyRules) > 0 THEN 15
+            ELSE 1
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 2 THEN 'Blocked'
+            WHEN disposition_id = 15 THEN 'Detected'
+            ELSE 'Allowed'
+          END
+      # ------------ HTTP request ------------
+      - name: http_request.http_method
+        from: reqMethod
+      - name: http_request.url
+        expr: |
+          concat(
+            CASE WHEN tlsVersion IS NOT NULL THEN 'https' ELSE 'http' END, '://',
+            COALESCE(reqHost, ''), COALESCE(reqPath, ''),
+            CASE WHEN queryStr IS NOT NULL THEN concat('?', queryStr) ELSE '' END)
+      - name: http_request.args
+        from: queryStr
+      - name: http_request.version
+        from: proto
+      - name: http_request.user_agent
+        expr: COALESCE(try_url_decode(replace(UA, '+', '%2B')), UA)
+      - name: http_request.referrer
+        expr: COALESCE(try_url_decode(replace(referer, '+', '%2B')), referer)
+      # ------------ HTTP response ------------
+      - name: http_response.code
+        from: statusCode
+      - name: http_response.content_type
+        from: rspContentType
+      - name: http_response.length
+        expr: CAST(rspContentLen AS INT)
+      - name: http_response.latency
+        from: turnAroundTimeMSec
+      # ------------ Traffic ------------
+      - name: traffic.bytes
+        from: totalBytes
+      - name: traffic.bytes_out
+        from: bytes
+      # ------------ Firewall rule (deny rule, else first non-deny rule) ------------
+      - name: firewall_rule.uid
+        expr: COALESCE(securityRules_denyRule, element_at(securityRules_nonDenyRules, 1))
+      - name: firewall_rule.version
+        from: securityRules_policyId
+      - name: firewall_rule.match_details
+        expr: |
+          CASE WHEN securityRules IS NOT NULL THEN
+            concat(securityRules_nonDenyRules,
+                   CASE WHEN securityRules_denyRule IS NOT NULL THEN array(securityRules_denyRule) ELSE array() END)
+          END
+      # ------------ Source endpoint (client) ------------
+      - name: src_endpoint.ip
+        from: cliIP
+      - name: src_endpoint.location.country
+        from: country
+      - name: src_endpoint.location.region
+        expr: COALESCE(try_url_decode(replace(state, '+', '%2B')), state)
+      - name: src_endpoint.location.city
+        expr: COALESCE(try_url_decode(replace(city, '+', '%2B')), city)
+      # ------------ Destination endpoint (Akamai edge serving the site) ------------
+      - name: dst_endpoint.ip
+        from: edgeIP
+      - name: dst_endpoint.port
+        from: reqPort
+      - name: dst_endpoint.hostname
+        expr: regexp_replace(reqHost, ':[0-9]+$', '')
+      - name: dst_endpoint.location.country
+        from: serverCountry
+      # ------------ Connection info ------------
+      - name: connection_info.protocol_name
+        expr: CASE WHEN upper(proto) LIKE 'HTTP3%' OR tlsVersion = 'QUIC' THEN 'udp' ELSE 'tcp' END
+      - name: connection_info.protocol_num
+        expr: CAST(CASE WHEN upper(proto) LIKE 'HTTP3%' OR tlsVersion = 'QUIC' THEN 17 ELSE 6 END AS INT)
+      - name: connection_info.direction_id
+        expr: CAST(1 AS INT)
+      - name: connection_info.direction
+        literal: Inbound
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Akamai DataStream 2
+      - name: metadata.product.vendor_name
+        literal: Akamai
+      - name: metadata.log_provider
+        literal: akamai
+      - name: metadata.log_name
+        literal: datastream2
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "akamai@datastream2:version@1.0"
+      - name: metadata.uid
+        from: reqID
+      - name: metadata.log_source
+        expr: CASE WHEN cp IS NOT NULL THEN concat('cp:', cp) END
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', cliIP),
+            named_struct('name', 'dst_endpoint.hostname', 'type', 'Hostname', 'value', regexp_replace(reqHost, ':[0-9]+$', '')),
+            named_struct('name', 'http_request.user_agent', 'type', 'HTTP User-Agent', 'value',
+              COALESCE(try_url_decode(replace(UA, '+', '%2B')), UA))
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'cp', cp,
+            'streamId', streamId,
+            'reqTimeSec', reqTimeSec,
+            'tlsVersion', tlsVersion,
+            'tlsOverheadTimeMSec', tlsOverheadTimeMSec,
+            'cacheStatus', cacheStatus,
+            'cacheable', cacheable,
+            'maxAgeSec', maxAgeSec,
+            'breadcrumbs', breadcrumbs,
+            'objSize', objSize,
+            'uncompressedSize', uncompressedSize,
+            'overheadBytes', overheadBytes,
+            'transferTimeMSec', transferTimeMSec,
+            'timeToFirstByte', timeToFirstByte,
+            'dnsLookupTimeMSec', dnsLookupTimeMSec,
+            'reqEndTimeMSec', reqEndTimeMSec,
+            'asn', asn,
+            'billingRegion', billingRegion,
+            'xForwardedFor', xForwardedFor,
+            'accLang', COALESCE(try_url_decode(replace(accLang, '+', '%2B')), accLang),
+            'cookie', cookie,
+            'range', `range`,
+            'securityRules', securityRules
+          ))
+
+  # ==========================================================================
+  # DETECTION FINDING — requests that triggered at least one Akamai security rule
+  # (WAF, IP/Geo, DoS / rate control, custom rules, Bot Manager)
+  # ==========================================================================
+  - name: detection_finding
+    input: akamai_datastream2_silver
+    filter: securityRules_denyRule IS NOT NULL OR size(securityRules_nonDenyRules) > 0
+    fields:
+      - name: time
+        from: time
+      # ------------ Activity / class ------------
+      - name: activity_id
+        expr: CAST(1 AS INT)
+      - name: activity_name
+        literal: Create
+      - name: category_uid
+        expr: CAST(2 AS INT)
+      - name: category_name
+        literal: Findings
+      - name: class_uid
+        expr: CAST(2004 AS INT)
+      - name: class_name
+        literal: Detection Finding
+      - name: type_uid
+        expr: CAST(class_uid * 100 + activity_id AS BIGINT)
+      - name: type_name
+        expr: "CONCAT('Detection Finding: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)"
+      - name: is_alert
+        expr: CAST(TRUE AS BOOLEAN)
+      # ------------ Severity ------------
+      - name: severity_id
+        expr: |
+          CAST(CASE
+            WHEN securityRules_denyRule IS NOT NULL THEN 3
+            ELSE 2
+          END AS INT)
+      - name: severity
+        expr: |
+          CASE
+            WHEN severity_id = 3 THEN 'Medium'
+            ELSE 'Low'
+          END
+      - name: timezone_offset
+        expr: CAST(0 AS INT)
+      - name: status_id
+        expr: CAST(1 AS INT)
+      - name: status
+        literal: New
+      - name: status_code
+        expr: CAST(statusCode AS STRING)
+      - name: message
+        expr: |
+          concat(
+            'Akamai security rule ',
+            CASE WHEN securityRules_denyRule IS NOT NULL THEN concat('denied: ', securityRules_denyRule)
+                 ELSE concat('matched: ', array_join(securityRules_nonDenyRules, ', ')) END,
+            ' — ', COALESCE(reqMethod, '-'), ' ', COALESCE(reqHost, ''), COALESCE(reqPath, ''),
+            ' from ', COALESCE(cliIP, 'unknown'))
+      # ------------ Finding info ------------
+      - name: finding_info.title
+        expr: |
+          concat('Akamai ',
+            CASE WHEN securityRules_denyRule IS NOT NULL THEN 'deny' ELSE 'alert' END,
+            ': ', COALESCE(securityRules_denyRule, element_at(securityRules_nonDenyRules, 1)))
+      # One finding per request: reqID + request time (see bronze eventId)
+      - name: finding_info.uid
+        expr: CASE WHEN reqID IS NOT NULL THEN concat_ws('-', reqID, reqTimeSec) END
+      - name: finding_info.desc
+        expr: "concat('Security policy ', COALESCE(securityRules_policyId, 'unknown'), ' rules: ', securityRules)"
+      - name: finding_info.analytic.name
+        expr: COALESCE(securityRules_denyRule, element_at(securityRules_nonDenyRules, 1))
+      - name: finding_info.analytic.uid
+        expr: COALESCE(securityRules_denyRule, element_at(securityRules_nonDenyRules, 1))
+      - name: finding_info.analytic.type
+        literal: Rule
+      - name: finding_info.analytic.type_id
+        expr: CAST(1 AS INT)
+      # ------------ Action / Disposition ------------
+      - name: action_id
+        expr: |
+          CAST(CASE
+            WHEN securityRules_denyRule IS NOT NULL THEN 2
+            ELSE 1
+          END AS INT)
+      - name: action
+        expr: |
+          CASE
+            WHEN action_id = 2 THEN 'Denied'
+            ELSE 'Allowed'
+          END
+      - name: disposition_id
+        expr: |
+          CAST(CASE
+            WHEN securityRules_denyRule IS NOT NULL THEN 2
+            ELSE 15
+          END AS INT)
+      - name: disposition
+        expr: |
+          CASE
+            WHEN disposition_id = 2 THEN 'Blocked'
+            ELSE 'Detected'
+          END
+      # ------------ Source endpoint (client) ------------
+      - name: src_endpoint.ip
+        from: cliIP
+      # ------------ Metadata ------------
+      - name: metadata.version
+        literal: "1.7.0"
+      - name: metadata.product.name
+        literal: Akamai DataStream 2
+      - name: metadata.product.vendor_name
+        literal: Akamai
+      - name: metadata.log_provider
+        literal: akamai
+      - name: metadata.log_name
+        literal: datastream2
+      - name: metadata.log_format
+        literal: JSON
+      - name: metadata.log_version
+        literal: "akamai@datastream2:version@1.0"
+      - name: metadata.uid
+        from: reqID
+      - name: metadata.event_code
+        expr: COALESCE(securityRules_denyRule, element_at(securityRules_nonDenyRules, 1))
+      - name: metadata.log_source
+        expr: CASE WHEN cp IS NOT NULL THEN concat('cp:', cp) END
+      - name: metadata.processed_time
+        expr: current_timestamp()
+      - name: metadata.logged_time
+        from: time
+      # ------------ Observables ------------
+      - name: observables
+        expr: |
+          filter(array(
+            named_struct('name', 'src_endpoint.ip', 'type', 'IP Address', 'value', cliIP),
+            named_struct('name', 'reqHost', 'type', 'Hostname', 'value', regexp_replace(reqHost, ':[0-9]+$', '')),
+            named_struct('name', 'UA', 'type', 'HTTP User-Agent', 'value',
+              COALESCE(try_url_decode(replace(UA, '+', '%2B')), UA))
+          ), x -> x.value IS NOT NULL)
+      - name: raw_data
+        expr: CAST(to_json(named_struct('payload', data, 'source', source, 'sourcetype', sourcetype, '_metadata', _metadata)) AS VARIANT)
+      # ------------ Unmapped ------------
+      - name: unmapped
+        expr: |
+          to_variant_object(named_struct(
+            'securityRules', securityRules,
+            'securityRules_policyId', securityRules_policyId,
+            'securityRules_nonDenyRules', securityRules_nonDenyRules,
+            'securityRules_denyRule', securityRules_denyRule,
+            'reqMethod', reqMethod,
+            'reqHost', reqHost,
+            'reqPath', reqPath,
+            'queryStr', queryStr,
+            'statusCode', statusCode,
+            'UA', COALESCE(try_url_decode(replace(UA, '+', '%2B')), UA),
+            'country', country,
+            'asn', asn,
+            'cp', cp,
+            'xForwardedFor', xForwardedFor
+          ))

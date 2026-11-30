@@ -4,7 +4,7 @@
 
 # MAGIC %md
 # MAGIC ## Sailfish — New Preset Bundle
-# MAGIC Creates a pipeline preset directory and a Databricks Asset Bundle scaffold for a new log source.
+# MAGIC Creates a pipeline preset directory and a Declarative Automation Bundle scaffold (databricks.yml + resources/sdp.yml, schedule.yml, db.yml) for a new log source.
 # MAGIC
 # MAGIC | Widget | Example | Purpose |
 # MAGIC |---|---|---|
@@ -55,6 +55,7 @@ shutil.copy(templates       / "preset.yaml",     preset_dir  / "preset.yaml")
 shutil.copy(bundle_templates / "databricks.yml", bundle_dir.parent / "databricks.yml")
 shutil.copy(bundle_templates / "sdp.yml",        bundle_dir  / "sdp.yml")
 shutil.copy(bundle_templates / "schedule.yml",   bundle_dir  / "schedule.yml")
+shutil.copy(bundle_templates / "db.yml",         bundle_dir  / "db.yml")
 
 # COMMAND ----------
 
@@ -73,6 +74,7 @@ def replace_placeholders(path: Path) -> None:
 replace_placeholders(bundle_dir.parent / "databricks.yml")
 replace_placeholders(bundle_dir        / "sdp.yml")
 replace_placeholders(bundle_dir        / "schedule.yml")
+replace_placeholders(bundle_dir        / "db.yml")
 
 # COMMAND ----------
 
@@ -80,5 +82,6 @@ print(f"Preset  : pipelines/customers/{source}/{source_type}/preset.yaml")
 print(f"Bundle  : bundles/customers/{source}/{source_type}/databricks.yml")
 print(f"Pipeline: bundles/customers/{source}/{source_type}/resources/sdp.yml")
 print(f"Schedule: bundles/customers/{source}/{source_type}/resources/schedule.yml  (optional: uncomment in databricks.yml include)")
+print(f"Schema  : bundles/customers/{source}/{source_type}/resources/db.yml  (optional: uncomment in databricks.yml include; needs bronze_catalog set)")
 print()
 print(f"Pipeline name will be: [<target>] Sailfish - {vendor} {log_type} (SDP)")
