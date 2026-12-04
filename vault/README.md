@@ -36,6 +36,19 @@ Checks required keys, non-empty `autoloader.inputs`, `bronze.name`, silver trans
 
 ---
 
+### `bronze_flow_names.py`
+Shows, pins, and verifies the bronze flow names an SDP preset will deploy (SDP only — SSS silver/gold checkpoints aren't covered). Each `autoloader.inputs` path's flow name **is** its checkpoint, so a changed name re-ingests that source from scratch. Use it before redeploying a pipeline that was deployed before 2026-07-16 (20-char legacy names) — see [Pinning Bronze Flow Names](../docs/sailfish_features/checkpoint-management.md#pinning-bronze-flow-names-legacy-pipelines).
+
+```bash
+python3 vault/bronze_flow_names.py <preset.yaml>                  # each input: deployed name, legacy name, CHANGED?
+python3 vault/bronze_flow_names.py <preset.yaml> --live flows.csv --pin-legacy > pins.yaml  # pinned inputs: block (YAML to stdout)
+python3 vault/bronze_flow_names.py <preset.yaml> --live flows.csv # verify vs the live pipeline's event log; exit 1 if any flow is new
+```
+
+`--live` takes the bronze flow names of the pipeline's **latest update** — the query in [step 1 of the procedure](../docs/sailfish_features/checkpoint-management.md#pinning-bronze-flow-names-legacy-pipelines); not all history, which also holds names the pipeline no longer runs — in any format (or `-` for stdin). `--allow-new` permits flows for genuinely new inputs. `validate_preset.py` uses the same input checks (known keys only, well-formed `flow_name`, no two inputs resolving to one flow name).
+
+---
+
 ### `check_preset_fields.py`
 **Preset → DDL** validator. Checks that every field a preset's gold tables write actually exists in the OCSF DDL (`notebooks/ddl/create_ocsf_tables.py`). Run when adding or modifying a preset to catch invalid field paths before deployment.
 

@@ -207,6 +207,16 @@ silver:
             END
 ```
 
+**Flow names = checkpoints**: each path's flow is named `bronze_<last 64
+sanitized chars of the path>`, and its checkpoint is keyed on that name — edit
+the path and it re-ingests from scratch. An entry with a single `path` may pin
+the name with `flow_name:` (the SDP flow name, `bronze_...`; the event log's
+`<catalog>.<schema>.` prefix is optional); use it to
+keep SDP pipelines deployed before 2026-07-16 (20-char names) on their
+existing checkpoints (SDP only; a pinned input's path must never change). Only `path`, `options`, `flow_name` are allowed keys. Generate and
+verify pins with `vault/bronze_flow_names.py` — see
+`docs/sailfish_features/checkpoint-management.md` → "Pinning Bronze Flow Names".
+
 **Path-aware `data_policy`**: a single hardcoded `data_policy` postTransform
 applies the same org/classification to every row, which doesn't fit when
 different input paths have different policies (e.g. multi-org or

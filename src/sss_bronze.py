@@ -29,7 +29,6 @@ if bronze_database == "" or preset_file == "" or checkpoints_location == "":
 from typing import Optional, Dict, Any
 
 from dsl import load_config_file, read_bronze_stream, expand_inputs
-from utils import sanitize_string_for_flow_name
 
 # COMMAND ----------
 
@@ -42,11 +41,11 @@ print(f"Creating bronze table {bronze_table_name}")
 
 bronze_cluster_by = config_data.get('bronze', {}).get("clusterBy", ["time"])
 
-def start_bronze_flow(input: str, add_opts: Optional[dict] = None):
+def start_bronze_flow(input: str, add_opts: Optional[dict], flow_key: str):
     df = read_bronze_stream(config_data, input, add_opts)
     writer = df.writeStream \
-        .option("checkpointLocation", f"{checkpoints_location}/bronze-{sanitize_string_for_flow_name(input)}") \
-        .queryName(f"bronze-{sanitize_string_for_flow_name(input)}")
+        .option("checkpointLocation", f"{checkpoints_location}/bronze-{flow_key}") \
+        .queryName(f"bronze-{flow_key}")
 
     if bronze_cluster_by:
         writer = writer.clusterBy(*bronze_cluster_by)
@@ -58,11 +57,11 @@ def start_bronze_flow(input: str, add_opts: Optional[dict] = None):
 
 # Load data from specified locations. expand_inputs flattens each entry (string
 # path, or a {path, options} mapping whose path may be a single string or a list)
-# into (path, options) pairs — so per-input Auto Loader options (e.g. a path-specific
+# into (path, options, flow key) triples — so per-input Auto Loader options (e.g. a path-specific
 # pathGlobFilter) override the global options — and raises on duplicate/colliding paths.
 bronze_streams = [
-    start_bronze_flow(path, add_opts)
-    for path, add_opts in expand_inputs(config_data['autoloader']['inputs'])
+    start_bronze_flow(path, add_opts, flow_key)
+    for path, add_opts, flow_key in expand_inputs(config_data['autoloader']['inputs'])
 ]
 
 # COMMAND ----------

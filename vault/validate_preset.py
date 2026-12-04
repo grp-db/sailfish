@@ -4,7 +4,8 @@ Validate Sailfish preset YAML files for structural correctness.
 
 Checks:
   - Required top-level keys are present (name, autoloader, bronze, silver, gold)
-  - autoloader has at least one input path
+  - autoloader has at least one input path; inputs are well formed (known keys only), and no two
+    resolve to the same bronze flow name (derived from the path, or pinned with `flow_name`)
   - bronze.name is set and not a placeholder
   - bronze.preTransform contains a `time` column
   - silver.transform entries each have a name and at least one field (or `preserve: true`); a
@@ -40,6 +41,9 @@ import re
 import sys
 import yaml
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # sibling import, from any cwd / -m
+from bronze_flow_names import inspect_inputs  # noqa: E402
 
 
 REPO_ROOT = Path(__file__).parent.parent
@@ -185,69 +189,14 @@ def validate_preset(path: Path) -> list[str]:
     if not inputs:
         errors.append("  ✗  autoloader.inputs is empty")
     else:
-        # Each entry is either a string path or a {path, options} mapping, where
-        # 'path' is a string or a list of strings sharing one 'options' block
-        # (per-input Auto Loader options — see dsl.normalize_input).
-        for entry in inputs:
-            if isinstance(entry, str):
-                continue
-            if isinstance(entry, dict):
-                p = entry.get("path")
-                path_ok = (isinstance(p, str) and p) or (
-                    isinstance(p, list) and p and all(isinstance(x, str) and x for x in p)
-                )
-                if not path_ok:
-                    errors.append(f"  ✗  autoloader.inputs entry 'path' must be a non-empty string or list of strings: {entry!r}")
-                opts = entry.get("options")
-                if opts is not None and not isinstance(opts, dict):
-                    errors.append(f"  ✗  autoloader.inputs entry 'options' must be a mapping: {entry!r}")
-            else:
-                errors.append(f"  ✗  autoloader.inputs entry must be a string or mapping, got {type(entry).__name__}")
-
-        # Collision guard: every path becomes its own bronze stream/flow keyed by
-        # sanitize_string_for_flow_name — the last 64 alphanumeric-run chars of the
-        # path. Two paths that are identical, or that collapse to the same key, would
-        # silently share a checkpoint (SSS) or register a duplicate flow name (SDP)
-        # at runtime. Catch it pre-deploy.
-        #
-        # _flow_key MUST stay identical to src/utils.py:sanitize_string_for_flow_name
-        # (and the runtime guard in dsl.expand_inputs). It is duplicated rather than
-        # imported because this validator must run standalone WITHOUT pyspark, and
-        # utils.py imports pyspark at module load. If the sanitizer ever changes,
-        # update this copy in lock-step or the pre-deploy check will drift from runtime.
-        def _flow_key(s: str) -> str:
-            return re.sub(r"[^a-zA-Z0-9]+", "_", s)[-64:].strip("_")
-
-        expanded_paths = []
-        for entry in inputs:
-            if isinstance(entry, str):
-                expanded_paths.append(entry)
-            elif isinstance(entry, dict):
-                p = entry.get("path")
-                if isinstance(p, str):
-                    expanded_paths.append(p)
-                elif isinstance(p, list):
-                    expanded_paths.extend(x for x in p if isinstance(x, str))
-
-        seen_paths: set = set()
-        reported_dups: set = set()
-        keys: dict = {}
-        for p in expanded_paths:
-            if p in seen_paths:
-                # Report each duplicated path once, no matter how many times it repeats,
-                # and skip the collision check (an exact dup is already flagged).
-                if p not in reported_dups:
-                    errors.append(f"  ✗  autoloader.inputs: duplicate path '{p}'")
-                    reported_dups.add(p)
-                continue
-            seen_paths.add(p)
-            key = _flow_key(p)
-            if key in keys and keys[key] != p:
-                errors.append(
-                    f"  ✗  autoloader.inputs: '{keys[key]}' and '{p}' collapse to the same "
-                    f"flow/checkpoint name '{key}' — make their trailing path segments distinct"
-                )
-            keys.setdefault(key, p)
+        # Each entry is a string path or a {path, options, flow_name} mapping, where
+        # 'path' is a string or a list of strings sharing one 'options' block, and
+        # 'flow_name' pins the bronze flow name (single-path entries only). Every path
+        # becomes its own bronze stream/flow; two paths whose flow names (derived or
+        # pinned) are equal would share a checkpoint (SSS) or register a duplicate flow
+        # (SDP) at runtime. Same logic as dsl.expand_inputs — see vault/bronze_flow_names.py.
+        _, input_errors = inspect_inputs(inputs)
+        errors.extend(f"  ✗  {e}" for e in input_errors)
     if "format" not in autoloader:
         errors.append("  ✗  autoloader.format is missing")
 
