@@ -150,11 +150,11 @@ if not skip_bronze:
     
     bronze_cluster_by = config_data.get('bronze', {}).get("clusterBy", ["time"])
     
-    def start_bronze_flow(input: str, add_opts: Optional[dict] = None):
+    def start_bronze_flow(input: str, add_opts: Optional[dict], flow_key: str):
         df = read_bronze_stream(config_data, input, add_opts)
         writer = df.writeStream \
-            .option("checkpointLocation", f"{checkpoints_location}/bronze-{sanitize_string_for_flow_name(input)}") \
-            .queryName(f"bronze-{sanitize_string_for_flow_name(input)}")
+            .option("checkpointLocation", f"{checkpoints_location}/bronze-{flow_key}") \
+            .queryName(f"bronze-{flow_key}")
         
         if bronze_cluster_by:
             writer = writer.clusterBy(*bronze_cluster_by)
@@ -165,11 +165,11 @@ if not skip_bronze:
         return stream
     
     # Load data from specified locations. expand_inputs flattens each entry into
-    # (path, options) pairs — so per-input Auto Loader options override the global
+    # (path, options, flow key) triples — so per-input Auto Loader options override the global
     # autoloader.options for those paths — and raises on duplicate/colliding paths.
     bronze_streams = []
-    for path, add_opts in expand_inputs(config_data['autoloader']['inputs']):
-        bronze_streams.append(start_bronze_flow(path, add_opts))
+    for path, add_opts, flow_key in expand_inputs(config_data['autoloader']['inputs']):
+        bronze_streams.append(start_bronze_flow(path, add_opts, flow_key))
     
     print(f"Started {len(bronze_streams)} bronze stream(s)")
 else:

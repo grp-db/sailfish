@@ -366,7 +366,7 @@ Checkpoint resets, recovering broken Gold flows, moving/splitting pipelines, and
 **Bronze (`src/sss_bronze.py`):**
 - `preset_file` **(required)** — full path to preset YAML
 - `bronze_database` **(required)** — UC database for bronze tables (`catalog.database` or `database`)
-- `checkpoints_location` **(required)** — checkpoint root; per-input subdirs: `{location}/bronze-{sanitized_input_name}`
+- `checkpoints_location` **(required)** — checkpoint root; per-input subdirs: `{location}/bronze-{flow_key}` (the sanitized input path, or the input's pinned `flow_name` minus `bronze_`)
 - `continuous` (optional, default `False`) — `True` for continuous streaming, `False` for batch
 
 **Silver (`src/sss_silver.py`):**

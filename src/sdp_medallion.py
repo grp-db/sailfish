@@ -48,10 +48,10 @@ if not skip_bronze:
         table_properties = variant_table_properties,
     )
 
-    def create_bronze_flow(input: str, add_opts: Optional[dict] = None):
-        print(f"Creating bronze flow for {input}")
+    def create_bronze_flow(input: str, add_opts: Optional[dict], flow_key: str):
+        print(f"Creating bronze flow bronze_{flow_key} for {input}")
         @sdp.append_flow(
-            name=f"bronze_{sanitize_string_for_flow_name(input)}",
+            name=f"bronze_{flow_key}",
             target=bronze_table_name,
             comment=f"Ingesting from {input}",
         )
@@ -59,10 +59,11 @@ if not skip_bronze:
             return read_bronze_stream(config_data, input, add_opts)
 
     # Load data from specified locations. expand_inputs flattens each entry into
-    # (path, options) pairs — so per-input Auto Loader options override the global
+    # (path, options, flow key) triples — so per-input Auto Loader options override the global
     # autoloader.options for those paths — and raises on duplicate/colliding paths.
-    for path, add_opts in expand_inputs(config_data['autoloader']['inputs']):
-        create_bronze_flow(path, add_opts)
+    # The flow key is derived from the path, or pinned with a per-input flow_name.
+    for path, add_opts, flow_key in expand_inputs(config_data['autoloader']['inputs']):
+        create_bronze_flow(path, add_opts, flow_key)
 else:
     # Skip bronze - get bronze table name for silver to reference existing bronze
     bronze_table_name = get_qualified_table_name(

@@ -26,6 +26,7 @@ Related: [Advanced Configuration](advanced-configuration.md) · [Architecture �
   - [Procedure (per pipeline)](#procedure-per-pipeline)
 - [Other Scenarios](#other-scenarios)
   - [Changing Bronze Input Paths](#changing-bronze-input-paths)
+  - [Pinning Bronze Flow Names (Legacy Pipelines)](#pinning-bronze-flow-names-legacy-pipelines)
   - [Resetting a Single Bronze Input (Raw → Bronze)](#resetting-a-single-bronze-input-raw--bronze)
   - [Adding Gold Entries or Silver Transforms](#adding-gold-entries-or-silver-transforms)
   - [Gold Table Recreated by the DDL Notebook](#gold-table-recreated-by-the-ddl-notebook)
@@ -73,12 +74,12 @@ Every stream's checkpoint is keyed on a name derived from the preset. Change tha
 
 | Layer | SDP flow name | SSS checkpoint path | Changes when you… |
 |---|---|---|---|
-| **Bronze** | `bronze_<sanitized input path>` | `{checkpoints_location}/bronze-<sanitized input path>` | edit an `autoloader.inputs` path |
+| **Bronze** | `bronze_<flow key>` — the sanitized input path, or the input's pinned `flow_name` | `{checkpoints_location}/bronze-<flow key>` | edit an `autoloader.inputs` path, or add / remove / change its `flow_name` (a pinned input's path must still never change — see [Pinning](#pinning-bronze-flow-names-legacy-pipelines)) |
 | **Silver** | the Silver table (`silver.transform[].name`) | `{checkpoints_location}/silver-<name>` | rename a Silver transform |
 | **Gold** | `flow_name` (defaults to `name`) | `{checkpoints_location}/gold-<flow_name>` | change `flow_name`, or `name` when `flow_name` is unset |
 | **All** | scoped to the pipeline ID | scoped to `checkpoints_location` | delete/recreate the pipeline, or point SSS at a new `checkpoints_location` |
 
-*Sanitized* = runs of non-alphanumeric characters become `_`, then the last 64 characters are kept and edge `_` trimmed (`src/utils.py` `sanitize_string_for_flow_name`). So a trailing `/` doesn't matter, but any change to the path's tail does.
+*Sanitized* = runs of non-alphanumeric characters become `_`, then the last 64 characters are kept and edge `_` trimmed (`src/utils.py` `sanitize_string_for_flow_name`). The window is cut *before* edge `_` are trimmed, so even a trailing `/` can matter: when the path is near or over the window length, adding or dropping it shifts the window by one character and changes the name. Never tidy an input's path string — treat any change to it as a rename. Before 2026-07-16 the window was **20** characters, so older pipelines run under shorter names — see [Pinning Bronze Flow Names](#pinning-bronze-flow-names-legacy-pipelines).
 
 ---
 
@@ -566,13 +567,75 @@ The Bronze flow and checkpoint are keyed on the input path ([What Identifies a C
 
   `includeExistingFiles` is evaluated only on the new stream's **first** start: files already under the path at that moment are skipped, and everything arriving afterwards is ingested. So finish copying history into the new location **before** that first start (copies landing later are re-ingested as duplicates), and keep the old path in place until the source has fully switched delivery — then remove it.
 
+### Pinning Bronze Flow Names (Legacy Pipelines)
+
+On 2026-07-16 the bronze flow-name derivation widened from the last **20** to the last **64** sanitized characters of the input path (to stop partitioned feeds like `feed1/category=X` and `feed2/category=X` colliding). A pipeline deployed before that runs under the 20-char names. Redeploying it with the current engine **renames every input whose sanitized path is longer than 20 characters** — each gets an empty checkpoint and re-ingests its entire source, duplicating Bronze, Silver and Gold.
+
+To prevent it, pin each input to the name it runs under today with `flow_name` — the SDP flow name from the event log. The event log shows it qualified (`<catalog>.<schema>.bronze_...`); either that or the bare `bronze_...` works:
+
+```yaml
+autoloader:
+  inputs:
+    - s3://acme-logs/short/                                    # same name either way — no pin needed
+    - path: s3://acme-security-logs/prod/feed1/category=Firewall/
+      flow_name: bronze_1_category_Firewall                    # the legacy name it runs under today
+    - path: s3://acme-security-logs/prod/feed2/category=Firewall/
+      options:
+        pathGlobFilter: "*.json"
+      flow_name: bronze_2_category_Firewall
+```
+
+**SDP: Silver and Gold need nothing.** Their flows are keyed on the Silver table name and the Gold `flow_name` (or `name`) as written, which the window change never touched; they only duplicated because Bronze did. Pin Bronze and they carry on from their existing checkpoints.
+
+> **SDP only — this procedure does not protect SSS pipelines.** SSS also names its Silver and Gold checkpoint folders with the sanitizer (`silver-<name>`, `gold-<flow_name>`), so any transform or gold name longer than 20 characters moved too, and a legacy SSS pipeline would still replay Silver and Gold with every Bronze input pinned. `vault/bronze_flow_names.py` checks Bronze only. A bronze `flow_name` does set the SSS bronze folder (`bronze-<flow_name minus "bronze_">`), but SSS Silver/Gold pinning isn't supported.
+
+`flow_name` pins one stream, so it's only allowed on an entry whose `path` is a single string — split a `path:` list into one entry per path. **A pinned input's path must never change**: the pin keeps the old checkpoint, but that checkpoint's file history is for the old path, so every file under a new path counts as new and re-ingests (and in file-notification mode the change is unsupported). To move a location, follow [Changing Bronze Input Paths](#changing-bronze-input-paths) instead.
+
+**Procedure (per pipeline that has NOT yet run the new engine):**
+
+1. Get the live bronze flow names (SQL editor or Statement Execution API) and save the output. The bundle template publishes the event log to `<bronze_catalog>.<bronze_database>.<source>_<source_type>_event_log`; for a pipeline without a published event log, use `event_log('<pipeline_id>')` in its place:
+
+   ```sql
+   -- bronze flows of the MOST RECENT update that ran bronze — not all history: a pipeline that
+   -- already re-ingested has both its old and new names in the log, and the old ones would
+   -- make legacy pins look safe
+   SELECT DISTINCT origin.flow_name FROM <event_log_table>
+   WHERE event_type = 'flow_progress' AND origin.flow_name LIKE '%bronze\_%'
+     AND origin.update_id = (SELECT origin.update_id FROM <event_log_table>
+                             WHERE event_type = 'flow_progress' AND origin.flow_name LIKE '%bronze\_%'
+                             ORDER BY timestamp DESC LIMIT 1)
+   ORDER BY 1
+   ```
+
+2. Generate the pinned `inputs:` block and paste it into the preset. With `--live` it pins only inputs whose legacy name is live and whose current name isn't, so genuinely new inputs are left alone; it splits `path:` lists where needed. The YAML goes to stdout and the report to stderr:
+
+   ```bash
+   python3 vault/bronze_flow_names.py <preset.yaml> --live live_flows.csv --pin-legacy > pins.yaml
+   ```
+
+3. Verify against the live names — **it must end with `✓ every bronze flow resumes an existing checkpoint`** (exit 0). Anything marked `✗ NEW` would re-ingest from scratch; the hint says whether the pin is missing or mistyped:
+
+   ```bash
+   python3 vault/bronze_flow_names.py <preset.yaml> --live live_flows.csv
+   ```
+
+   Adding a genuinely new input in the same deploy? Pass `--allow-new`; the run then ends with `⚠ N NEW flow(s) will ingest from scratch` instead of `✓` — read each `+ NEW` line to make sure it's intentional.
+
+4. Ship the pins **in the same deploy** as the engine update. A single update run without them starts the replay.
+
+> **Do not pin pipelines that already re-ingested.** They now run on the new 64-char names; their legacy checkpoints are stale. Pinning back would resume those old checkpoints and re-ingest everything since the redeploy — a second round of duplicates. Those pipelines need a dedup cleanup instead. `--live` protects you here too, as long as the live names come from the latest update (the step 1 query): they will be the new names, and a legacy pin shows up as `✗ NEW`. If the live list somehow holds both an input's legacy and current names, a legacy pin fails as stale.
+
+The engine and `vault/validate_preset.py` reject an unknown key in an input mapping (so a misspelled `flowName:` fails instead of silently re-ingesting), a blank or malformed `flow_name`, a `flow_name` nested under `options:`, and two inputs that resolve to the same flow name — pinned or derived.
+
+> **Upgrade note.** Input mappings used to ignore unknown keys silently; they now fail at pipeline start (`autoloader.inputs entry has unknown key(s) [...]`). Only `path`, `options` and `flow_name` are allowed. Before deploying the new engine, run `python3 vault/validate_preset.py <preset.yaml>` on every customer preset (`pipelines/customers/` isn't checked in, so CI doesn't see them) and remove any extra keys.
+
 ### Resetting a Single Bronze Input (Raw → Bronze)
 
 Use this when **one** `autoloader.inputs` path is stuck and the others are healthy — for example a corrupt S3 feed, large `.gz` files exhausting executor memory (gzip can't be split, so each file is read by a single task), or a micro-batch that keeps failing (OOM, bad file). If **several** inputs are stuck, repeat steps 2–3 for each path and list every flow in one `reset_checkpoint_selection` (step 6). This is a different procedure from the Gold replay and the Silver full refresh: it resets one Auto Loader source, and `modifiedAfter` makes the restarted stream pick up **only files newer than what Bronze already has**, so nothing is re-ingested and nothing downstream needs deleting.
 
 **Why a reset, not just new limits:** a micro-batch's file list is written to the checkpoint when the batch is *planned*. If it fails, every retry re-runs the same planned batch — `cloudFiles.maxFilesPerTrigger` / `maxBytesPerTrigger` (and `modifiedAfter`) only apply to batches planned **after** the change. If the batch can't be made to succeed, resetting that flow's checkpoint is the only way to drop it.
 
-Each input is its own flow and checkpoint (`bronze_<sanitized input path>`, see [What Identifies a Checkpoint](#what-identifies-a-checkpoint)), so resetting one leaves the other inputs running from their own checkpoints — they skip and replay nothing.
+Each input is its own flow and checkpoint (`bronze_<flow key>` — the sanitized input path, or its pinned `flow_name`; see [What Identifies a Checkpoint](#what-identifies-a-checkpoint)), so resetting one leaves the other inputs running from their own checkpoints — they skip and replay nothing.
 
 **1. Pause the pipeline.** Stop any running update (`databricks pipelines stop <pipeline-id>`) and pause its schedule, so no update starts mid-procedure.
 
@@ -603,7 +666,7 @@ WHERE f.modificationTime <= '<max_file_mod_time>';
 
 If it's non-zero, either accept skipping those files or move the cutoff earlier and delete the re-ingested overlap afterwards (rows with `processed_time` after `max_processed_time` whose `dsl_id` already existed). Make sure `f.path` and `_metadata.file_path` use the same form (`s3://…`), or the anti-join matches nothing.
 
-**3. Set `modifiedAfter` on that input only** — rewrite its entry as a `path` + `options` mapping with the **exact same path string** (any change to the path changes the flow name and creates a new flow). Never put `modifiedAfter` in the global `autoloader.options`, or it applies to every input:
+**3. Set `modifiedAfter` on that input only** — rewrite its entry as a `path` + `options` mapping with the **exact same path string** — and keep its `flow_name` if it has one (any change to the path, or dropping the pin, changes the flow name and creates a new flow). Never put `modifiedAfter` in the global `autoloader.options`, or it applies to every input:
 
 ```yaml
 autoloader:
@@ -628,7 +691,7 @@ Leave `modifiedAfter` in place afterwards — it only filters out files that are
 
 ```bash
 databricks pipelines start-update <pipeline-id> --profile <env> --json '{
-  "reset_checkpoint_selection": ["<catalog>.<schema>.bronze_<sanitized input path>"]
+  "reset_checkpoint_selection": ["<catalog>.<schema>.bronze_<flow key>"]
 }'
 ```
 
@@ -638,7 +701,7 @@ For several inputs, list each flow: `["<catalog>.<schema>.bronze_<path_a>", "<ca
 
 **8. Restore and resume** — switch back to `continuous: true` if you changed it, deploy, start the pipeline, and unpause the schedule.
 
-**SSS:** the same idea without the API. Stop the job, set `modifiedAfter` on the input (step 3), delete only that input's checkpoint folder `{checkpoints_location}/bronze-<sanitized input path>`, and restart the job. Steps 2 and 7 apply unchanged.
+**SSS:** the same idea without the API. Stop the job, set `modifiedAfter` on the input (step 3), delete only that input's checkpoint folder `{checkpoints_location}/bronze-<flow key>` (the pinned `flow_name` minus `bronze_` if the input has one, else the sanitized path), and restart the job. Steps 2 and 7 apply unchanged.
 
 ### Adding Gold Entries or Silver Transforms
 

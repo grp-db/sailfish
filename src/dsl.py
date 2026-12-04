@@ -6,6 +6,7 @@ Built with 💜 by Databricks Forward Deployed Engineering
 Copyright © Databricks, Inc.
 """
 
+import re
 from yaml import safe_load
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import broadcast, col as spark_col, explode_outer, from_json, to_json, expr
@@ -24,40 +25,107 @@ def load_config_file(config_file: str):
     return config_data
 
 
-def normalize_input(entry: Union[str, Dict[str, Any]]) -> List[Tuple[str, Optional[Dict[str, Any]]]]:
-    """Normalize an ``autoloader.inputs`` entry into a list of ``(path, options)`` pairs.
+BRONZE_FLOW_PREFIX = "bronze_"
+# A pinned flow_name must look like a name the engine itself generates: "bronze_" + the
+# sanitizer's output (alphanumeric runs joined by single "_", no leading/trailing "_").
+_PINNED_FLOW_NAME_RE = re.compile(r"bronze_[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*")   # use fullmatch
+
+# Keys allowed in an autoloader.inputs mapping. Anything else is rejected: a typo such as
+# "flowName" would otherwise be ignored silently and the input would get a new flow name,
+# re-ingesting its whole source — the exact failure flow_name exists to prevent.
+INPUT_ENTRY_KEYS = {"path", "options", "flow_name"}
+
+# One expanded input: (path, per-input Auto Loader options, flow key).
+BronzeInput = Tuple[str, Optional[Dict[str, Any]], str]
+
+
+def bronze_flow_key(path: str, flow_name: Optional[str] = None) -> str:
+    """The key a bronze input's stream state is stored under.
+
+    SDP registers the flow as ``bronze_<key>``; SSS checkpoints to
+    ``{checkpoints_location}/bronze-<key>``. By default the key is derived from the path
+    (``sanitize_string_for_flow_name``). A pinned ``flow_name`` — the SDP flow name as it appears in the
+    pipeline event log (``bronze_...``, optionally ``<catalog>.<schema>.``-qualified) — overrides that, so a
+    pipeline keeps its existing checkpoint even if the derivation changes (e.g. the
+    sanitizer window widening from 20 to 64 chars). It is not a way to change a running
+    input's path — Auto Loader doesn't support a new source path under an old checkpoint.
+    """
+    if flow_name is None:
+        return sanitize_string_for_flow_name(path)
+    # UC pipelines show flow names qualified with the pipeline's default catalog/schema
+    # (<catalog>.<schema>.bronze_...); the flow itself is registered with the bare name.
+    bare = flow_name.rsplit(".", 1)[-1] if isinstance(flow_name, str) else flow_name
+    if not isinstance(bare, str) or not _PINNED_FLOW_NAME_RE.fullmatch(bare):
+        raise ValueError(
+            f"autoloader.inputs flow_name {flow_name!r} for {path!r} must be the SDP flow "
+            f"name from the event log — 'bronze_' followed by letters, digits and single "
+            f"underscores, optionally qualified as <catalog>.<schema>.bronze_... "
+            f"(e.g. 'bronze_feed1_category_X')"
+        )
+    return bare[len(BRONZE_FLOW_PREFIX):]
+
+
+def normalize_input(entry: Union[str, Dict[str, Any]]) -> List[Tuple[str, Optional[Dict[str, Any]], Optional[str]]]:
+    """Normalize an ``autoloader.inputs`` entry into a list of ``(path, options, flow_name)``.
 
     An entry may be:
       • a plain string path — options come solely from ``autoloader.options``;
-      • a mapping ``{path: <str>, options: {...}}`` — one path with per-input options; or
+      • a mapping ``{path: <str>, options: {...}, flow_name: <str>}`` — one path with
+        per-input options and/or a pinned flow name; or
       • a mapping ``{path: [<str>, ...], options: {...}}`` — several paths that
         share one ``options`` block (avoids repeating the same options per path).
 
     ``options`` is optional and is passed to ``read_bronze_stream`` as ``add_opts``,
     which merges on top of ``autoloader.options`` (highest precedence), so it
-    overrides or extends the global options for those paths only. One pair is
+    overrides or extends the global options for those paths only. One tuple is
     returned per path so each path remains its own bronze stream/flow (with its
     own checkpoint) — a list under one ``options`` block is purely YAML sugar, not
     a single merged stream.
+
+    ``flow_name`` is optional and pins the bronze flow name (see ``bronze_flow_key``).
+    It names exactly one stream, so it is only allowed when ``path`` is a single string.
 
     This lets a single preset route different input paths to different Auto Loader
     options — e.g. a ``pathGlobFilter`` on mixed feeds while other pure feeds
     ingest unfiltered — while still writing to one shared bronze table.
     """
     if isinstance(entry, str):
-        return [(entry, None)]
+        return [(entry, None, None)]
     if isinstance(entry, dict):
+        unknown = sorted(map(str, set(entry) - INPUT_ENTRY_KEYS))
+        if unknown:
+            raise ValueError(
+                f"autoloader.inputs entry has unknown key(s) {unknown} — allowed: "
+                f"{sorted(INPUT_ENTRY_KEYS)}: {entry!r}"
+            )
         raw_path = entry.get("path")
         opts = entry.get("options")
+        flow_name = entry.get("flow_name")
+        if "flow_name" in entry and flow_name is None:
+            # A blank "flow_name:" loads as None — refuse it rather than silently fall back
+            # to the derived name (a new flow that re-ingests the source).
+            raise ValueError(f"autoloader.inputs entry 'flow_name' is empty: {entry!r}")
         if opts is not None and not isinstance(opts, dict):
             raise ValueError(
                 f"autoloader.inputs entry 'options' must be a mapping, "
                 f"got {type(opts).__name__}: {entry!r}"
             )
+        if isinstance(opts, dict) and "flow_name" in opts:
+            # Nested one level too deep: it would be passed to Auto Loader as a reader option
+            # and the input would get a derived (new) flow name.
+            raise ValueError(
+                f"autoloader.inputs entry has 'flow_name' under 'options' — move it up next to "
+                f"'path': {entry!r}"
+            )
         if isinstance(raw_path, str):
             paths = [raw_path]
         elif isinstance(raw_path, list):
             paths = raw_path
+            if flow_name is not None:
+                raise ValueError(
+                    f"autoloader.inputs entry 'flow_name' names one stream, but 'path' is a "
+                    f"list — split it into one entry per path, each with its own flow_name: {entry!r}"
+                )
         else:
             paths = []
         if not paths or not all(isinstance(p, str) and p for p in paths):
@@ -65,41 +133,45 @@ def normalize_input(entry: Union[str, Dict[str, Any]]) -> List[Tuple[str, Option
                 f"autoloader.inputs entry 'path' must be a non-empty string or a "
                 f"non-empty list of non-empty strings: {entry!r}"
             )
-        return [(p, opts) for p in paths]
+        return [(p, opts, flow_name) for p in paths]
     raise ValueError(
         f"autoloader.inputs entry must be a string or a mapping, "
         f"got {type(entry).__name__}: {entry!r}"
     )
 
 
-def expand_inputs(inputs: List[Union[str, Dict[str, Any]]]) -> List[Tuple[str, Optional[Dict[str, Any]]]]:
-    """Expand every ``autoloader.inputs`` entry into a flat list of ``(path, options)``
-    pairs — one per path — for the pipeline runners to turn into bronze streams/flows.
+def expand_inputs(inputs: List[Union[str, Dict[str, Any]]]) -> List[BronzeInput]:
+    """Expand every ``autoloader.inputs`` entry into a flat list of ``(path, options, key)``
+    — one per path — for the pipeline runners to turn into bronze streams/flows. ``key``
+    is ``bronze_flow_key``: SDP names the flow ``bronze_<key>``, SSS checkpoints to
+    ``bronze-<key>``.
 
-    Beyond ``normalize_input``, this enforces cross-entry safety at runtime: each path
-    becomes a stream keyed by ``sanitize_string_for_flow_name`` (the last 64 alphanumeric
-    chars). Two paths that are identical, or that collapse to the same key, would silently
+    Beyond ``normalize_input``, this enforces cross-entry safety at runtime. Two inputs
+    that are the same path, or whose keys (derived or pinned) are equal, would silently
     share a checkpoint (SSS) or register a duplicate flow name (SDP), corrupting state or
     failing the pipeline. We raise here rather than let that happen — the vault validator
     catches the same issue pre-deploy, but this protects runs that skip the validator.
     """
-    pairs: List[Tuple[str, Optional[Dict[str, Any]]]] = []
+    triples = []
     for entry in inputs:
-        pairs.extend(normalize_input(entry))
+        triples.extend(normalize_input(entry))
     seen_paths: set = set()
     keys: Dict[str, str] = {}
-    for path, _ in pairs:
+    out: List[BronzeInput] = []
+    for path, opts, flow_name in triples:
         if path in seen_paths:
             raise ValueError(f"autoloader.inputs: duplicate path {path!r}")
         seen_paths.add(path)
-        key = sanitize_string_for_flow_name(path)
-        if key in keys and keys[key] != path:
+        key = bronze_flow_key(path, flow_name)
+        if key in keys:
             raise ValueError(
-                f"autoloader.inputs: {keys[key]!r} and {path!r} collapse to the same "
-                f"flow/checkpoint name {key!r} — make their trailing path segments distinct"
+                f"autoloader.inputs: {keys[key]!r} and {path!r} both resolve to flow name "
+                f"'{BRONZE_FLOW_PREFIX}{key}' — make their trailing path segments distinct, "
+                f"or fix the pinned flow_name"
             )
-        keys.setdefault(key, path)
-    return pairs
+        keys[key] = path
+        out.append((path, opts, key))
+    return out
 
 
 
