@@ -587,6 +587,8 @@ autoloader:
 
 **SDP: Silver and Gold need nothing.** Their flows are keyed on the Silver table name and the Gold `flow_name` (or `name`) as written, which the window change never touched; they only duplicated because Bronze did. Pin Bronze and they carry on from their existing checkpoints.
 
+**Only Bronze inputs take a `flow_name` pin, and nothing else needs one.** Silver tables and Gold flow names never go through the sanitizer. Quarantine flows (`quarantine_<silver transform name>`) do, but they arrived in #26 (2026-11-23), after the 64-char change (2026-07-16), so no quarantine flow has ever run under a 20-char name.
+
 > **SDP only — this procedure does not protect SSS pipelines.** SSS also names its Silver and Gold checkpoint folders with the sanitizer (`silver-<name>`, `gold-<flow_name>`), so any transform or gold name longer than 20 characters moved too, and a legacy SSS pipeline would still replay Silver and Gold with every Bronze input pinned. `vault/bronze_flow_names.py` checks Bronze only. A bronze `flow_name` does set the SSS bronze folder (`bronze-<flow_name minus "bronze_">`), but SSS Silver/Gold pinning isn't supported.
 
 `flow_name` pins one stream, so it's only allowed on an entry whose `path` is a single string — split a `path:` list into one entry per path. **A pinned input's path must never change**: the pin keeps the old checkpoint, but that checkpoint's file history is for the old path, so every file under a new path counts as new and re-ingests (and in file-notification mode the change is unsupported). To move a location, follow [Changing Bronze Input Paths](#changing-bronze-input-paths) instead.
@@ -622,6 +624,14 @@ autoloader:
    Adding a genuinely new input in the same deploy? Pass `--allow-new`; the run then ends with `⚠ N NEW flow(s) will ingest from scratch` instead of `✓` — read each `+ NEW` line to make sure it's intentional.
 
 4. Ship the pins **in the same deploy** as the engine update. A single update run without them starts the replay.
+
+5. **Restart the pipeline, then re-verify against the new update.** `databricks bundle deploy` uploads the new engine and preset but does not restart an update that is already running. On a continuous pipeline the deploy reports no resources changed, and the old code keeps running until you restart it. Stop the pipeline and start it again (a triggered pipeline picks up the new files on its next run). Once the new update has run its bronze flows, re-run the step 1 query **against that new update**, not the one from before the deploy, and check again. Checking the pre-deploy update would show the legacy names the old code was already using, so it would look like the pins worked before the new code had run at all:
+
+   ```bash
+   python3 vault/bronze_flow_names.py <preset.yaml> --live live_flows_after.csv
+   ```
+
+   It must still end with `✓ every bronze flow resumes an existing checkpoint`. Bronze, Silver and Gold row counts should match their pre-deploy values plus only newly arrived files.
 
 > **Do not pin pipelines that already re-ingested.** They now run on the new 64-char names; their legacy checkpoints are stale. Pinning back would resume those old checkpoints and re-ingest everything since the redeploy — a second round of duplicates. Those pipelines need a dedup cleanup instead. `--live` protects you here too, as long as the live names come from the latest update (the step 1 query): they will be the new names, and a legacy pin shows up as `✗ NEW`. If the live list somehow holds both an input's legacy and current names, a legacy pin fails as stale.
 
