@@ -1,0 +1,78 @@
+# Sailfish drift monitoring — 4 SQL alerts (one per check group) and the drift dashboard. Shared by
+# both profiling engines (resources/sss.yml or resources/sdp.yml).
+# Each alert reads a group view <ops_catalog>.<ops_schema_name>.alert_group_* that sums its checks'
+# findings and joins their detail lines (each tagged [check_name]); the 13 per-check alert_* views
+# stay queryable and are shown one per row on the dashboard. Groups: VIEW_GROUPS in
+# notebooks/monitoring/drift_lib.py (keep this list in sync). Alerts fire on findings > 0, notify once
+# per incident (retrigger_seconds: 0) and again when it clears (notify_on_ok).
+# To silence a group, delete its alert here (the views stay queryable).
+
+resources:
+  alerts:
+    sailfish_drift_pollution:
+      display_name: "[${bundle.target}] Sailfish drift — pollution — quarantined rows, new payload format / file shape / keys, zero-row files"
+      warehouse_id: ${var.warehouse_id}
+      # Bad data arriving: rows failing a preset's record contract, or a feed whose format, file naming or schema changed.
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_group_pollution"
+      schedule: &drift_schedule
+        quartz_cron_schedule: "${var.alert_cron}"
+        timezone_id: "UTC"
+        pause_status: ${var.alert_pause_status}
+      evaluation: &drift_evaluation
+        source:
+          name: findings
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          notify_on_ok: true
+          retrigger_seconds: 0
+          subscriptions:
+            - user_email: ${var.alert_email}
+      custom_summary: "Sailfish drift: pollution"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_parse_quality:
+      display_name: "[${bundle.target}] Sailfish drift — parse quality — missing keys, null / time-fallback rates, null-rate jumps, OCSF quality"
+      warehouse_id: ${var.warehouse_id}
+      # Parsers or mappings going blind: fields disappearing, NULLs rising, OCSF enums unknown.
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_group_parse_quality"
+      schedule: *drift_schedule
+      evaluation: *drift_evaluation
+      custom_summary: "Sailfish drift: parse quality"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_flow:
+      display_name: "[${bundle.target}] Sailfish drift — flow — feed silent, volume spike / drop, silver/gold vs bronze ratio shift"
+      warehouse_id: ${var.warehouse_id}
+      # Feeds stopping, flooding, or losing rows between layers.
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_group_flow"
+      schedule: *drift_schedule
+      evaluation: *drift_evaluation
+      custom_summary: "Sailfish drift: flow"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+    sailfish_drift_info:
+      display_name: "[${bundle.target}] Sailfish drift — info — new class_uid or metadata.log_version for a feed"
+      warehouse_id: ${var.warehouse_id}
+      # Expected after a preset deploy; a new class_uid without a deploy means a wrong gold target.
+      query_text: "SELECT findings, detail FROM ${var.ops_catalog}.${var.ops_schema_name}.alert_group_info"
+      schedule: *drift_schedule
+      evaluation: *drift_evaluation
+      custom_summary: "Sailfish drift: info"
+      custom_description: "{{#QUERY_RESULT_ROWS}}{{detail}}{{/QUERY_RESULT_ROWS}}"
+
+  dashboards:
+    sailfish_drift_dashboard:
+      display_name: "[${bundle.target}] Sailfish - Drift Monitoring"
+      file_path: ../../../notebooks/monitoring/drift_monitoring.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      embed_credentials: false     # viewers query with their own identity
+      # Dashboard queries use bare table names; these supply the ops catalog/schema.
+      dataset_catalog: ${var.ops_catalog}
+      dataset_schema: ${var.ops_schema_name}
+      permissions:
+        - level: CAN_READ
+          group_name: users

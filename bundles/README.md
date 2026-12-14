@@ -15,6 +15,7 @@ bundles/
     <source>/<source_type>/
   dashboards/                ← the six OCSF dashboards (one per workspace)
   guardrails/                ← shared quarantine table + alert (one per workspace)
+  monitoring/                ← drift monitor, experimental (one per workspace)
   templates/                 ← starting scaffolds for new bundles
 ```
 
@@ -153,10 +154,11 @@ All paths below are under `bundles/examples/`.
 | `zeek/conn` | `zeek_conn_sdp` | `zeek_conn_sss` | network_activity |
 | `aws/vpc_flowlogs` | `aws_vpc_flowlogs_sdp` | `aws_vpc_flowlogs_sss` | network_activity |
 
-Two lakehouse-wide bundles sit outside `examples/`, one per workspace rather than one per pipeline:
+Three lakehouse-wide bundles sit outside `examples/`, one per workspace rather than one per pipeline:
 
 | Path | Deploys |
 |---|---|
+| `monitoring/` | *(experimental)* drift monitor (SDP pipeline or SSS job), 4 grouped SQL alerts (pollution / parse quality / flow / info), and the drift monitoring dashboard ([guide](../docs/sailfish_features/drift-monitoring.md)) |
 | `dashboards/` | the six OCSF security dashboards from `notebooks/sql_dashboards/`, pointed at your gold tables by `gold_catalog` / `gold_database` (default `sailfish` / `ocsf`) |
 | `guardrails/` | the shared quarantine table (rows that failed any preset's record contract), one SQL alert on it, and a daily setup & retention job ([guide](#guardrails-quarantine-alert)) |
 
@@ -164,9 +166,16 @@ Two lakehouse-wide bundles sit outside `examples/`, one per workspace rather tha
 
 ## Dashboards
 
-`bundles/dashboards/` deploys the six OCSF AI/BI dashboards (Overview, Identity & Access, Network, Endpoint & Execution, Findings & Risk, Application / Data / Email) from `notebooks/sql_dashboards/*.lvdash.json`, plus an optional job that refreshes them on a schedule. They read your OCSF gold tables.
+Sailfish ships seven AI/BI dashboards, deployed by **two separate bundles**. Deploy one or both; neither creates or changes the other's dashboards.
 
-It needs a SQL warehouse (serverless or pro). Dashboards are created with `embed_credentials: false`, so every viewer queries with their own identity and needs `SELECT` on the gold tables. `users` gets `CAN_READ`.
+| Bundle | Dashboards | Reads | Source files |
+|---|---|---|---|
+| `bundles/dashboards/` | the six OCSF dashboards: Overview, Identity & Access, Network, Endpoint & Execution, Findings & Risk, Application / Data / Email | your OCSF gold tables | `notebooks/sql_dashboards/*.lvdash.json` |
+| `bundles/monitoring/` | **Sailfish - Drift Monitoring** (with the drift monitor's pipeline/job and SQL alerts) | the drift monitor's profile tables and `alert_*` views | `notebooks/monitoring/drift_monitoring.lvdash.json` |
+
+Both need a SQL warehouse (serverless or pro). Dashboards are created with `embed_credentials: false`, so every viewer queries with their own identity and needs `SELECT` on the tables behind it. `users` gets `CAN_READ`.
+
+### OCSF dashboards (`bundles/dashboards/`)
 
 | Variable | Required | Default | Set it to |
 |---|---|---|---|
@@ -191,10 +200,33 @@ The bundle deploys the six dashboards plus one job, **Sailfish - OCSF Dashboards
 - **Refresh schedule:** the refresh job refreshes all six dashboards in parallel on `refresh_cron`. The default, hourly at :15, runs 15 minutes after the pipelines' default hourly `schedule_cron`, so gold has new rows by then. Examples: every 2 min `0 0/2 * * * ?`, every 10 min `0 0/10 * * * ?`, every Friday 17:00 `0 0 17 ? * FRI`. For continuous refresh, replace the job's `schedule:` block with `continuous: {}` (the warehouse never idles, so it costs the most). The job is paused in `dev`/`stg` and live in `prd` (each target's `trigger_pause_status`). To deploy the dashboards without it, comment out `resources/refresh.yml` in `include:`.
 - **Importing one by hand** (no bundle): the queries use bare table names (`FROM authentication`), so after importing a `.lvdash.json`, set each dataset's catalog and schema to your gold location in the dashboard editor.
 
+### Drift monitoring dashboard (`bundles/monitoring/`)
+
+The dashboard comes with the drift monitor, so deploying it also creates the profiling pipeline (or job) and the 4 grouped SQL alerts. Full setup is in the [Drift Monitoring guide](../docs/sailfish_features/drift-monitoring.md#deploy).
+
+| Variable | Required | Default | Set it to |
+|---|---|---|---|
+| `warehouse_id` | yes | none | the warehouse the alerts and dashboard run on |
+| `alert_email` | yes | none | who receives drift alerts and job-failure emails |
+| `ops_catalog` | no | `sailfish` | where the monitor writes its profile tables and views |
+| `ops_schema_name` | no | `ops` (per user in `dev`) | the schema for those tables |
+
+```bash
+cd bundles/monitoring
+databricks bundle validate -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+databricks bundle deploy   -t dev --var warehouse_id=<id> --var alert_email=<you@example.com>
+databricks bundle run sailfish_drift_monitor_sdp_schedule -t dev   # first run fills the dashboard
+databricks bundle summary  -t dev                                   # prints the dashboard URL
+```
+
+- **Workspace Deploy button:** uncomment and fill in `warehouse_id` and `alert_email` (and the ops variables if needed) under the target's `variables:` block in `bundles/monitoring/databricks.yml`.
+- **Data:** the dashboard stays empty until the monitor has run at least once against its ops schema. In `dev` the job and alerts deploy **paused**, so run the job by hand (above).
+- **Demo without production drift:** run `notebooks/monitoring/drift_monitor_sbx.py` in a sandbox catalog with `engine = sdp` (the engine this bundle includes by default; an ops schema remembers its engine and refuses a silent switch), then deploy with `--var ops_catalog=<sandbox catalog> --var ops_schema_name=sailfish_drift_sbx_ops --var catalogs=<sandbox catalog>` to see every chart light up on synthetic data. The sandbox already filled that ops schema, so skip the `bundle run`. Afterwards, rerun the sandbox with `cleanup = yes`: its `demo_*` tables are built to fire every alert, and any monitor that scans their catalog will pick them up.
+
 ### Finding and removing the dashboards
 
 - **Find:** `databricks bundle summary -t <target>` lists each dashboard with its URL. In the UI they're under **Dashboards**, named `Sailfish - …`; `dev` deployments carry a `[dev …]` prefix.
-- **Remove:** `databricks bundle destroy -t <target>` in that bundle's folder removes the dashboards and the refresh job. Tables are never dropped.
+- **Remove:** `databricks bundle destroy -t <target>` in that bundle's folder removes only that bundle's dashboards and jobs (the refresh job for `bundles/dashboards`; the pipeline/job and alerts for `bundles/monitoring`). Tables are never dropped.
 
 ---
 

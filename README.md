@@ -22,6 +22,8 @@
 > **🔁 Resetting or reprocessing a pipeline? → [Checkpoint Management guide](docs/sailfish_features/checkpoint-management.md)** — resets, broken-stream recovery, pipeline moves/splits, and reprocessing history without losing data or duplicating gold rows.
 >
 > **🥅 Keeping data pollution out of silver and gold? → [Schema Guardrails guide](docs/sailfish_features/schema-guardrails.md)** — per-preset record contracts that stop other formats, other log types, and mis-parsed rows (from feeds with no data contract) at the bronze → silver hop, one shared quarantine table for every reject, ready-made contracts for JSON, CSV, Avro, and syslog, and one lakehouse-wide SQL alert.
+>
+> **🚨 Catching format or schema changes? (experimental) → [Drift Monitoring guide](docs/sailfish_features/drift-monitoring.md)** — a lakehouse-wide monitor (SDP pipeline or SSS job) + SQL alerts and a dashboard that flag new file shapes, payload formats, keys, null-rate jumps, quarantined rows and silent feeds across bronze, silver and OCSF gold.
 
 ---
 
@@ -67,6 +69,7 @@ sailfish/
 │   ├── customers/    #   customer-private bundles
 │   ├── dashboards/   #   the six OCSF dashboards
 │   ├── guardrails/   #   shared quarantine table + alert (record-contract failures)
+│   ├── monitoring/   #   drift monitor, experimental (pipeline or job, SQL alerts, dashboard)
 │   └── templates/    #   scaffold for new bundles
 ├── notebooks/        # Databricks notebooks
 │   ├── ddl/          #   OCSF gold table creation + customer DDL extensions
@@ -76,6 +79,7 @@ sailfish/
 │   ├── profiler/     #   schema diff, data profile, OCSF coverage
 │   ├── delta_lake/   #   Delta Lake maintenance utilities (ALTER TABLE, DDL backfill)
 │   ├── guardrails/   #   quarantine table setup, alert view, retention
+│   ├── monitoring/   #   drift monitor (experimental): format/schema/parse changes across layers
 │   ├── sql_queries/  #   OCSF detection & hunting queries (auth, network, IAM, findings, threat)
 │   └── sql_dashboards/ # Lakeview dashboards for OCSF event classes
 ├── ocsf/             # OCSF field templates (25 event classes + base_event + extensions)
@@ -127,6 +131,7 @@ databricks bundle run cisco_ios_sdp -t dev
 - **[Pipeline Profiler](notebooks/profiler/pipeline_profiler.py)** — schema diff, null-rate profile, E2E sample run, and OCSF coverage check. Outputs a timestamped Markdown report to a Volume path.
 - **[SQL Queries](notebooks/sql_queries/)** — ready-to-run detection and threat hunting queries across OCSF event classes: authentication, network, IAM, endpoint, findings, and correlation.
 - **[SQL Dashboards](notebooks/sql_dashboards/)** — Lakeview dashboards for each OCSF domain (identity, network, endpoint, findings, application, overview); deploy all six with [`bundles/dashboards/`](bundles/dashboards/databricks.yml), which points their queries (bare OCSF table names) at your gold tables via `gold_catalog` / `gold_database` (default `sailfish.ocsf`) and can refresh them on a schedule. To import one by hand, set each dataset's catalog and schema to your gold location in the dashboard editor. Deploy steps: [Dashboards](bundles/README.md#dashboards).
+- **[Drift Monitor](notebooks/monitoring/)** *(experimental)* — hourly, lakehouse-wide format/schema/parse drift profiling with one alert view per check, as an SDP pipeline (`sdp_drift_monitor.py`, default) or an SSS job (`sss_drift_monitor.py`), sharing `drift_lib.py`; `drift_monitor_sbx.py` proves it on synthetic data in a sandbox. Deployed with SQL alerts and the drift dashboard by [`bundles/monitoring/`](bundles/monitoring/databricks.yml).
 - **[Delta Lake Utilities](notebooks/delta_lake/)** — ALTER TABLE scripts for schema evolution and DDL backfill helpers for existing OCSF gold tables.
 
 > All notebooks require PyYAML — available in serverless environment **v2+**. If you see `ModuleNotFoundError: No module named 'yaml'`, switch to the latest environment version in the notebook's Environment panel.

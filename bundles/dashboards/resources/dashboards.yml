@@ -1,5 +1,7 @@
 # Sailfish OCSF dashboards — one AI/BI dashboard per notebooks/sql_dashboards/*.lvdash.json file.
 # Every dashboard shares the same warehouse, gold catalog/schema and permissions (anchors on the first one).
+# The drift monitoring dashboard is NOT here: it ships with the monitor in bundles/monitoring/
+# (resources/monitoring.yml), next to the job and alerts that share its ops_catalog / ops_schema_name.
 
 resources:
   dashboards:
