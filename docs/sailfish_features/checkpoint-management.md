@@ -578,12 +578,14 @@ autoloader:
   inputs:
     - s3://acme-logs/short/                                    # same name either way — no pin needed
     - path: s3://acme-security-logs/prod/feed1/category=Firewall/
-      flow_name: bronze_1_category_Firewall                    # the legacy name it runs under today
+      flow_name: bronze_1_category_firewall                    # the legacy name it runs under today
     - path: s3://acme-security-logs/prod/feed2/category=Firewall/
       options:
         pathGlobFilter: "*.json"
-      flow_name: bronze_2_category_Firewall
+      flow_name: bronze_2_category_firewall
 ```
+
+**Flow names are case-insensitive, so pin the lowercase spelling.** The engine derives mixed-case names from the path (`feed-AbCdEf123` becomes `..._feed_AbCdEf123`), but SDP lowercases flow names, so the event log only ever shows lowercase (`..._feed_abcdef123`). On SDP both spellings are the same flow and the same checkpoint. Copy the name from the event log as-is (lowercase). `vault/bronze_flow_names.py` compares names case-insensitively and writes lowercase pins. For the same reason, two inputs whose names differ only in case collide, and the engine and validator reject them.
 
 **SDP: Silver and Gold need nothing.** Their flows are keyed on the Silver table name and the Gold `flow_name` (or `name`) as written, which the window change never touched; they only duplicated because Bronze did. Pin Bronze and they carry on from their existing checkpoints.
 
@@ -635,7 +637,7 @@ autoloader:
 
 > **Do not pin pipelines that already re-ingested.** They now run on the new 64-char names; their legacy checkpoints are stale. Pinning back would resume those old checkpoints and re-ingest everything since the redeploy — a second round of duplicates. Those pipelines need a dedup cleanup instead. `--live` protects you here too, as long as the live names come from the latest update (the step 1 query): they will be the new names, and a legacy pin shows up as `✗ NEW`. If the live list somehow holds both an input's legacy and current names, a legacy pin fails as stale.
 
-The engine and `vault/validate_preset.py` reject an unknown key in an input mapping (so a misspelled `flowName:` fails instead of silently re-ingesting), a blank or malformed `flow_name`, a `flow_name` nested under `options:`, and two inputs that resolve to the same flow name — pinned or derived.
+The engine and `vault/validate_preset.py` reject an unknown key in an input mapping (so a misspelled `flowName:` fails instead of silently re-ingesting), a blank or malformed `flow_name`, a `flow_name` nested under `options:`, and two inputs that resolve to the same flow name — pinned or derived, compared case-insensitively.
 
 > **Upgrade note.** Input mappings used to ignore unknown keys silently; they now fail at pipeline start (`autoloader.inputs entry has unknown key(s) [...]`). Only `path`, `options` and `flow_name` are allowed. Before deploying the new engine, run `python3 vault/validate_preset.py <preset.yaml>` on every customer preset (`pipelines/customers/` isn't checked in, so CI doesn't see them) and remove any extra keys.
 

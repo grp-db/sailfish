@@ -11,7 +11,7 @@ checkpoint and a full re-ingest of the input's source — duplicates in bronze, 
     autoloader:
       inputs:
         - path: s3://bucket/feed1/category=X/
-          flow_name: bronze_feed1_category_X     # from the event log (catalog.schema. prefix optional)
+          flow_name: bronze_feed1_category_x     # from the event log (catalog.schema. prefix optional)
 
 Why pinning exists: on 2026-07-16 (aa89185) the derivation changed from the last 20 to the
 last 64 sanitized characters of the path. A pipeline deployed before that runs under the

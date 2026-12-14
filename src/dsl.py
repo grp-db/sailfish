@@ -60,7 +60,7 @@ def bronze_flow_key(path: str, flow_name: Optional[str] = None) -> str:
             f"autoloader.inputs flow_name {flow_name!r} for {path!r} must be the SDP flow "
             f"name from the event log — 'bronze_' followed by letters, digits and single "
             f"underscores, optionally qualified as <catalog>.<schema>.bronze_... "
-            f"(e.g. 'bronze_feed1_category_X')"
+            f"(e.g. 'bronze_feed1_category_x')"
         )
     return bare[len(BRONZE_FLOW_PREFIX):]
 
