@@ -2,7 +2,7 @@
 """
 Sailfish — Pause & Resume OCSF Gold Pipelines
 
-Identifies all DLT pipelines that have actually written to OCSF gold tables
+Identifies all SDP pipelines that have actually written to OCSF gold tables
 by inspecting Delta table history, then stops or resumes them as a group.
 Stopping also pauses their schedule jobs, so a schedule can't start a new
 update mid-maintenance; resuming unpauses only the jobs it paused.

@@ -2,7 +2,7 @@
 """
 Sailfish — Start OCSF Gold Pipelines
 
-Resumes all DLT pipelines whose name contains pipeline_filter and whose
+Resumes all SDP pipelines whose name contains pipeline_filter and whose
 pipeline spec targets the specified catalog and gold database.
 
 Run this after DDL upgrades are complete. Use stop_ocsf_pipelines.py to stop
@@ -10,11 +10,9 @@ pipelines before maintenance. Also unpauses the schedule jobs that
 stop_ocsf_pipelines.py paused (tagged sailfish_maintenance_paused); schedules
 that were already paused before maintenance stay paused.
 
-Note: the pipeline_filter default is "Sailfish", matching pipelines deployed
-from the current bundles. Pipelines deployed before the Sailfish rebrand are
-named "DSL Lite - ..." — for those, set pipeline_filter to "DSL Lite" (or
-redeploy to rename them). pause_resume_ocsf_pipelines.py matches by Delta
-history/pipelineId and is unaffected by the name change.
+Note: pipelines are matched by name (pipeline_filter, default "Sailfish").
+Verify the match count before running destructive DDL.
+pause_resume_ocsf_pipelines.py matches by Delta history/pipelineId instead.
 """
 
 # COMMAND ----------
