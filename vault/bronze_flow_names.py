@@ -38,6 +38,11 @@ Usage:
     # stderr). With --live, pins only inputs whose legacy name is live and current name isn't.
     python3 vault/bronze_flow_names.py PRESET --live live_flows.txt --pin-legacy > pins.yaml
 
+Flow names are compared case-insensitively: SDP lowercases flow names (the event log only ever
+shows lowercase, e.g. a path segment feed-AbCdEf123 runs as ..._feed_abcdef123), so a derived
+mixed-case name and its lowercase event-log spelling are the same flow and the same checkpoint.
+Generated pins use the lowercase (event-log) spelling.
+
 Get the live names (SQL editor or Statement Execution API) — the query is in
 docs/sailfish_features/checkpoint-management.md, "Pinning Bronze Flow Names", step 1. Use
 the names from the LATEST update that ran bronze, not all history: the log keeps every flow
@@ -158,28 +163,34 @@ def inspect_inputs(inputs) -> tuple[list[dict], list[str]]:
                 reported.add(r["path"])
             continue
         seen_paths.add(r["path"])
-        if r["flow"] in flows:
+        if r["flow"].lower() in flows:  # SDP flow names are case-insensitive
             errors.append(
-                f"autoloader.inputs: '{flows[r['flow']]}' and '{r['path']}' both resolve to flow "
-                f"name '{r['flow']}' — make their trailing path segments distinct, or fix the "
-                f"pinned flow_name"
+                f"autoloader.inputs: '{flows[r['flow'].lower()]}' and '{r['path']}' both resolve to flow "
+                f"name '{r['flow']}' (flow names are case-insensitive) — make their trailing path "
+                f"segments distinct, or fix the pinned flow_name"
             )
-        flows.setdefault(r["flow"], r["path"])
+        flows.setdefault(r["flow"].lower(), r["path"])
     return rows, errors
 
 
 def read_live(arg: str) -> set[str]:
+    """Bronze flow names from event-log output, lowercased (SDP flow names are case-insensitive)."""
     text = sys.stdin.read() if arg == "-" else Path(arg).read_text()
-    return set(LIVE_TOKEN_RE.findall(text))
+    return {n.lower() for n in LIVE_TOKEN_RE.findall(text)}
+
+
+def same_flow(a, b) -> bool:
+    """True if two flow names are the same SDP flow (case-insensitive)."""
+    return a is not None and b is not None and a.lower() == b.lower()
 
 
 def needs_pin(r: dict, live) -> bool:
     """Pin to the legacy name? Without live names: whenever it differs from the current name.
     With live names: only if the pipeline really runs the legacy name and not the current one
     (so new inputs, and pipelines already on current names, are left alone)."""
-    if r["pinned"] or r["legacy"] == r["current"]:
+    if r["pinned"] or same_flow(r["legacy"], r["current"]):
         return False
-    return live is None or (r["legacy"] in live and r["current"] not in live)
+    return live is None or (r["legacy"].lower() in live and r["current"].lower() not in live)
 
 
 def pinned_inputs(inputs, rows, live=None) -> list:
@@ -201,7 +212,7 @@ def pinned_inputs(inputs, rows, live=None) -> list:
             if r["pinned"]:
                 new["flow_name"] = r["pinned"]
             elif needs_pin(r, live):
-                new["flow_name"] = r["legacy"]
+                new["flow_name"] = r["legacy"].lower()   # the event-log spelling
             out.append(new if len(new) > 1 else r["path"])
     return out
 
@@ -243,11 +254,11 @@ def main() -> int:
     for r in rows:
         if r["pinned"]:
             status = "pinned"
-            if r["pinned"] not in (r["legacy"], r["current"]):
+            if not (same_flow(r["pinned"], r["legacy"]) or same_flow(r["pinned"], r["current"])):
                 status += (" — matches neither the legacy nor the current name of this path; "
                            "fine if copied from the event log, but a pinned path must never be "
                            "edited (the old checkpoint does not carry over to a new path)")
-        elif r["legacy"] == r["current"]:
+        elif same_flow(r["legacy"], r["current"]):
             status = "same under legacy and current naming"
         else:
             status = f"CHANGED — legacy name was {r['legacy']}"
@@ -275,15 +286,15 @@ def main() -> int:
         if not live:
             say(f"\n  ✗  no bronze_* flow names found in {args.live}")
             return 1
-        live_ci = {n.lower(): n for n in live}
         say(f"\n── vs live pipeline ({len(live)} bronze flow(s)) ──")
         # With --pin-legacy, check the names the generated block would deploy.
         check = inspect_inputs(pinned_inputs(inputs, rows, live))[0] if args.pin_legacy else rows
-        deployed = {r["flow"] for r in check}
+        deployed = {r["flow"].lower() for r in check}
         allowed_new = 0
         for r in check:
-            if r["flow"] in live:
-                if r["pinned"] and r["current"] != r["flow"] and r["current"] in live:
+            if r["flow"].lower() in live:
+                if (r["pinned"] and not same_flow(r["current"], r["flow"])
+                        and r["current"].lower() in live):
                     say(f"  ✗  {r['flow']}  pinned, but the current name {r['current']} is live too "
                         f"— this input already re-ingested under the new name; the pinned "
                         f"checkpoint is stale. Drop the pin.")
@@ -292,15 +303,12 @@ def main() -> int:
                     say(f"  ✓  {r['flow']}")
                 continue
             hint = ""
-            if not r["pinned"] and r["legacy"] in live:
-                hint = f" — live has the legacy name; pin flow_name: {r['legacy']}"
-            elif r["pinned"] and r["current"] in live:
-                hint = f" — live has the derived name {r['current']}; drop or fix the pin"
+            if not r["pinned"] and r["legacy"].lower() in live:
+                hint = f" — live has the legacy name; pin flow_name: {r['legacy'].lower()}"
+            elif r["pinned"] and r["current"].lower() in live:
+                hint = f" — live has the derived name {r['current'].lower()}; drop or fix the pin"
             elif r["pinned"]:
                 hint = " — pinned name not in the live pipeline (typo?)"
-            elif r["flow"].lower() in live_ci or r["legacy"].lower() in live_ci:
-                hint = (f" — live has {live_ci.get(r['flow'].lower()) or live_ci[r['legacy'].lower()]} "
-                        f"(differs only in case); check before deploying")
             if args.allow_new and not hint:
                 say(f"  +  {r['flow']}  NEW (allowed) — ingests {r['path']} from scratch")
                 allowed_new += 1

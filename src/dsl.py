@@ -151,6 +151,9 @@ def expand_inputs(inputs: List[Union[str, Dict[str, Any]]]) -> List[BronzeInput]
     share a checkpoint (SSS) or register a duplicate flow name (SDP), corrupting state or
     failing the pipeline. We raise here rather than let that happen — the vault validator
     catches the same issue pre-deploy, but this protects runs that skip the validator.
+    Keys are compared case-insensitively: SDP lowercases flow names, so keys that differ
+    only in case are the same flow. SSS checkpoint paths are case-sensitive, but the rule
+    is enforced for SSS too so presets stay portable between runners.
     """
     triples = []
     for entry in inputs:
@@ -163,13 +166,14 @@ def expand_inputs(inputs: List[Union[str, Dict[str, Any]]]) -> List[BronzeInput]
             raise ValueError(f"autoloader.inputs: duplicate path {path!r}")
         seen_paths.add(path)
         key = bronze_flow_key(path, flow_name)
-        if key in keys:
+        key_ci = key.lower()
+        if key_ci in keys:
             raise ValueError(
-                f"autoloader.inputs: {keys[key]!r} and {path!r} both resolve to flow name "
-                f"'{BRONZE_FLOW_PREFIX}{key}' — make their trailing path segments distinct, "
-                f"or fix the pinned flow_name"
+                f"autoloader.inputs: {keys[key_ci]!r} and {path!r} both resolve to flow name "
+                f"'{BRONZE_FLOW_PREFIX}{key}' (flow names are case-insensitive) — make their "
+                f"trailing path segments distinct, or fix the pinned flow_name"
             )
-        keys[key] = path
+        keys[key_ci] = path
         out.append((path, opts, key))
     return out
 
