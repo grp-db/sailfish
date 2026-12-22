@@ -13,6 +13,9 @@ Checks:
   - record contract + quarantine: a `quarantine: true` transform's filter is exactly
     `NOT coalesce(<contract>, false)` for each sibling transform's `coalesce(<contract>, false)`, and
     no gold entry reads it
+  - silver `dedup:` is {key, within}: key is a SQL expression or list of them, each referencing a column;
+    within is '<N> <unit>' with N >= 1 (a note under an hour); a key using `dsl_id` needs bronze.eventId
+    (else dsl_id is random); quarantine transforms take none
   - silver transform names match their bronze input (naming convention)
   - gold entries each have: name, input, fields (explicit `gold: []` = bronze/silver-only, allowed)
   - gold input names reference a defined silver table
@@ -20,7 +23,7 @@ Checks:
     has a filter/postFilter, so rows mapped to a specific class aren't written twice
   - no gold field is declared twice, and no gold field references a gold field declared
     below it (gold compiles into one selectExpr; Spark lateral column aliases)
-  - every SQL expression / filter is well formed: balanced quotes and parentheses,
+  - every SQL expression / filter is well formed: balanced quotes, backticks and parentheses,
     CASE..END and WHEN..THEN pairs, no empty CASE branch, no trailing comma before ')'
   - No un-replaced <placeholder> values remain
 
@@ -76,6 +79,72 @@ def _preserves(t: dict) -> bool:
     return bool(((t.get("utils") or {}).get("unreferencedColumns") or {}).get("preserve"))
 
 
+DEDUP_WITHIN_RE = re.compile(r"^\s*[1-9][0-9]*\s+(second|minute|hour|day|week)s?\s*$", re.IGNORECASE)  # == src/dsl.py
+_DEDUP_UNIT_SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 604800}
+# Words that can't name a column; anything else bare (not a function call, not in a literal) counts as one.
+_SQL_WORDS = {"and", "or", "not", "is", "null", "true", "false", "case", "when", "then", "else", "end", "as",
+              "in", "like", "rlike", "between", "distinct", "interval", "string", "int", "integer", "bigint",
+              "smallint", "tinyint", "double", "float", "decimal", "boolean", "binary", "variant"}
+# Bronze columns shared by many events (per file, batch, second or preset): never an event identity on their own.
+_DEDUP_BOOKKEEPING = {"_metadata", "date", "time", "processed_time", "source", "sourcetype"}
+
+
+def _dedup_keys(t: dict) -> list:
+    d = t.get("dedup")
+    key = d.get("key") if isinstance(d, dict) else None
+    keys = [key] if isinstance(key, str) else key
+    return [k for k in keys if isinstance(k, str)] if isinstance(keys, list) else []
+
+
+def _key_names(expr: str) -> list:
+    """Column-like names an SQL key expression references: string literals (Spark reads "..." as one too),
+    function names and SQL words removed. `a.b` yields `a`."""
+    s = re.sub(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"", " ", expr)
+    names = [b or w for b, w in re.findall(r"`([^`]+)`|(?<![\w.])([A-Za-z_]\w*)\b(?!\s*\()", s)]
+    return [n for n in names if n.lower() not in _SQL_WORDS]
+
+
+def _dedup_errors(t: dict, bronze: dict) -> list[str]:
+    """A silver `dedup:` block is {key: <expr | [exprs]>, within: '<N> <unit>'} (src/dsl.py apply_dedup)."""
+    name, d = t.get("name"), t.get("dedup")
+    if not isinstance(d, dict):
+        return [f"  ✗  silver.transform '{name}': dedup must be a mapping with `key` and `within`"]
+    errs = []
+    unknown = sorted(set(d) - {"key", "within"})
+    if unknown:
+        errs.append(f"  ✗  silver.transform '{name}': dedup has unknown key(s) {', '.join(unknown)} "
+                    f"(takes key, within)")
+    key = d.get("key")
+    keys = [key] if isinstance(key, str) else key
+    if not keys or not isinstance(keys, list) or not all(isinstance(k, str) and k.strip() for k in keys):
+        errs.append(f"  ✗  silver.transform '{name}': dedup.key must be a SQL expression or a non-empty list of them")
+    within = d.get("within")
+    m = DEDUP_WITHIN_RE.match(within) if isinstance(within, str) else None
+    if not m:
+        errs.append(f"  ✗  silver.transform '{name}': dedup.within must look like '24 hours' (got {within!r})")
+    elif int(within.split()[0]) * _DEDUP_UNIT_SECONDS[m.group(1).lower()] < 3600:
+        errs.append(f"{NOTE_PREFIX}silver.transform '{name}': dedup.within '{within.strip()}' is under an hour — a "
+                    f"row ingested more than that behind newer bronze rows (e.g. a slow batch on another input) "
+                    f"is dropped as late")
+    for k in _dedup_keys(t):
+        if k.strip() and not _key_names(k):
+            errs.append(f"  ✗  silver.transform '{name}': dedup.key {k!r} references no column, so every row in "
+                        f"the window would share one key")
+    names = {n.lower() for k in _dedup_keys(t) for n in _key_names(k)}
+    if names and names <= _DEDUP_BOOKKEEPING:
+        errs.append(f"  ✗  silver.transform '{name}': dedup.key uses only {', '.join(sorted(names))} — the same for "
+                    f"every event in a file, batch or second, so distinct events would collapse; key on the event's "
+                    f"UID or payload")
+    # dsl_id is only stable across redeliveries when bronze.eventId is set; otherwise its suffix is
+    # random and a key using dsl_id de-dups nothing. Spark resolves names case-insensitively.
+    if (any(n.lower() == "dsl_id" for k in _dedup_keys(t) for n in _key_names(k))
+            and not (bronze or {}).get("eventId")):
+        errs.append(f"  ✗  silver.transform '{name}': dedup.key uses dsl_id, which needs bronze.eventId — without "
+                    f"it dsl_id has a random suffix and de-dups nothing; key on the source's event UID, or on the "
+                    f"payload (sha2(value, 256) / sha2(to_json(data), 256))")
+    return errs
+
+
 def _coalesce_calls(expr) -> list:
     """Top-level `coalesce(<x>, false)` calls in a filter, as [(negated, x)], whitespace-normalized.
     Calls nested inside another call's arguments (e.g. a COALESCE inside the contract) are skipped."""
@@ -122,7 +191,7 @@ def sql_shape_errors(expr) -> list[str]:
     if inq:
         return ["unbalanced single quote"]
     bare = re.sub(r"`[^`]*`", "``", re.sub(r"'(?:[^']|'')*'", "''", "\n".join(lines)))
-    out, depth = [], 0
+    out, depth = (["unbalanced backtick"] if "`" in bare.replace("``", "") else []), 0
     for ch in bare:
         depth += (ch == "(") - (ch == ")")
         if depth < 0:
@@ -237,9 +306,11 @@ def validate_preset(path: Path) -> list[str]:
             errors.append("  ✗  silver.transform entry missing 'name'")
         else:
             silver_table_names.add(t_name)
+        if "dedup" in t and not _is_quarantine(t):
+            errors.extend(_dedup_errors(t, bronze))
         if _is_quarantine(t):
             stray = [k for k in ("fields", "lookups", "postFilter") if t.get(k)] + \
-                    (["utils"] if t.get("utils") else [])
+                    (["dedup"] if "dedup" in t else []) + (["utils"] if t.get("utils") else [])
             if stray:
                 errors.append(f"  ✗  silver.transform '{t_name}': a quarantine transform takes only name, filter "
                               f"(and input); remove {', '.join(stray)}. Its rows go to the shared quarantine "
@@ -353,6 +424,7 @@ def validate_preset(path: Path) -> list[str]:
     for t in transforms:
         if isinstance(t, dict):
             exprs += [(f"silver '{t.get('name')}' filter", t["filter"])] if t.get("filter") else []
+            exprs += [(f"silver '{t.get('name')}' dedup.key", k) for k in _dedup_keys(t)]
             exprs += [(f"silver '{t.get('name')}' field '{x.get('name')}'", x["expr"])
                       for x in t.get("fields") or [] if isinstance(x, dict) and x.get("expr") is not None]
     for g in gold:

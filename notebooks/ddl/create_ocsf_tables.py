@@ -7,7 +7,7 @@ Sailfish - OCSF Table Creation
 
    Use this ONLY for initial environment setup or a full schema rebuild.
    To add ONE new table to an existing environment (e.g. base_event): run the setup cells,
-   then only that table's cell — never Run All. See docs/best-practices.md §3.3.
+   then only that table's cell — never Run All. See "Create the OCSF gold tables before the first run" in docs/best-practices.md.
    For all other operations use the dedicated safe notebooks:
      - notebooks/ddl/extend_ocsf_tables.py    — add columns / update schema
      - notebooks/ddl/comment_ocsf_tables.py   — update column descriptions

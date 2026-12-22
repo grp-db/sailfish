@@ -6,15 +6,43 @@ A pre-flight guide for onboarding a new source to Sailfish successfully: lay out
 
 Related: [Architecture](sailfish_features/architecture.md) · [Advanced Configuration](sailfish_features/advanced-configuration.md) · [Checkpoint Management](sailfish_features/checkpoint-management.md) · [Bronze Patterns](../.agents/skills/sailfish/references/2-bronze-patterns.md)
 
+## Contents
+
+- [Landing-zone file layout](#landing-zone-file-layout)
+  - [One sourcetype per prefix](#one-sourcetype-per-prefix)
+  - [Partition each prefix by date (`year/month/day`, or finer)](#partition-each-prefix-by-date-yearmonthday-or-finer)
+  - [Streams mixed in one path](#streams-mixed-in-one-path)
+  - [When the landing zone can't be trusted (undeclared deliveries)](#when-the-landing-zone-cant-be-trusted-undeclared-deliveries)
+  - [Record each source's file format and filename pattern](#record-each-sources-file-format-and-filename-pattern)
+- [Identify the log-delivery method](#identify-the-log-delivery-method)
+  - [Converge delivery-method variants — one table set per log type](#converge-delivery-method-variants--one-table-set-per-log-type)
+- [Unity Catalog data management](#unity-catalog-data-management)
+  - [Catalog, schema, table](#catalog-schema-table)
+  - [Gold (OCSF) placement — two valid layouts](#gold-ocsf-placement--two-valid-layouts)
+  - [Create the OCSF gold tables before the first run](#create-the-ocsf-gold-tables-before-the-first-run)
+- [Pipeline & data-management practices](#pipeline--data-management-practices)
+  - [Ingest resilience](#ingest-resilience)
+  - [Identity & de-duplication](#identity--de-duplication)
+  - [Time](#time)
+  - [Never silently lose data](#never-silently-lose-data)
+  - [Data quality & observability](#data-quality--observability)
+  - [Enrichment](#enrichment)
+  - [Reprocessing & schema evolution](#reprocessing--schema-evolution)
+  - [Cost & performance](#cost--performance)
+  - [Security & governance](#security--governance)
+- [Onboarding checklist](#onboarding-checklist)
+  - [Phase 1 — Landing zone (before Databricks)](#phase-1--landing-zone-before-databricks)
+  - [Phase 2 — Preset development in Databricks](#phase-2--preset-development-in-databricks)
+
 ---
 
-## 1. Landing-zone file layout
+## Landing-zone file layout
 
 The **landing zone** is the cloud object storage (S3, ADLS Gen2, GCS) where raw logs arrive before Databricks; Auto Loader reads it through a Unity Catalog **Volume** or external location. How the files are organized decides ingestion performance and correctness.
 
 **Path convention:** `/Volumes/<catalog>/<schema>/raw/<source>/<sourcetype>/[date]/` — a `raw` Volume (in a landing `<schema>`) holding a folder per `<source>`, and a folder per `<sourcetype>` under that. The invariant: **segregate by source, then a folder per sourcetype** (the source appears once). That structure is what lets one Auto Loader stream own one clean prefix. This is the convention the starter presets, templates, and skill references all use.
 
-### 1.1 One sourcetype per prefix
+### One sourcetype per prefix
 
 Each bronze table is one Auto Loader stream that assumes a **single format and payload shape**. Mixing sourcetypes breaks that — the `source`/`sourcetype` literals in `preTransform` are per-table, and a stray CSV in a JSON prefix corrupts parsing or fails the stream. So give every `source` → `sourcetype` its own prefix:
 
@@ -32,7 +60,7 @@ Each bronze table is one Auto Loader stream that assumes a **single format and p
 
 > **Exception:** the same log split across regions/accounts (same sourcetype, same format) can feed **one** bronze table via the `autoloader.inputs` list — all paths must share format and payload shape. See [Multiple input paths](../.agents/skills/sailfish/references/2-bronze-patterns.md).
 
-### 1.2 Partition each prefix by date (`year/month/day`, or finer)
+### Partition each prefix by date (`year/month/day`, or finer)
 
 Partition files by event/delivery date — Hive-style (`year=YYYY/month=MM/day=DD`) or plain (`YYYY/MM/DD`), whatever the vendor emits:
 
@@ -52,11 +80,11 @@ Why it matters for Auto Loader:
 
 **Grain follows volume and SLA.** Day-level is the default; go to **hour** (`.../day/hour/`) for very high-volume sources or tight freshness SLAs. Don't go coarser than day (month-only directories reintroduce the flat-prefix problem). These landing partitions are separate from the bronze Delta table, which Sailfish clusters by `time` (`CLUSTER BY (time)`).
 
-### 1.3 Streams mixed in one path
+### Streams mixed in one path
 
 When several log types land in **one** prefix, separate them — never let them share a bronze table.
 
-**Distinguishable by a filename token → Auto Loader glob per type.** E.g. a feed that collapses CloudTrail management/digest/Insights into one prefix (AWS natively separates these into their own prefixes — prefer per-source paths per 1.1 when it does):
+**Distinguishable by a filename token → Auto Loader glob per type.** E.g. a feed that collapses CloudTrail management/digest/Insights into one prefix (AWS natively separates these into their own prefixes — prefer per-source paths per [One sourcetype per prefix](#one-sourcetype-per-prefix) when it does):
 
 ```yaml
 # One preset per type — same prefix, different glob + bronze name:
@@ -74,10 +102,10 @@ Every file must match exactly one glob (else files are dropped or double-ingeste
 
 **Distinguishable only by a payload field** (Cribl's `sourcetype` inside `_raw`, Azure's `category`) → two options:
 
-- **Pre-split upstream** into per-sourcetype paths before ingest, then treat each as a normal prefix (1.1). Extra job + storage, but clean lineage and isolation. A pre-processing job does the split — **AWS Kinesis Data Firehose** (dynamic partitioning by log type), an **AWS Lambda** transform, a **Databricks Spark Structured Streaming** job, or a router like **Cribl** — writing each type to `.../raw/<source>/<sourcetype>/`.
+- **Pre-split upstream** into per-sourcetype paths before ingest, then treat each as a normal prefix ([One sourcetype per prefix](#one-sourcetype-per-prefix)). Extra job + storage, but clean lineage and isolation. A pre-processing job does the split — **AWS Kinesis Data Firehose** (dynamic partitioning by log type), an **AWS Lambda** transform, a **Databricks Spark Structured Streaming** job, or a router like **Cribl** — writing each type to `.../raw/<source>/<sourcetype>/`.
 - **In-pipeline router** — one bronze ingests everything, then fan out in silver with multiple `transform` entries filtered on the discriminator. Fewer components, but one shared checkpoint and harder schema evolution. See the `zscaler@zia` and `microsoft@defender_xdr` starters (single bronze → filtered silver transforms; Defender routes on `event_category`).
 
-### 1.4 When the landing zone can't be trusted (undeclared deliveries)
+### When the landing zone can't be trusted (undeclared deliveries)
 
 Collectors and providers change things without notice (and reader options won't catch it: parser modes and file extensions make no difference, see [Schema Guardrails](sailfish_features/schema-guardrails.md#the-problem)): a VPC flow feed built for headerless CSV starts receiving CloudWatch Logs JSON envelopes; a second log type is dropped into a path meant for one; files arrive with **no extension**. Bronze stores the payload as VARIANT, so **nothing fails**. The wrong rows flow through silver and pollute the OCSF gold tables. Defend on three levels:
 
@@ -89,21 +117,21 @@ Collectors and providers change things without notice (and reader options won't 
    - and a commitment to give notice before any of these change.
 
    It turns "the data looks weird" into "the provider broke the contract", which gets fixed.
-2. **One prefix per source × format × delivery method.** E.g. `.../raw/aws/vpc_flowlogs/s3_text/` vs `.../raw/aws/vpc_flowlogs/cloudwatch_firehose/`, each mapped to one preset (1.1). A mixed prefix is then a provider bug, not a parsing problem.
-3. **Enforce a record contract in every preset, and quarantine what fails** (4.4). Each preset positively identifies valid records of its log type by **content** (not filename), routes failures whole to `<name>_quarantine`, and alerts on any quarantined rows. This keeps silver and gold clean whatever arrives, and keeps the bad rows for triage or replay into the right pipeline. For JSON feeds the contract must require the log type's keys: a CSV line read by the JSON reader silently becomes `data = 2` (in every parser mode, verified), so `data IS NOT NULL` is not a contract. Guide: [Schema Guardrails](sailfish_features/schema-guardrails.md); reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
+2. **One prefix per source × format × delivery method.** E.g. `.../raw/aws/vpc_flowlogs/s3_text/` vs `.../raw/aws/vpc_flowlogs/cloudwatch_firehose/`, each mapped to one preset ([One sourcetype per prefix](#one-sourcetype-per-prefix)). A mixed prefix is then a provider bug, not a parsing problem.
+3. **Enforce a record contract in every preset, and quarantine what fails** ([Never silently lose data](#never-silently-lose-data)). Each preset positively identifies valid records of its log type by **content** (not filename), routes failures whole to `<name>_quarantine`, and alerts on any quarantined rows. This keeps silver and gold clean whatever arrives, and keeps the bad rows for triage or replay into the right pipeline. For JSON feeds the contract must require the log type's keys: a CSV line read by the JSON reader silently becomes `data = 2` (in every parser mode, verified), so `data IS NOT NULL` is not a contract. Guide: [Schema Guardrails](sailfish_features/schema-guardrails.md); reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
 
 Rejects from every preset land in one shared quarantine table (default `sailfish.data_ops.quarantine`). The guardrails bundle (`bundles/guardrails/`) creates it and alerts within the hour of a contract-failing row, naming the preset, feed, payload kind (e.g. `json_in_csv`) and a sample file. See [Alerting on quarantine](sailfish_features/schema-guardrails.md#alerting-on-quarantine).
 
-### 1.5 Record each source's file format and filename pattern
+### Record each source's file format and filename pattern
 
 Before writing a preset, capture two attributes per `source/sourcetype` — both feed the bronze config:
 
-- **File format** — `json` / `jsonl`, `csv` (header or headerless), `avro`, `parquet`, or `syslog` / plain text. The format sets the Auto Loader reader (`cloudFiles.format`) and the payload column (`data VARIANT` vs `value STRING`); map it to the bronze pattern in [section 2](#2-identify-the-log-delivery-method).
-- **Filename nomenclature** — the naming pattern and compression of the raw files (e.g. `*_CloudTrail_*.json.gz`, `elb-access.<ts>.log.gz`). It drives two things: `pathGlobFilter` globs that separate mixed streams (1.3), and sortable (zero-padded / ISO-timestamped) names so directory listing resumes lexicographically instead of re-listing the whole prefix (1.2). Auto Loader records each file's name in `_metadata.file_name` for lineage.
+- **File format** — `json` / `jsonl`, `csv` (header or headerless), `avro`, `parquet`, or `syslog` / plain text. The format sets the Auto Loader reader (`cloudFiles.format`) and the payload column (`data VARIANT` vs `value STRING`); map it to the bronze pattern in [Identify the log-delivery method](#identify-the-log-delivery-method).
+- **Filename nomenclature** — the naming pattern and compression of the raw files (e.g. `*_CloudTrail_*.json.gz`, `elb-access.<ts>.log.gz`). It drives two things: `pathGlobFilter` globs that separate mixed streams ([Streams mixed in one path](#streams-mixed-in-one-path)), and sortable (zero-padded / ISO-timestamped) names so directory listing resumes lexicographically instead of re-listing the whole prefix ([Partition each prefix by date](#partition-each-prefix-by-date-yearmonthday-or-finer)). Auto Loader records each file's name in `_metadata.file_name` for lineage.
 
 ---
 
-## 2. Identify the log-delivery method
+## Identify the log-delivery method
 
 **How the vendor hands you the payload decides the bronze config — not the vendor name.** Same vendor, different delivery = different pattern.
 
@@ -126,7 +154,7 @@ Rules ([Bronze Patterns](../.agents/skills/sailfish/references/2-bronze-patterns
 - Header vs headerless CSV is the most common AWS misclassification — confirm the header row before choosing.
 - **Multi-pass `preTransform`** (CloudTrail, Azure `Records[]`, Avro `bodyField` second parse) must re-include `"_metadata"` in **every pass after the first** — the engine auto-injects it only on the first pass, so a later pass's `selectExpr` drops it otherwise. (Never declare `date`, `processed_time`, or `dsl_id` in any pass — the engine injects those after all passes.)
 
-### 2.1 Converge delivery-method variants — one table set per log type
+### Converge delivery-method variants — one table set per log type
 
 The same log type often arrives multiple ways (VPC header vs headerless; CloudTrail array vs exploded; Azure via Event Hub vs Log Analytics vs Diagnostic Settings). **Don't build a pipeline/table set per delivery method** — it fragments one log type and forces every downstream query to `UNION` them. Converge into **one OCSF gold table set**, as early as the readers allow:
 
@@ -139,11 +167,11 @@ Bronze is one reader-config per table, so different *formats* need their own ing
 
 ---
 
-## 3. Unity Catalog data management
+## Unity Catalog data management
 
 Three-level naming that maps onto the medallion layers and the OCSF `metadata` fields.
 
-### 3.1 Catalog, schema, table
+### Catalog, schema, table
 
 | Level | Convention | Examples |
 |---|---|---|
@@ -161,7 +189,7 @@ Catalog: sailfish
 └── ocsf/    network_activity, http_activity, authentication, dns_activity   ← gold, OCSF class, cross-vendor
 ```
 
-### 3.2 Gold (OCSF) placement — two valid layouts
+### Gold (OCSF) placement — two valid layouts
 
 Gold tables are **cross-vendor and unified** — every source mapping to `network_activity` writes the *same* table (Delta Sinks allow concurrent writers). So gold is named by **OCSF class**, never source-prefixed.
 
@@ -172,7 +200,7 @@ Gold tables are **cross-vendor and unified** — every source mapping to `networ
 
 Route either way via per-table catalog/database in the preset — see [Advanced Configuration → Per-Table Catalog/Database](sailfish_features/advanced-configuration.md#per-table-catalogdatabase-configuration).
 
-### 3.3 Create the OCSF gold tables before the first run
+### Create the OCSF gold tables before the first run
 
 Gold is an append-only Delta **sink** — the pipeline writes into OCSF tables that **must already exist**. Create them once per environment with the DDL notebooks in `notebooks/ddl/`:
 
@@ -180,7 +208,7 @@ Gold is an append-only Delta **sink** — the pipeline writes into OCSF tables t
 |---|---|
 | `create_ocsf_tables.py` | Create all 26 OCSF 1.7.0 gold tables (25 event classes + `base_event`) (and the gold/bronze/silver databases). **Destructive** — `CREATE OR REPLACE`, guarded by confirm widgets; **initial setup or full rebuild only**. |
 | `extend_ocsf_tables.py` | Add columns / comments on OCSF tables via `ALTER TABLE` (**non-destructive** — the usual path for customer extensions). Its separate `new_tables` option uses `CREATE OR REPLACE` (**destructive**) for net-new non-OCSF tables. |
-| `cluster_ocsf_tables.py` · `comment_ocsf_tables.py` | Apply liquid clustering (per class: `time` + that class's entity predicates, e.g. `src_endpoint.ip`, `user.name` — see 4.8) and column comments. |
+| `cluster_ocsf_tables.py` · `comment_ocsf_tables.py` | Apply liquid clustering (per class: `time` + that class's entity predicates, e.g. `src_endpoint.ip`, `user.name` — see [Cost & performance](#cost--performance)) and column comments. |
 
 The DDL is **generated from `docs/schemas/`** — the single source of truth for all 26 schemas — via `vault/schema_lib.py` (`sync` splices the schema docs into the notebook; `check` verifies they stay in sync and exits non-zero on drift, so it can gate CI). `vault/check_ocsf_enums.py` checks every enum id/name and class identity in the schema docs, skills, templates, presets and SQL against OCSF 1.7.0. **Edit the schema docs, not the notebook.** Customer-specific columns go through `ocsf/extensions/` (see `ocsf_extensions_example.yaml`), kept separate from the OCSF core so OCSF version upgrades stay clean.
 
@@ -194,52 +222,53 @@ The DDL is **generated from `docs/schemas/`** — the single source of truth for
 
 ---
 
-## 4. Pipeline & data-management practices
+## Pipeline & data-management practices
 
 The above gets logs in and organized; these keep the lakehouse trustworthy — the difference between a demo and a production SOC platform.
 
-### 4.1 Ingest resilience
+### Ingest resilience
 - **Prefer VARIANT bronze (`loadAsSingleVariant`)** — new vendor fields land in `data` (read via `try_variant_get` in silver) instead of breaking a typed reader. Security vendors add fields constantly.
 - **Don't fail the stream on one bad record** — capture malformed/corrupt rows (rescued-data / bad-records path, or a permissive parse → `NULL`).
 - **Bound the first load** — a new source has months of history plus live data; cap the backfill rate with `cloudFiles.maxFilesPerTrigger` / `maxBytesPerTrigger` (processes everything in bounded batches). To skip the backlog entirely and take only new arrivals, set `cloudFiles.includeExistingFiles = false` instead (evaluated only on the stream's first start).
 
-### 4.2 Identity & de-duplication
+### Identity & de-duplication
 - **`dsl_id` is the lineage key.** Without `eventId` it gets a *random* suffix — unique but **not stable across reruns/redeliveries**, so it de-dups nothing on its own.
-- **De-dup needs a stable `eventId`.** Set `bronze.eventId` to a source UID (Okta `uuid`, GitHub event id, Zeek `uid`) **only if it's truly unique per event** — a repeatable field (coarse timestamp, flow 5-tuple, batch id) collapses distinct events and **silently drops data**. Unsure → leave it out. ([dsl_id](../.agents/skills/sailfish/references/2-bronze-patterns.md))
-- **Cloud delivery is at-least-once.** With a reliable `eventId` (stable `dsl_id`), de-dup redeliveries with an **insert-only `MERGE`** (`WHEN NOT MATCHED THEN INSERT` on `dsl_id`) — gold is an append-only Delta sink, so this is a downstream pass, not something the pipeline does inline. Without a stable `eventId`, accept duplicates or de-dup downstream on a business key. This catches only *accidental* redeliveries; an *intentional* reprocess (mapping/schema fix) reuses the same `dsl_id` and so is skipped by the insert-only merge — bump `metadata.log_version` and version-scope the replace instead (4.7).
+- **A stable `dsl_id` needs a truly unique `eventId`.** Set `bronze.eventId` to a source UID (Okta `uuid`, GitHub event id, Zeek `uid`) **only if it's truly unique per event** — a repeatable field (coarse timestamp, flow 5-tuple, batch id) collapses distinct events and **silently drops data**. Unsure → leave it out. ([dsl_id](../.agents/skills/sailfish/references/2-bronze-patterns.md))
+- **Cloud delivery is at-least-once — de-dup from bronze to silver.** Add `dedup: {key, within}` to the silver transform: it drops a row whose key repeats within `within` (e.g. `24 hours`) of bronze ingest time, so redeliveries inside that window never reach gold. Key on the source's native UID (usually the `eventId` expression); without one, key on the payload hash (`sha2(value, 256)` / `sha2(to_json(data), 256)`) only if byte-identical repeats are always redeliveries for that source, else leave it off. ([Bronze to Silver De-duplication guide](sailfish_features/deduplication.md))
+- **Backstop outside the window.** State covers at least `within` of ingest time; a duplicate arriving later passes through. With a stable `dsl_id` (`eventId` set), catch those with an **insert-only `MERGE`** (`WHEN NOT MATCHED THEN INSERT` on `dsl_id`) — gold is an append-only Delta sink, so this is a downstream pass. Without a stable key, accept them or de-dup downstream on a business key. This catches only *accidental* redeliveries; an *intentional* reprocess (mapping/schema fix) reuses the same `dsl_id` and so is skipped by the insert-only merge — bump `metadata.log_version` and version-scope the replace instead ([Reprocessing & schema evolution](#reprocessing--schema-evolution)).
 
-### 4.3 Time
+### Time
 - **Trust event time, store UTC** — derive `time` from the payload (not ingest time); keep `processed_time` separate for latency.
 - **Expect late / out-of-order arrival** — query with a lookback buffer; ingestion lag ≠ event time.
 
-### 4.4 Never silently lose data
+### Never silently lose data
 - Gold `filter`s drop non-matching rows with **no dead-letter**. Preserve the raw payload in bronze VARIANT and use the OCSF `unmapped` field, so you can re-map later without re-ingesting. ([unmapped](../.agents/skills/sailfish/references/8-preset-patterns.md))
 - **Quarantine, don't drop, at silver.** A silver contract `filter` alone silently discards non-matching rows. Pair it with a quarantine transform (`quarantine: true`, `NOT coalesce(<contract>, false)`) so every rejected row is kept whole and countable in the shared quarantine table. Wrap the contract in `coalesce(…, false)` in both, or NULL rows fall out of both tables. ([guide](sailfish_features/schema-guardrails.md))
 
-### 4.5 Data quality & observability
+### Data quality & observability
 - **Alert on silent feeds** — a source that stops delivering is a blind spot that fails quietly. Monitor per-source event counts and freshness (max `time` / `processed_time`).
 - **Watch null rates** on critical fields (`time`, `src_endpoint.ip`, `activity_id`) — a spike means the vendor changed format and the parser went blind.
 - **Alert on quarantine** — any row in the shared quarantine table means upstream sent something a preset wasn't built for. The guardrails bundle (`bundles/guardrails/`) alerts on it with no per-preset setup ([guide](sailfish_features/schema-guardrails.md#alerting-on-quarantine)).
 
-### 4.6 Enrichment
+### Enrichment
 - Add GeoIP / threat-intel / asset-identity context via **lookup joins** ([Lookup Joins](../.agents/skills/sailfish/references/7-lookup-joins.md)); populate the OCSF `observables`/`enrichments` arrays rather than ad-hoc columns.
 - Separate volatile (threat-intel) from stable (asset inventory) reference data; choose ingest-time (point-in-time) vs query-time (latest) enrichment per use case.
 
-### 4.7 Reprocessing & schema evolution
+### Reprocessing & schema evolution
 - **Version mappings** with `metadata.log_version` (`<source>@<sourcetype>:version@<n>`). A reprocess still replays history — but because Gold is an append-only sink, the replay lands *alongside* the old rows; the version tag is what lets you delete exactly the old copy afterwards. Bump it whenever you intentionally replay history. ([Checkpoint Management](sailfish_features/checkpoint-management.md))
 - **Treat checkpoints as state** — deleting one forces a full re-list/replay, and so does **renaming** what it's keyed on: an `autoloader.inputs` path, a Silver `name`, a Gold `flow_name` (or `name`), or the pipeline itself. Add new input paths instead of editing existing ones, and never rename these cosmetically. ([What Identifies a Checkpoint](sailfish_features/checkpoint-management.md#what-identifies-a-checkpoint))
 - **Retention must outlast downtime** — a downstream stream that falls behind a `VACUUM` fails with `FAILED_READ_FILE.DBR_FILE_NOT_EXIST` and can't catch up. Keep Bronze/Silver `delta.deletedFileRetentionDuration` (default 7 days) and landing-zone raw-file retention longer than any flow could be stopped, and alert on pipeline failures so a stall doesn't outlive it. ([Recovery](sailfish_features/checkpoint-management.md#recovering-a-broken-gold-flow-without-replay-failed_read_filedbr_file_not_exist))
 - **Validate before deploy** (`vault/validate_preset.py`) and test parsers against real samples.
 
-### 4.8 Cost & performance
+### Cost & performance
 - **Filter noise early** (`preFilter` / `filter`) — drop health-checks/known-good before silver/gold.
-- **Manage small files** — rely on Auto Loader + predictive optimization / `OPTIMIZE`; use file-notification mode at scale to avoid directory-listing `LIST` costs. Predictive optimization also runs `VACUUM` automatically — size retention per 4.7.
+- **Manage small files** — rely on Auto Loader + predictive optimization / `OPTIMIZE`; use file-notification mode at scale to avoid directory-listing `LIST` costs. Predictive optimization also runs `VACUUM` automatically — size retention per [Reprocessing & schema evolution](#reprocessing--schema-evolution).
 - **Cluster gold for query shape** — beyond `CLUSTER BY (time)`, add the entity predicates hunts filter on (`src_endpoint.ip`, actor/user).
-- **Tier raw retention** — age old raw logs to cheaper storage via lifecycle rules on the date-partitioned zone (1.2). Expiring (not just tiering) raw files caps how far back a Bronze full refresh can rebuild.
+- **Tier raw retention** — age old raw logs to cheaper storage via lifecycle rules on the date-partitioned zone ([Partition each prefix by date](#partition-each-prefix-by-date-yearmonthday-or-finer)). Expiring (not just tiering) raw files caps how far back a Bronze full refresh can rebuild.
 
-### 4.9 Security & governance
+### Security & governance
 - **Classify PII at bronze** via the `data_policy` struct; enforce with UC column masks / row filters. ([Data Policy](../.agents/skills/sailfish/references/9-data-policy.md))
-- **Least privilege** — restrict raw bronze/silver; grant analysts the OCSF gold (the separate-`ocsf`-catalog option in 3.2 makes this clean).
+- **Least privilege** — restrict raw bronze/silver; grant analysts the OCSF gold (the separate-`ocsf`-catalog option in [Gold (OCSF) placement — two valid layouts](#gold-ocsf-placement--two-valid-layouts) makes this clean).
 - **Never hardcode credentials** — vendor tokens/keys go in Databricks secrets, not presets, bundles, or notebooks.
 
 ---
@@ -249,21 +278,21 @@ The above gets logs in and organized; these keep the lakehouse trustworthy — t
 Two phases: get the **landing zone** right first (outside Databricks), then build the **preset** inside Databricks.
 
 ### Phase 1 — Landing zone (before Databricks)
-- [ ] **Segregate by source, one prefix per sourcetype** — `.../raw/<source>/<sourcetype>/`; split any mixed streams (1.1, 1.3).
-- [ ] **Date-partition each prefix** — `year/month/day`, or finer for high-volume sources (1.2).
-- [ ] **Agree a delivery contract** — format, delivery method, log type per prefix, filename pattern, and change notice; one prefix per source × format × delivery method (1.4).
-- [ ] **Record format & filename pattern** — format (`json`/`jsonl`, `csv`, `avro`, `parquet`, `syslog`) sets the bronze reader; filename nomenclature drives globbing and sortable listing (1.5).
-- [ ] **Identify each log type's delivery method** — it decides the bronze config; converge delivery-method variants into one gold set (2, 2.1).
+- [ ] **Segregate by source, one prefix per sourcetype** — `.../raw/<source>/<sourcetype>/`; split any mixed streams ([One sourcetype per prefix](#one-sourcetype-per-prefix), [Streams mixed in one path](#streams-mixed-in-one-path)).
+- [ ] **Date-partition each prefix** — `year/month/day`, or finer for high-volume sources ([Partition each prefix by date](#partition-each-prefix-by-date-yearmonthday-or-finer)).
+- [ ] **Agree a delivery contract** — format, delivery method, log type per prefix, filename pattern, and change notice; one prefix per source × format × delivery method ([When the landing zone can't be trusted](#when-the-landing-zone-cant-be-trusted-undeclared-deliveries)).
+- [ ] **Record format & filename pattern** — format (`json`/`jsonl`, `csv`, `avro`, `parquet`, `syslog`) sets the bronze reader; filename nomenclature drives globbing and sortable listing ([Record each source's file format and filename pattern](#record-each-sources-file-format-and-filename-pattern)).
+- [ ] **Identify each log type's delivery method** — it decides the bronze config; converge delivery-method variants into one gold set ([Identify the log-delivery method](#identify-the-log-delivery-method), [Converge delivery-method variants — one table set per log type](#converge-delivery-method-variants--one-table-set-per-log-type)).
 
 ### Phase 2 — Preset development in Databricks
-- [ ] **Naming** — schema = source, table = `<source>_<sourcetype>_<layer>` (3.1).
-- [ ] **OCSF gold tables exist** — run the DDL notebooks once per environment *before* the first pipeline run; gold is an append-only sink and won't create its target (3.3).
-- [ ] **Gold mapping** — map to the OCSF class table; set `metadata.log_provider` = source, `metadata.log_name` = sourcetype (3.1).
-- [ ] **Version the mapping** — set `metadata.log_version` = `<source>@<sourcetype>:version@1.0`; bump it on any intentional history replay (4.7).
-- [ ] **Identity** — leave `eventId` unset unless truly unique per event (4.2).
-- [ ] **Bound the first load** — cap the backfill (`maxFilesPerTrigger`/`maxBytesPerTrigger`) so months of history don't swamp the stream on day one (4.1).
-- [ ] **Never lose data** — preserve the raw payload in bronze VARIANT + route unmatched fields to `unmapped` (4.4).
-- [ ] **Record contract + quarantine** — a silver `filter` that positively identifies this log type by content, plus a `quarantine: true` transform for everything else (to the shared quarantine table) (1.4, 4.4).
-- [ ] **Secrets** — vendor tokens/keys in Databricks secrets, never in presets, bundles, or notebooks (4.9).
-- [ ] **Operate** *(day 2)* — alert on feed freshness/volume, null rates on critical OCSF fields (`time`, `src_endpoint.ip`, `activity_id`), and quarantine rows (the guardrails bundle covers the last) (4.5).
-- [ ] **Change safely** *(day 2)* — keep retention longer than worst-case downtime; don't rename input paths, flow names, or bundle pipeline keys; use the [checkpoint decision table](sailfish_features/checkpoint-management.md#choosing-a-checkpoint--reprocessing-approach) before any reprocess (4.7).
+- [ ] **Naming** — schema = source, table = `<source>_<sourcetype>_<layer>` ([Catalog, schema, table](#catalog-schema-table)).
+- [ ] **OCSF gold tables exist** — run the DDL notebooks once per environment *before* the first pipeline run; gold is an append-only sink and won't create its target ([Create the OCSF gold tables before the first run](#create-the-ocsf-gold-tables-before-the-first-run)).
+- [ ] **Gold mapping** — map to the OCSF class table; set `metadata.log_provider` = source, `metadata.log_name` = sourcetype ([Catalog, schema, table](#catalog-schema-table)).
+- [ ] **Version the mapping** — set `metadata.log_version` = `<source>@<sourcetype>:version@1.0`; bump it on any intentional history replay ([Reprocessing & schema evolution](#reprocessing--schema-evolution)).
+- [ ] **Identity** — leave `eventId` unset unless truly unique per event ([Identity & de-duplication](#identity--de-duplication)).
+- [ ] **Bound the first load** — cap the backfill (`maxFilesPerTrigger`/`maxBytesPerTrigger`) so months of history don't swamp the stream on day one ([Ingest resilience](#ingest-resilience)).
+- [ ] **Never lose data** — preserve the raw payload in bronze VARIANT + route unmatched fields to `unmapped` ([Never silently lose data](#never-silently-lose-data)).
+- [ ] **Record contract + quarantine** — a silver `filter` that positively identifies this log type by content, plus a `quarantine: true` transform for everything else (to the shared quarantine table) ([When the landing zone can't be trusted](#when-the-landing-zone-cant-be-trusted-undeclared-deliveries), [Never silently lose data](#never-silently-lose-data)).
+- [ ] **Secrets** — vendor tokens/keys in Databricks secrets, never in presets, bundles, or notebooks ([Security & governance](#security--governance)).
+- [ ] **Operate** *(day 2)* — alert on feed freshness/volume, null rates on critical OCSF fields (`time`, `src_endpoint.ip`, `activity_id`), and quarantine rows (the guardrails bundle covers the last) ([Data quality & observability](#data-quality--observability)).
+- [ ] **Change safely** *(day 2)* — keep retention longer than worst-case downtime; don't rename input paths, flow names, or bundle pipeline keys; use the [checkpoint decision table](sailfish_features/checkpoint-management.md#choosing-a-checkpoint--reprocessing-approach) before any reprocess ([Reprocessing & schema evolution](#reprocessing--schema-evolution)).

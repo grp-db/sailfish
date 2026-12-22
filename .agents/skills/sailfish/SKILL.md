@@ -90,6 +90,9 @@ silver:
   transform:
     - name: <source>_<source_type>_silver
       clusterBy: [time]                 # always required
+      # dedup:                          # optional — drop redeliveries (see Silver Layer)
+      #   key: <event UID expr>         # native UID (as in bronze.eventId); no UID: sha2(value, 256) / sha2(to_json(data), 256), only if identical repeats are always redeliveries
+      #   within: 24 hours
       # filter: <optional predicate>
       fields:
         - name: field_name
@@ -208,7 +211,9 @@ Always use `utils.unreferencedColumns.preserve: true` to pass unmapped columns t
 
 **Record contract + quarantine** — landing zones without a data contract deliver other formats and log types into the same path (often with no file extension), and VARIANT bronze absorbs them silently. Give the main silver transform a contract `filter` that positively identifies valid records of this log type by **content** (`coalesce(<contract>, false)`), and add a quarantine transform (`quarantine: true` + `NOT coalesce(<contract>, false)`, nothing else) so rejected rows go, whole, to the one shared quarantine table (default `sailfish.data_ops.quarantine`, like gold's shared tables), never reach gold, and are alerted on by `bundles/guardrails`. For JSON, the contract must require the log type's keys — a CSV line read by the JSON reader becomes `data = 2` in every parser mode, so `data IS NOT NULL` passes garbage. Full guide: [references/10-schema-guardrails.md](references/10-schema-guardrails.md); reference preset: `pipelines/examples/aws/vpc_flowlogs/preset.yaml`.
 
-See [references/3-silver-patterns.md](references/3-silver-patterns.md) for extraction patterns, type casting rules, REGEXP_EXTRACT gotchas, and multiple-transform routing; record contracts / quarantine are in [references/10-schema-guardrails.md](references/10-schema-guardrails.md).
+**De-dup redeliveries (optional)** — `dedup: {key: <expr | [exprs]>, within: "24 hours"}` on a silver transform drops a row whose key repeats within `within` of bronze ingest time (`processed_time`); it runs after the transform's lookups and `filter`, and a NULL or empty key never matches. No default key: key on the source's native event UID (usually the `bronze.eventId` expression). Without a UID, use a payload hash (`sha2(value, 256)` / `sha2(to_json(data), 256)`) only if a byte-identical repeat is always a redelivery for that source; otherwise leave `dedup` off. `dsl_id` is random without `bronze.eventId`, so the validator rejects a key using it then. Adding `dedup` to a running silver table requires a `metadata.log_version` bump and a silver full refresh (then delete the old version from gold). See ref 3 and `docs/sailfish_features/deduplication.md`.
+
+See [references/3-silver-patterns.md](references/3-silver-patterns.md) for extraction patterns, type casting rules, REGEXP_EXTRACT gotchas, multiple-transform routing, and `dedup`; record contracts / quarantine are in [references/10-schema-guardrails.md](references/10-schema-guardrails.md).
 
 ---
 

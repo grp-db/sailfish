@@ -13,7 +13,7 @@ Sailfish *(Security Agentic Intelligence Lakehouse — Fast, Integrative, Secure
 - `bundles/` — Declarative Automation Bundle definitions for deployment
 - `ocsf/` — Ready-made OCSF field lists for all 25 event classes plus `base_event` (`uncategorized/`); `extensions/` subfolder for customer DDL extensions
 - `docs/getting-started.md`, `docs/best-practices.md` — onboarding walkthrough and preset best-practices guide
-- `docs/sailfish_features/` — Architecture overview, advanced deployment configuration, checkpoint management (resets, broken-flow recovery, reprocessing), and schema guardrails (record contracts, quarantine, and the quarantine alert)
+- `docs/sailfish_features/` — Architecture overview, advanced deployment configuration, checkpoint management (resets, broken-flow recovery, reprocessing), bronze to silver de-duplication (`dedup`: dropping redelivered rows), and schema guardrails (record contracts, quarantine, and the quarantine alert)
 - `docs/schemas/` — **Single source of truth** for the 26 OCSF gold table schemas — 25 event classes plus `base_event` (class_uid 0), a catch-all for non-OCSF data (one `.md` per class + README); spliced into the DDL notebook by `vault/schema_lib.py`
 - `docs/ocsf_ddl_fields/` — DDL and field reference for common OCSF structs (metadata, endpoint, ids, cloud, connection_info, traffic, enrichments, IAM); `ocsf-ids.md` is the enum reference and `ocsf-1.7.0-enums.json` the machine-readable OCSF 1.7.0 authority (generated from the official schema files by `vault/build_ocsf_enums.py`)
 - `notebooks/explorer/` — Interactive preset development and testing (`preset_explorer.py`)

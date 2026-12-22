@@ -1,4 +1,4 @@
-# ⛵🐟 Getting Started with Sailfish
+# Sailfish — Getting Started
 
 **Goal:** deploy your first Sailfish pipeline end-to-end and see raw logs land in an
 OCSF gold table — in about 15 minutes, using **sample data already in this repo** (no
@@ -9,6 +9,17 @@ Okta events into the OCSF `authentication`, `account_change`, and `group_managem
 tables. The same five steps work for any of the bundled examples
 (`cloudflare/gateway_dns`, `cisco/ios`, `aws/vpc_flowlogs`, `zeek/conn`, `github/audit_logs`) —
 just swap the source/source_type.
+
+## Contents
+
+- [Pre-flight checklist](#pre-flight-checklist)
+- [Step 1 — Create the OCSF gold tables (one-time per catalog)](#step-1--create-the-ocsf-gold-tables-one-time-per-catalog)
+- [Step 2 — Land the sample logs in a Volume](#step-2--land-the-sample-logs-in-a-volume)
+- [Step 3 — Point the preset at your Volume](#step-3--point-the-preset-at-your-volume)
+- [Step 4 — Deploy and run the pipeline](#step-4--deploy-and-run-the-pipeline)
+- [Step 5 — Confirm it worked](#step-5--confirm-it-worked)
+- [Next: onboard your own source](#next-onboard-your-own-source)
+- [Troubleshooting](#troubleshooting)
 
 ---
 

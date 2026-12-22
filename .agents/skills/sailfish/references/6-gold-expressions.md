@@ -4,7 +4,7 @@ Blueprint for OCSF gold mappings: standard CASE WHEN patterns for IDs/names and 
 
 ---
 
-## 1. CASE WHEN Templates (IDs and Names)
+## CASE WHEN Templates (IDs and Names)
 
 Replace `<…_CONDITION>` with your source logic. Result types: INT for `*_id`, STRING for names.
 
@@ -122,7 +122,7 @@ CASE activity_id
 END
 ```
 
-`type_uid` and `type_name` follow from `activity_id` — see §4 and the `type_name` rows in §5.
+`type_uid` and `type_name` follow from `activity_id` — see [type_uid](#type_uid) and the `type_name` rows in [Field Logic by Category](#field-logic-by-category).
 When the source has no field that maps to a class activity, set `activity_id = 0` and
 `activity_name = 'Unknown'` rather than forcing a wrong id.
 
@@ -158,7 +158,7 @@ END
 
 ---
 
-## 2. Struct Construction (named_struct)
+## Struct Construction (named_struct)
 
 Use for top-level structs (`raw_data`, `unmapped`) or when you prefer one expr over dotted names. Dotted names (e.g. `metadata.product.name`) also work — pick what fits.
 
@@ -274,7 +274,7 @@ Wrap in `array(...)` for the full observables array. Use `FILTER(array(...), x -
 
 ---
 
-## 3. Exploding an Array Column in Gold
+## Exploding an Array Column in Gold
 
 When one silver row contains an array (e.g. DNS records, process events), use `explode` so each element becomes a separate gold row.
 
@@ -300,11 +300,11 @@ The exploded column can be **ARRAY**, **MAP**, or **VARIANT**:
 
 In both cases use `try_variant_get(_exploded, '$.field', 'STRING')` in field expressions.
 
-See [references/8-preset-patterns.md](8-preset-patterns.md) §10 for DNS-specific explode scenarios.
+See [references/8-preset-patterns.md](8-preset-patterns.md) ("DNS Answer Mapping — Variant dnsRecords Array") for DNS-specific explode scenarios.
 
 ---
 
-## 4. type_uid
+## type_uid
 
 `type_uid = class_uid * 100 + activity_id`. Use a hard-coded class_uid integer in the expr — the `class_uid` column may not be available in expr context:
 
@@ -325,7 +325,7 @@ lateral column aliases), so declare `activity_id` and `activity_name` before `ty
 
 ---
 
-## 5. Field Logic by Category
+## Field Logic by Category
 
 Quick reference — which templates to use for each OCSF category's common fields.
 
@@ -333,54 +333,54 @@ Quick reference — which templates to use for each OCSF category's common field
 
 | Gold field | Logic |
 |---|---|
-| `action` / `action_id` | §1 action templates |
+| `action` / `action_id` | CASE WHEN action templates |
 | `activity_id` / `activity_name` | Source-specific CASE WHEN; enum values in `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_uid` / `category_name` | `CAST(4 AS INT)` / `literal: Network Activity` |
 | `class_uid` | `4001` (network), `4002` (http), `4003` (dns) |
 | `connection_info.*` | Dotted fields; full shape: `docs/ocsf_ddl_fields/ocsf-connection-info.md` |
-| `disposition` / `disposition_id` | §1 disposition templates |
-| `dst_endpoint.*` / `src_endpoint.*` | Dotted or §2 endpoint named_struct; `docs/ocsf_ddl_fields/ocsf-endpoint.md` |
+| `disposition` / `disposition_id` | CASE WHEN disposition templates |
+| `dst_endpoint.*` / `src_endpoint.*` | Dotted or endpoint named_struct; `docs/ocsf_ddl_fields/ocsf-endpoint.md` |
 | `enrichments` | Array of struct (data, desc, name, value); `docs/ocsf_ddl_fields/ocsf-enrichments-observables.md` |
-| `metadata` | Dotted (preferred) or §2 metadata named_struct |
-| `observables` | §2 observables element wrapped in array |
-| `raw_data` | §2 raw_data |
-| `severity` / `severity_id` | §1 severity templates or syslog 0–7 mapping |
-| `status` / `status_id` / `status_code` / `status_detail` | §1 status templates; class-specific logic → see presets |
+| `metadata` | Dotted (preferred) or metadata named_struct |
+| `observables` | named_struct observables element wrapped in array |
+| `raw_data` | named_struct raw_data |
+| `severity` / `severity_id` | CASE WHEN severity templates or syslog 0–7 mapping |
+| `status` / `status_id` / `status_code` / `status_detail` | CASE WHEN status templates; class-specific logic → see presets |
 | `traffic.*` | Dotted fields; full shape: `docs/ocsf_ddl_fields/ocsf-traffic.md` |
-| `type_uid` / `type_name` | §4 type_uid; `CONCAT('DNS Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
-| `unmapped` | §2 unmapped |
+| `type_uid` / `type_name` | type_uid section; `CONCAT('DNS Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
+| `unmapped` | `to_variant_object(named_struct(...))` (see [unmapped](#unmapped-variant)) |
 
 ### Identity & Access Management (authentication, authorize_session)
 
 | Gold field | Logic |
 |---|---|
-| `action` / `action_id` | §1 action templates |
+| `action` / `action_id` | CASE WHEN action templates |
 | `activity_id` / `activity_name` | Source-specific; enum values in `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `actor.*` | Dotted or named_struct; `docs/ocsf_ddl_fields/ocsf-iam-common-structs.md` |
 | `category_uid` / `category_name` | `CAST(3 AS INT)` / `literal: Identity & Access Management` |
 | `class_uid` | `3002` (authentication), `3003` (authorize_session) |
 | `cloud.*` | Dotted; `docs/ocsf_ddl_fields/ocsf-cloud.md` |
-| `metadata` | Dotted or §2 metadata named_struct |
-| `service` | §2 service or dotted; `docs/ocsf_ddl_fields/ocsf-iam-common-structs.md` |
+| `metadata` | Dotted or metadata named_struct |
+| `service` | named_struct service or dotted; `docs/ocsf_ddl_fields/ocsf-iam-common-structs.md` |
 | `session.*` | Dotted or named_struct; `docs/ocsf_ddl_fields/ocsf-iam-common-structs.md` |
-| `severity` / `severity_id` | §1 severity templates |
-| `status` / `status_id` | §1 status templates |
-| `type_uid` / `type_name` | §4 type_uid; `CONCAT('Authentication: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
-| `user` | §2 user or dotted |
-| `unmapped` | §2 unmapped |
+| `severity` / `severity_id` | CASE WHEN severity templates |
+| `status` / `status_id` | CASE WHEN status templates |
+| `type_uid` / `type_name` | type_uid section; `CONCAT('Authentication: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
+| `user` | named_struct user or dotted |
+| `unmapped` | `to_variant_object(named_struct(...))` (see [unmapped](#unmapped-variant)) |
 
 ### System Activity (process_activity, file_activity, script_activity)
 
 | Gold field | Logic |
 |---|---|
-| `action` / `action_id` | §1 action templates |
+| `action` / `action_id` | CASE WHEN action templates |
 | `activity_id` / `activity_name` | Source-specific; enum per class in `docs/ocsf_ddl_fields/ocsf-ids.md` |
 | `category_uid` / `category_name` | `CAST(1 AS INT)` / `literal: System Activity` |
 | `class_uid` | `1001` (file system), `1002` (kernel extension), `1006` (scheduled job), `1007` (process), `1009` (script) |
 | `device.*` | Dotted — use `device.*` not `src_endpoint.*` for host context |
 | `file.*` / `process.*` | Dotted; refer to ocsf for struct shapes |
-| `metadata` | Dotted or §2 metadata named_struct |
-| `severity` / `severity_id` | §1 severity templates |
-| `status` / `status_id` | §1 status templates |
-| `type_uid` / `type_name` | §4 type_uid; `CONCAT('Process Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
-| `unmapped` | §2 unmapped |
+| `metadata` | Dotted or metadata named_struct |
+| `severity` / `severity_id` | CASE WHEN severity templates |
+| `status` / `status_id` | CASE WHEN status templates |
+| `type_uid` / `type_name` | type_uid section; `CONCAT('Process Activity: ', CASE WHEN activity_id = 99 THEN 'Other' ELSE activity_name END)` |
+| `unmapped` | `to_variant_object(named_struct(...))` (see [unmapped](#unmapped-variant)) |

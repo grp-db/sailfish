@@ -144,6 +144,11 @@ silver:
       # Optional — silver-level lookups (same syntax as bronze.lookups)
       # lookups: []
 
+      # Optional — drop redelivered rows (after lookups and filter); see 3-silver-patterns.md
+      # dedup:
+      #   key: try_variant_get(data, '$.<uid_field>', 'STRING')   # the source's native event UID
+      #   within: 24 hours
+
       fields:
         # ── Text / syslog ─────────────────────────────────────────────────────
         # Extract fields from the `value` STRING column using REGEXP_EXTRACT.

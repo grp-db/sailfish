@@ -612,7 +612,7 @@ bronze:
 ```
 lower(concat(hex(unix_micros(time)), substring(cast(xxhash64(<eventId>) as string), -11, 11)))
 ```
-Deterministic suffix derived from the source event identifier — **stable across pipeline reruns**, enabling natural deduplication. Falls back to `randstr(11)` if the event ID is NULL.
+Deterministic suffix derived from the source event identifier — **stable across pipeline reruns**, enabling natural deduplication. Falls back to `randstr(11)` for a row whose event ID is NULL or empty (an explicit test in the engine: `xxhash64(NULL)` is 42, not NULL). The suffix is the last 11 digits of the hash (about 36 bits), so for silver `dedup` prefer keying on the event ID expression itself (`references/3-silver-patterns.md`).
 
 Use `eventId` for sources that emit a native event UID (e.g. Okta `uuid`, GitHub event ID, Zeek `uid`).
 
