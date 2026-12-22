@@ -92,6 +92,15 @@ silver:
   transform:
     - name: <source>_<source_type>_silver
       clusterBy: [time]
+      # Optional: drop redelivered rows whose key repeats within `within` of bronze ingest time
+      # (docs/sailfish_features/deduplication.md). No default key: use the source's native event UID,
+      # e.g. try_variant_get(data, '$.<uid_field>', 'STRING'). With no UID, a payload hash
+      # (sha2(value, 256) for text, sha2(to_json(data), 256) for JSON) only if a byte-identical repeat
+      # is always a redelivery for this source; otherwise leave dedup off. Adding it to a running
+      # silver table needs a metadata.log_version bump and a silver full refresh.
+      # dedup:
+      #   key: sha2(value, 256)
+      #   within: 24 hours
       fields:
         # Text example — use REGEXP_EXTRACT to pull fields from `value`
         - name: field_one

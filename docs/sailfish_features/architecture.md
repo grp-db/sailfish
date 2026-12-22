@@ -2,7 +2,7 @@
 
 Sailfish implements a three-layer medallion architecture optimized for cybersecurity data pipelines. Each layer serves a specific purpose in the data transformation journey from raw logs to OCSF-compliant analytics-ready tables.
 
-> For landing-zone file layout, log-delivery-method identification, and Unity Catalog naming conventions, see [Cybersecurity Data Engineering Best Practices](../best-practices.md).
+Related: [Cybersecurity Data Engineering Best Practices](../best-practices.md) — landing-zone file layout, log-delivery-method identification, and Unity Catalog naming
 
 ## Contents
 

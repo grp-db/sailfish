@@ -2,16 +2,19 @@
 
 How to keep silver and OCSF gold clean when the landing zone delivers things a preset wasn't built for: another file format, another log type, files with no extension, and no data contract from the provider.
 
-Related: [Best Practices 1.4 — untrusted landing zones](../best-practices.md#14-when-the-landing-zone-cant-be-trusted-undeclared-deliveries) · Full pattern and per-format contracts: [sailfish skill — Schema Guardrails](../../.agents/skills/sailfish/references/10-schema-guardrails.md)
+Related: [Best Practices — untrusted landing zones](../best-practices.md#when-the-landing-zone-cant-be-trusted-undeclared-deliveries) · Full pattern and per-format contracts: [sailfish skill — Schema Guardrails](../../.agents/skills/sailfish/references/10-schema-guardrails.md)
 
 ## Contents
 
 - [The problem](#the-problem)
 - [The guardrail](#the-guardrail)
+  - [Where the quarantine table lives](#where-the-quarantine-table-lives)
 - [Contracts by format](#contracts-by-format)
 - [Alerting on quarantine](#alerting-on-quarantine)
 - [Operating the quarantine](#operating-the-quarantine)
 - [Three levels of defense](#three-levels-of-defense)
+
+---
 
 ## The problem
 
@@ -24,6 +27,8 @@ The reader can't stop it. Parser modes (`PERMISSIVE`, `DROPMALFORMED`, `FAILFAST
 - **Text reader:** every line is valid text.
 
 File extensions don't filter either. The full behavior table, including what's verified vs. expected, is in the [skill reference](../../.agents/skills/sailfish/references/10-schema-guardrails.md#why-the-reader-wont-stop-it).
+
+---
 
 ## The guardrail
 
@@ -74,6 +79,8 @@ Set it per pipeline bundle with three variables. Their defaults match the guardr
 
 Reference preset: [`pipelines/examples/aws/vpc_flowlogs/preset.yaml`](../../pipelines/examples/aws/vpc_flowlogs/preset.yaml).
 
+---
+
 ## Contracts by format
 
 | Format (Sailfish config) | Contract tests | Example |
@@ -86,6 +93,8 @@ Reference preset: [`pipelines/examples/aws/vpc_flowlogs/preset.yaml`](../../pipe
 | Text / syslog (`value`) | a **pattern** identifying the source | Cisco IOS: `%FACILITY-SEV-MNEMONIC:`; RFC 5424: `^<PRI>1 ` |
 
 Ready-to-paste contracts for each, how to **sort** a feed that legitimately carries several log types, and what's possible when *file formats* are mixed in one path: [skill reference](../../.agents/skills/sailfish/references/10-schema-guardrails.md#contracts-by-format).
+
+---
 
 ## Alerting on quarantine
 
@@ -103,6 +112,8 @@ databricks bundle run sailfish_guardrails_setup -t prd    # creates the table + 
 - **Variables:** `warehouse_id` and `alert_email` are required. Optional: `quarantine_catalog` / `quarantine_database` / `quarantine_table` (keep them equal to the pipeline bundles'), `lookback_hours`, `retention_days`, `setup_cron` / `alert_cron`.
 - **What it can't see:** files the bronze reader drops entirely never reach quarantine. This happens when a file doesn't match the bronze explode, e.g. a CloudTrail file with no `Records`. Watch bronze volume per feed for that, or ask the landing-zone team to monitor delivery. A preset without a record contract quarantines nothing; `vault/validate_preset.py` lists those presets after every run.
 
+---
+
 ## Operating the quarantine
 
 - **Alert:** see [Alerting on quarantine](#alerting-on-quarantine).
@@ -113,8 +124,10 @@ databricks bundle run sailfish_guardrails_setup -t prd    # creates the table + 
 
 Queries for each: [skill reference — Operating the quarantine](../../.agents/skills/sailfish/references/10-schema-guardrails.md#operating-the-quarantine).
 
+---
+
 ## Three levels of defense
 
-1. **Delivery contract upstream:** format, delivery method, log type per prefix, filename pattern, and notice before changes. One landing prefix per source × format × delivery method ([Best Practices 1.4](../best-practices.md#14-when-the-landing-zone-cant-be-trusted-undeclared-deliveries)).
+1. **Delivery contract upstream:** format, delivery method, log type per prefix, filename pattern, and notice before changes. One landing prefix per source × format × delivery method ([Best Practices](../best-practices.md#when-the-landing-zone-cant-be-trusted-undeclared-deliveries)).
 2. **Record contract per preset + one shared quarantine** (this guide): keeps silver and gold clean whatever arrives.
 3. **Quarantine alert** (`bundles/guardrails/`): flags any contract-failing row across the lakehouse within the hour ([Alerting on quarantine](#alerting-on-quarantine)). Feed volume, freshness and delivery monitoring belong to whoever runs the landing zone and collection.

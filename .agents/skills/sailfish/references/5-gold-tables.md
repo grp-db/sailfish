@@ -17,7 +17,7 @@ source; use this file for quick field lookup and struct schema reference.
 > **`activity_id` / `activity_name` are class-specific and NOT inlined here.** Past inline values
 > in this file had errors. Use `docs/ocsf_ddl_fields/ocsf-ids.md` (verified against OCSF 1.7.0) as
 > the single authoritative source for every class's `activity_id` enum, and see
-> `6-gold-expressions.md` §1 for the mapping template.
+> "CASE WHEN Templates" in `6-gold-expressions.md` for the mapping template.
 
 **Common mistakes that cause schema mismatches:**
 - `http_activity` and `dns_activity` do NOT have `actor.*` or `cloud.*` — do not add them even though `network_activity` does.

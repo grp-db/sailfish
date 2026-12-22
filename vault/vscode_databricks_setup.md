@@ -11,7 +11,7 @@ Authentication uses **OAuth (user-to-machine)** throughout — do not use person
 ## Prerequisites
 
 - VS Code installed
-- **Git** installed and a **GitHub account** with access to the repo — see [§6 Git integration](#6-git-integration-in-vs-code)
+- **Git** installed and a **GitHub account** with access to the repo — see [Git integration](#6-git-integration-in-vs-code)
 - Your Databricks **workspace URL** (e.g. `https://your-workspace.cloud.databricks.com` or `https://adb-1234567890123456.7.azuredatabricks.net`)
 - Access to a cluster or SQL warehouse in that workspace
 
@@ -235,11 +235,11 @@ Install **GitHub Pull Requests** (`github.vscode-pull-request-github`) to open a
 | Extension can't find the CLI | Confirm `databricks -v` works in a plain terminal, then restart VS Code |
 | Marketplace blocked | Install the extension from a `.vsix` (see step 2 note) |
 | OAuth browser callback hangs | Ensure port `8020` is free (`lsof -i :8020` on macOS); close whatever holds it and retry |
-| Source Control panel says "no source control providers" | Git isn't installed or isn't on PATH — install Git (§6.1) and restart VS Code |
+| Source Control panel says "no source control providers" | Git isn't installed or isn't on PATH — install Git ([6.1](#61-install-git)) and restart VS Code |
 | Git output shows "git not found" | Set `git.path` in Settings to the git binary (Windows: `C:\Program Files\Git\cmd\git.exe`), or reinstall Git and restart VS Code |
 | Windows: `git` not recognized right after install | Reopen the terminal/VS Code (PATH refresh). If it persists, re-run the installer and pick **"Git from the command line and also from 3rd-party software"** on the PATH screen |
-| Push rejected / repeated auth prompt | Accounts icon → sign out of GitHub → sign back in (§6.2); or clear stale creds in Keychain / Credential Manager |
-| Commits show the wrong author | Re-set `git config --global user.name` / `user.email` (§6.4) |
+| Push rejected / repeated auth prompt | Accounts icon → sign out of GitHub → sign back in ([6.2](#62-sign-in-to-github-built-in-oauth--preferred)); or clear stale creds in Keychain / Credential Manager |
+| Commits show the wrong author | Re-set `git config --global user.name` / `user.email` ([6.4](#64-set-your-commit-identity-first-time-on-a-machine)) |
 
 ---
 

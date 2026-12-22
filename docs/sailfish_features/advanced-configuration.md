@@ -1,5 +1,7 @@
 # Sailfish — Advanced Configuration
 
+Deployment options beyond the defaults: skipping layers, routing tables to other catalogs and databases, reading fully qualified tables, and maintaining schemas.
+
 ## Contents
 
 - [Skipping Bronze/Silver Layers](#skipping-bronzesilver-layers)

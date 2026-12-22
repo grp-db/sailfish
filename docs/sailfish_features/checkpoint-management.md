@@ -29,6 +29,7 @@ Related: [Advanced Configuration](advanced-configuration.md) · [Architecture �
   - [Pinning Bronze Flow Names (Legacy Pipelines)](#pinning-bronze-flow-names-legacy-pipelines)
   - [Resetting a Single Bronze Input (Raw → Bronze)](#resetting-a-single-bronze-input-raw--bronze)
   - [Adding Gold Entries or Silver Transforms](#adding-gold-entries-or-silver-transforms)
+  - [Turning On Bronze to Silver Dedup](#turning-on-bronze-to-silver-dedup)
   - [Gold Table Recreated by the DDL Notebook](#gold-table-recreated-by-the-ddl-notebook)
   - [Pipeline Deleted or Recreated](#pipeline-deleted-or-recreated)
   - [Broken Bronze → Silver Stream](#broken-bronze--silver-stream)
@@ -53,6 +54,7 @@ The sections below cover several checkpoint and reprocessing procedures. Use thi
 | **Changing an existing Bronze input path** | Don't edit a running path — add the new location as a **new input** (with `cloudFiles.includeExistingFiles: "false"` if its files were already ingested) ([details](#changing-bronze-input-paths)) | No | No (if done this way) | No |
 | **One Bronze input stuck** (corrupt S3 feed, large `.gz` files exhausting executors, a failing batch that won't shrink) — other inputs healthy | `modifiedAfter` = max ingested file time on **that input only**, then `reset_checkpoint_selection` on its Bronze flow (triggered mode only); SSS: delete that input's checkpoint dir ([details](#resetting-a-single-bronze-input-raw--bronze)) | No | No — `modifiedAfter` skips already-ingested files | No |
 | **Adding a Gold entry or Silver transform** to a running preset | Nothing — it backfills from its upstream automatically; set `startingVersion` on a new Gold entry to skip history ([details](#adding-gold-entries-or-silver-transforms)) | No | No | Yes (into the new target only) |
+| **Turning on bronze to silver `dedup`** for a running Silver transform | Deploy with the version bump, then **full refresh Silver only** (SSS: truncate Silver + delete its checkpoint) — adding a stateful operator isn't supported on an existing checkpoint ([details](#turning-on-bronze-to-silver-dedup)) | **Yes** | **Yes — after** the refresh is validated | Yes (Bronze → Silver → Gold), now de-duplicated |
 | **Gold table recreated** (re-ran `create_ocsf_tables.py`) | `reset_checkpoint_selection` on **every** flow writing that table, in **every** pipeline ([details](#gold-table-recreated-by-the-ddl-notebook)) | No | No — the table is empty | Yes (Silver → Gold) |
 | **Pipeline deleted / recreated** (`bundle destroy`, renamed bundle pipeline key) | Avoid. If unavoidable: bump `log_version` before redeploying, delete the old version after ([details](#pipeline-deleted-or-recreated)) | **Yes** | **Yes — after** the rebuild is validated | Yes (everything) |
 
@@ -722,6 +724,26 @@ A **new** Gold entry (e.g. mapping an existing Silver to an additional OCSF clas
 To start a new Gold entry at "now" instead (e.g. the history isn't needed, or is very large), set `startingVersion` on it before its first run ([Prevention: `startingVersion`](#prevention-startingversion-on-the-gold-read)). Silver transforms have no equivalent option.
 
 > ⚠️ A new Gold entry that writes an OCSF table **another flow already feeds with the same events** (e.g. re-adding a mapping under a new `flow_name`) does duplicate — that is the [accidental rename](#what-identifies-a-checkpoint) case, not this one.
+
+### Turning On Bronze to Silver Dedup
+
+Bronze to Silver [`dedup`](deduplication.md) adds a stateful operator to the Bronze → Silver stream, and Spark doesn't support adding, removing or changing stateful operators on an existing checkpoint (the restarted query may fail, or run without the state it expects). A new preset or new Silver transform needs nothing. For a **running** Silver transform, adding `dedup`, removing it or changing its `key` is a [Silver change — fix history](#reprocessing-after-silver-schema-changes-full-refresh):
+
+1. Bump `metadata.log_version` and add (or change) `dedup` in the same deploy. Stop the pipeline (or pause its schedule) first, so the full refresh is the first update to run the new preset: Gold rows written in between would carry the new version and survive step 3's delete.
+2. **Full refresh the Silver table only.** It cascades to Gold. Don't use `reset_checkpoint_selection` on Silver: it keeps the existing Silver rows and replays Bronze on top of them.
+   **SSS:** there's no full-refresh action. Stop the job, `TRUNCATE TABLE` the Silver table (not `DROP`: Gold's checkpoint is tied to the table), delete its checkpoint folder `{checkpoints_location}/silver-<name>` (the transform name with each run of non-alphanumerics replaced by `_`, last 64 characters: the job's streaming query name shows it), and run the job. Deleting only the checkpoint replays Bronze on top of the existing Silver rows.
+3. **Validate**, then delete the old `log_version` from Gold. A row dropped by mistake leaves no error, so check that every key that passes the transform's `filter` in Bronze is in Silver (Silver keeps the key's columns with `preserve: true`), and that the rows without a key all made it:
+
+   ```sql
+   SELECT
+     (SELECT count(DISTINCT <dedup key>) FROM <bronze_table> WHERE <silver filter>) AS bronze_keys,
+     (SELECT count(DISTINCT <dedup key>) FROM <silver_table>)                       AS silver_keys,
+     (SELECT count_if(coalesce(CAST(<dedup key> AS STRING), '') = '') FROM <bronze_table> WHERE <silver filter>) AS bronze_no_key,
+     (SELECT count_if(coalesce(CAST(<dedup key> AS STRING), '') = '') FROM <silver_table>)                       AS silver_no_key;
+   -- both pairs must match (less any rows a postFilter removes): otherwise keep the old version and investigate
+   ```
+
+The refresh replays Bronze through the new state in ingest order (the engine reads Bronze with `withEventTimeOrder` when `dedup` is set), so redeliveries already sitting in Bronze are de-duplicated too, as long as each copy's `processed_time` is within `within` of the first. Until the replay has moved through about 2× `within` of ingest time it forgets nothing, so a history Bronze ingested in one burst holds all of its keys in state at once.
 
 ### Gold Table Recreated by the DDL Notebook
 

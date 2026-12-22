@@ -276,6 +276,62 @@ header, Avro, text/syslog), sorting a mixed feed, and operating the quarantine:
 
 ---
 
+## Bronze to Silver De-duplication (`dedup`)
+
+Cloud delivery is at-least-once: the same file or event can land in bronze twice. A silver transform's
+optional `dedup` block drops a row whose key was already seen within `within` of **bronze ingest
+time** (`processed_time`). It runs after the transform's lookups and `filter` (so a copy that fails the
+record contract can't claim a valid copy's key), before `fields`. Across micro-batches the first copy
+read wins; within one micro-batch the survivor is unspecified.
+
+```yaml
+silver:
+  transform:
+    - name: okta_system_log_silver
+      clusterBy: [time]
+      dedup:
+        key: try_variant_get(data, '$.uuid', 'STRING')   # SQL on bronze/lookup columns, or a list
+        within: 24 hours                                 # '<N> second|minute|hour|day|week[s]', N >= 1
+```
+
+**Choose the key — there is no default.** The key claims "two rows with this value are the same
+event"; a wrong claim silently drops distinct events.
+
+| Source | `key` |
+|--------|-------|
+| Has a native event UID | the UID expression, usually the same as `bronze.eventId` |
+| No UID, text: only if a byte-identical repeat is always a redelivery | `sha2(value, 256)` |
+| No UID, JSON: same condition | `sha2(to_json(data), 256)` (VARIANT stores object keys sorted, so key order doesn't matter) |
+| No UID and byte-identical events are legitimate (e.g. syslog repeating a line within a second) | leave `dedup` off |
+
+- **A NULL or empty key never matches**: such rows are always kept. The key can't be VARIANT or MAP
+  (give it a type: `try_variant_get(..., 'STRING')`).
+- **Prefer the UID over `dsl_id`.** `dsl_id` is `time` plus an 11-digit hash suffix (about 36 bits), so
+  same-`time` events can collide, and a bronze `time` that falls back to `CURRENT_TIMESTAMP()` gives each
+  copy a different `dsl_id`. Without `bronze.eventId`, `dsl_id` is random and de-dups nothing; the
+  validator rejects a key using it.
+- Use `sha2`, not `xxhash64`: a 64-bit hash can collide across billions of rows, and a collision drops
+  a real event. Several key expressions are compared column by column, never hashed together.
+- **Why `processed_time`, not event `time`:** a watermark on event time drops late-arriving events as
+  "too late". On ingest time an event's age doesn't matter. But a row ingested more than `within`
+  behind rows already read is dropped as late: the engine replays history in ingest order
+  (`withEventTimeOrder`), and `within` must exceed the longest bronze batch (hours, not minutes).
+- **A key is remembered for at least `within`**, about 2× `within` of ingest time in practice, and longer
+  on a quiet feed; size state for that. A copy arriving later passes through. With a stable `dsl_id`
+  (`bronze.eventId` set), the downstream insert-only `MERGE` on `dsl_id` ("Identity & de-duplication" in
+  `docs/best-practices.md`) catches those; a payload-hash key has no stable id to merge on.
+- Dropped rows stay in bronze. Not allowed on a `quarantine: true` transform (the quarantine keeps every
+  copy, so a redelivered reject is counted once per copy).
+- **Adding `dedup` to a running silver table** (or removing it, or changing `key`) adds a stateful
+  operator, which Spark doesn't support on an existing checkpoint: bump `metadata.log_version` and full
+  refresh silver, then validate and delete the old version from gold
+  (`docs/sailfish_features/checkpoint-management.md`, "Turning On Bronze to Silver Dedup"). A new preset
+  needs nothing.
+
+Full feature guide: `docs/sailfish_features/deduplication.md`.
+
+---
+
 ## Preserving Unreferenced Columns
 
 ```yaml

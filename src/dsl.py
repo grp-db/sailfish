@@ -265,11 +265,13 @@ def read_bronze_stream(config: Dict[str, Any], input: str, add_opts: Optional[di
     # Uses event time (not processing time) so the ID is lexicographically sortable by event time.
     # If bronze.eventId is set, the suffix is deterministic (xxhash64 of the source event identifier),
     # making dsl_id stable across pipeline reruns for sources that emit a native event UID.
-    # Falls back to randstr(11) when eventId is absent or NULL.
+    # Falls back to randstr(11) when eventId is absent, or NULL / empty for a row. The test is explicit:
+    # xxhash64(NULL) is the seed 42, not NULL, so a coalesce on the hash would never fall back.
     if "dsl_id" not in df.columns:
         event_id_expr = bronze_conf.get("eventId")
         if event_id_expr:
-            suffix = f"coalesce(substring(cast(xxhash64({event_id_expr}) as string), -11, 11), lower(randstr(11)))"
+            suffix = (f"CASE WHEN nullif(CAST(({event_id_expr}) AS STRING), '') IS NULL THEN lower(randstr(11)) "
+                      f"ELSE substring(cast(xxhash64({event_id_expr}) as string), -11, 11) END")
         else:
             suffix = "lower(randstr(11))"
         # Defensive CAST(time AS TIMESTAMP): if a preset's preTransform leaves
@@ -573,18 +575,86 @@ def apply_lookups(df: DataFrame, lookups: List[Dict[str, Any]]) -> DataFrame:
     return result_df
 
 
-# TODO: verify the transform order-of-operations here (lookups -> filter ->
+# ── Bronze to silver de-duplication (opt-in, per silver transform) ────────────
+# `dedup: {key: <expr | [exprs]>, within: "<N> <unit>"}` drops a row whose key was already seen within
+# `within` of bronze ingest time (processed_time). It runs after the transform's lookups and filter, so
+# its state only holds rows the transform keeps and a copy that fails the record contract can't claim a
+# valid copy's key. Watermarking on processed_time, not event `time`, means an event's age never matters,
+# only when bronze received it. A row ingested more than `within` behind rows already processed is
+# dropped as late: make_silver_table replays the bronze snapshot in processed_time order
+# (withEventTimeOrder), and `within` must exceed the longest bronze batch. A NULL or empty key never
+# matches. A key is remembered for at least `within` (about 2x in practice). Adding, removing or changing
+# dedup on a running silver stream changes its state: bump metadata.log_version and full refresh silver
+# (docs/sailfish_features/deduplication.md, checkpoint-management.md).
+DEDUP_WATERMARK_COL = "processed_time"
+# == vault/validate_preset.py and notebooks/explorer/explorer_helpers.py (keep the three identical)
+DEDUP_WITHIN_RE = re.compile(r"^\s*[1-9][0-9]*\s+(second|minute|hour|day|week)s?\s*$", re.IGNORECASE)
+
+
+def dedup_keys(dedup_conf: Any) -> List[str]:
+    """The dedup key expressions of a silver `dedup:` block; raises ValueError when malformed."""
+    if not isinstance(dedup_conf, dict):
+        raise ValueError("silver dedup must be a mapping with `key` and `within`")
+    key = dedup_conf.get("key")
+    keys = [key] if isinstance(key, str) else key
+    if not keys or not isinstance(keys, list) or not all(isinstance(k, str) and k.strip() for k in keys):
+        raise ValueError("silver dedup.key must be a SQL expression or a non-empty list of them")
+    within = dedup_conf.get("within")
+    if not isinstance(within, str) or not DEDUP_WITHIN_RE.match(within):
+        raise ValueError(f"silver dedup.within must look like '24 hours' (got {within!r})")
+    return keys
+
+
+def apply_dedup(df: DataFrame, dedup_conf: Dict[str, Any]) -> DataFrame:
+    """Drop rows whose dedup key repeats within `dedup.within` of bronze ingest time. Across micro-batches
+    the first copy read wins; which copy survives within one micro-batch is unspecified."""
+    keys = dedup_keys(dedup_conf)
+    if DEDUP_WATERMARK_COL not in df.columns:
+        raise ValueError(f"silver dedup needs a `{DEDUP_WATERMARK_COL}` column on its input "
+                         f"(the engine adds it to every Sailfish bronze table)")
+    # Each key expression becomes its own column (never hashed together: a hash collision would drop a
+    # real event).
+    key_cols = [f"_dedup_key_{i}" for i in range(len(keys))]
+    df = df.selectExpr("*", *[f"{k} AS {c}" for k, c in zip(keys, key_cols)])
+    for k, c in zip(keys, key_cols):
+        type_name = df.schema[c].dataType.typeName()
+        if type_name in ("variant", "map"):
+            raise ValueError(f"silver dedup.key {k!r} is {type_name.upper()}, which Spark can't compare; give it "
+                             f"a type, e.g. try_variant_get(data, '$.id', 'STRING') or sha2(to_json(...), 256)")
+    # A NULL or empty key identifies nothing. Such a row gets a unique extra key, so it is never dropped
+    # (dropDuplicates treats NULLs as equal and would keep one NULL-key row per window).
+    missing = " OR ".join(f"{c} IS NULL OR CAST({c} AS STRING) = ''" for c in key_cols)
+    df = df.selectExpr("*", f"CASE WHEN {missing} THEN uuid() END AS _dedup_no_key")
+    df = df.withWatermark(DEDUP_WATERMARK_COL, dedup_conf["within"].strip()) \
+           .dropDuplicatesWithinWatermark(key_cols + ["_dedup_no_key"])
+    return df.drop(*key_cols, "_dedup_no_key")
+
+
+# TODO: verify the transform order-of-operations here (lookups -> filter -> dedup ->
 # temporaryFields -> fields) matches the intended preset semantics.
 def make_silver_table(bronze_table_name: str, tr_conf: Dict[str, Any]) -> DataFrame:
-    df = SparkSession.getActiveSession().readStream.option("skipChangeCommits", "true").table(bronze_table_name)
-    
+    dedup = "dedup" in tr_conf   # presence, not truthiness: a malformed `dedup:` fails in dedup_keys
+    reader = SparkSession.getActiveSession().readStream.option("skipChangeCommits", "true")
+    if dedup:
+        # A fresh silver stream (new transform, full refresh) first reads the table's existing files, by
+        # default in modification order. Once bronze is clustered or optimized that isn't processed_time
+        # order, and rows ingested more than `within` behind rows already read would be dropped as late.
+        # withEventTimeOrder (Databricks Delta) replays that snapshot in watermark-column order.
+        reader = reader.option("withEventTimeOrder", "true")
+    df = reader.table(bronze_table_name)
+
     # Apply lookups BEFORE other transformations (so lookup columns are available for field expressions)
     lookups = tr_conf.get('lookups', [])
     if lookups:
         df = apply_lookups(df, lookups)
-    
+
     if "filter" in tr_conf:
         df = df.filter(tr_conf['filter'])
+
+    # De-duplicate after the filter: the state only holds rows this transform keeps, and a copy that fails
+    # the record contract can't claim the key of a valid copy.
+    if dedup:
+        df = apply_dedup(df, tr_conf["dedup"])
 
     temporary_fields = tr_conf.get('utils', {}).get('temporaryFields', [])
     if temporary_fields:

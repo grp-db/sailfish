@@ -349,6 +349,60 @@ def read_lookup(source_conf: dict) -> DataFrame:
         raise Exception(f"Unsupported lookup source type: {source_type}")
 
 
+# == src/dsl.py DEDUP_WITHIN_RE and dedup_keys (keep identical)
+_DEDUP_WITHIN_RE = re.compile(r"^\s*[1-9][0-9]*\s+(second|minute|hour|day|week)s?\s*$", re.IGNORECASE)
+
+
+def _dedup_keys(dedup_conf) -> list:
+    """The dedup key expressions of a silver `dedup:` block; raises ValueError when malformed (as the engine)."""
+    if not isinstance(dedup_conf, dict):
+        raise ValueError("silver dedup must be a mapping with `key` and `within`")
+    key = dedup_conf.get("key")
+    keys = [key] if isinstance(key, str) else key
+    if not keys or not isinstance(keys, list) or not all(isinstance(k, str) and k.strip() for k in keys):
+        raise ValueError("silver dedup.key must be a SQL expression or a non-empty list of them")
+    within = dedup_conf.get("within")
+    if not isinstance(within, str) or not _DEDUP_WITHIN_RE.match(within):
+        raise ValueError(f"silver dedup.within must look like '24 hours' (got {within!r})")
+    return keys
+
+
+def _apply_dedup_batch(df: DataFrame, dedup_conf: dict) -> DataFrame:
+    """Batch preview of silver `dedup:` (src/dsl.py apply_dedup), on the rows the transform's filter kept.
+    The input is one batch, so every repeat of a key is dropped and an arbitrary copy survives; the
+    pipeline only drops repeats within `dedup.within` of bronze ingest time. A NULL or empty key never
+    matches. Keys see `data` as VARIANT, as in the pipeline (batch bronze keeps it as JSON text)."""
+    keys = _dedup_keys(dedup_conf)
+    if "processed_time" not in df.columns:
+        raise ValueError("silver dedup needs a `processed_time` column on its input "
+                         "(the engine adds it to every Sailfish bronze table)")
+    shown = keys
+    if dict(df.dtypes).get("data") == "string":
+        df = df.selectExpr("*", "try_parse_json(data) AS _dedup_data")
+        keys = [re.sub(r"(?<![\w.$'\"`])`?data`?(?![\w'\"`])", "_dedup_data", k) for k in keys]
+    key_cols = [f"_dedup_key_{i}" for i in range(len(keys))]
+    keyed = df.selectExpr("*", *[f"{k} AS {c}" for k, c in zip(keys, key_cols)])
+    for k, c in zip(shown, key_cols):
+        type_name = keyed.schema[c].dataType.typeName()
+        if type_name in ("variant", "map"):
+            raise ValueError(f"silver dedup.key {k!r} is {type_name.upper()}, which Spark can't compare; give it "
+                             f"a type, e.g. try_variant_get(data, '$.id', 'STRING') or sha2(to_json(...), 256)")
+    missing = " OR ".join(f"{c} IS NULL OR CAST({c} AS STRING) = ''" for c in key_cols)
+    keyed = keyed.selectExpr("*", f"CASE WHEN {missing} THEN uuid() END AS _dedup_no_key")
+    # Both counts in one job: rows kept = distinct keys + rows with no key.
+    stats = keyed.agg(
+        spark_expr("count(1)").alias("before"),
+        spark_expr(f"count(DISTINCT CASE WHEN _dedup_no_key IS NULL THEN struct({', '.join(key_cols)}) END)")
+        .alias("distinct"),
+        spark_expr("count(_dedup_no_key)").alias("no_key"),
+    ).first()
+    dropped = stats["before"] - stats["distinct"] - stats["no_key"]
+    print(f"  Dedup on {shown} (within {dedup_conf.get('within')} in the pipeline): "
+          f"{dropped} duplicate row(s) dropped of {stats['before']}")
+    drop_cols = key_cols + ["_dedup_no_key"] + (["_dedup_data"] if "_dedup_data" in keyed.columns else [])
+    return keyed.dropDuplicates(key_cols + ["_dedup_no_key"]).drop(*drop_cols)
+
+
 def apply_lookups(df: DataFrame, lookups: list) -> DataFrame:
     """Apply one or more lookup joins to a DataFrame."""
     for lookup_conf in lookups:
@@ -603,7 +657,9 @@ def read_bronze_batch(config: dict, sample_path: str, fmt: str,
     if "dsl_id" not in df.columns:
         event_id_expr = bronze_conf.get("eventId")
         if event_id_expr:
-            suffix = _rewrite_expr(f"coalesce(substring(cast(xxhash64({event_id_expr}) as string), -11, 11), lower(randstr(11)))")
+            # Explicit NULL / empty test, as in dsl.py: xxhash64(NULL) is 42, not NULL.
+            suffix = _rewrite_expr(f"CASE WHEN nullif(CAST(({event_id_expr}) AS STRING), '') IS NULL THEN lower(randstr(11)) "
+                                   f"ELSE substring(cast(xxhash64({event_id_expr}) as string), -11, 11) END")
         else:
             suffix = "lower(randstr(11))"
         df = df.selectExpr(
@@ -693,6 +749,13 @@ def run_silver(config: dict, bronze_df: DataFrame, display_limit: int = 50,
             if "filter" in tr_conf:
                 print(f"  Filter: {tr_conf['filter']}")
                 df = df.filter(tr_conf["filter"])
+
+            if "dedup" in tr_conf:   # after the filter, as in the pipeline (src/dsl.py make_silver_table)
+                dedup_key = str((tr_conf["dedup"] or {}).get("key") if isinstance(tr_conf["dedup"], dict) else "")
+                if re.search(r"(?i)\bdsl_id\b", dedup_key) and not (config.get("bronze") or {}).get("eventId"):
+                    print("  ⚠️  dedup.key uses dsl_id but bronze.eventId is not set: dsl_id ends in a random "
+                          "suffix, so this de-dups nothing (vault/validate_preset.py rejects it)")
+                df = _apply_dedup_batch(df, tr_conf["dedup"])
 
             temp_fields_conf = (tr_conf.get("utils") or {}).get("temporaryFields", [])
             if temp_fields_conf:
